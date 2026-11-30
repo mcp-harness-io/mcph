@@ -17,14 +17,14 @@
 | src/mcph/extensions/registry.py                                          |      138 |        0 |     100% |           |
 | src/mcph/extensions/report.py                                            |       37 |        0 |     100% |           |
 | src/mcph/extensions/resolver.py                                          |       56 |        0 |     100% |           |
-| src/mcph/mcp\_client.py                                                  |      128 |        0 |     100% |           |
+| src/mcph/mcp\_client.py                                                  |      145 |        0 |     100% |           |
 | src/mcph/oauth\_audit.py                                                 |       72 |        0 |     100% |           |
 | src/mcph/oauth\_login.py                                                 |       83 |        0 |     100% |           |
 | src/mcph/rules/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
 | src/mcph/rules/base.py                                                   |       84 |        0 |     100% |           |
 | src/mcph/rules/settings.py                                               |       15 |        0 |     100% |           |
 | src/mcph/token\_store.py                                                 |       85 |        0 |     100% |           |
-| **TOTAL**                                                                | **1461** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **1478** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
