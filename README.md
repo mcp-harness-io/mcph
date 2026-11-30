@@ -7,8 +7,9 @@
 | src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       84 |        0 |     100% |           |
 | src/mcph/cli.py                                                          |      176 |        0 |     100% |           |
-| src/mcph/config.py                                                       |      186 |        0 |     100% |           |
+| src/mcph/config.py                                                       |      214 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
+| src/mcph/environment.py                                                  |       44 |        0 |     100% |           |
 | src/mcph/extensions/\_\_init\_\_.py                                      |        6 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/oauth.py                   |       53 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/tool\_name\_snake\_case.py |       22 |        0 |     100% |           |
@@ -17,7 +18,7 @@
 | src/mcph/extensions/registry.py                                          |      138 |        0 |     100% |           |
 | src/mcph/extensions/report.py                                            |       37 |        0 |     100% |           |
 | src/mcph/extensions/resolver.py                                          |       56 |        0 |     100% |           |
-| src/mcph/mcp\_client.py                                                  |      152 |        0 |     100% |           |
+| src/mcph/mcp\_client.py                                                  |      157 |        0 |     100% |           |
 | src/mcph/oauth\_audit.py                                                 |       72 |        0 |     100% |           |
 | src/mcph/oauth\_login.py                                                 |       82 |        0 |     100% |           |
 | src/mcph/oauth\_refresh.py                                               |      126 |        0 |     100% |           |
@@ -34,7 +35,7 @@
 | src/mcph/trace/redact.py                                                 |       54 |        0 |     100% |           |
 | src/mcph/trace/schema.py                                                 |       68 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      191 |        0 |     100% |           |
-| **TOTAL**                                                                | **2199** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **2276** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
