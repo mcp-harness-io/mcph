@@ -217,18 +217,20 @@ async def _resolve_token(
 ) -> str | None:
     """The token to send to ``server``, or ``None`` if it has no ``auth``."""
     if isinstance(server.auth, OAuthAuthConfig):
-        return await _read_stored_token(server, store, timeout)
+        return await read_stored_token(server, store, timeout)
     return _read_token(server)
 
 
-async def _read_stored_token(
+async def read_stored_token(
     server: HttpServerConfig, store: TokenStore, timeout: float
 ) -> str:
     """The access token ``mcph auth login`` stored, renewed first if need be.
 
     A token that has expired, or will within a minute, is refreshed when the login
     left a refresh token. If that fails, an expired token is an error that says why
-    and asks for a new login; one that has not expired yet is still used.
+    and asks for a new login; one that has not expired yet is still used. Raises
+    :class:`ServerError` with a message that says what to do. Shared with the proxy,
+    which asks for the token again for every request.
     """
     login = f"run `mcph auth login {server.name}`"
     try:

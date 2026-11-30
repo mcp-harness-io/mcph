@@ -2,6 +2,7 @@
 import asyncio
 import os
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Annotated, TypeGuard
 
@@ -31,6 +32,7 @@ from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS
 from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
 from mcph.proxy import run_proxy
+from mcph.proxy.configured import Plan, ProxyError, plan_for
 from mcph.scaffold import (
     DEFAULT_EXTENDS,
     ScaffoldError,
@@ -366,18 +368,20 @@ def _uses_oauth(server: ServerConfig) -> TypeGuard[HttpServerConfig]:
     )
 
 
-def _oauth_server_or_exit(ctx: typer.Context, name: str) -> HttpServerConfig:
-    config = _load_config_or_exit(ctx)
+def _find_server_or_exit(config: Config, name: str) -> ServerConfig:
     for server in config.servers:
         if server.name == name:
-            break
-    else:
-        known = ", ".join(s.name for s in config.servers)
-        typer.echo(
-            f"Error: no server named {name!r} in {config.path} (known: {known})",
-            err=True,
-        )
-        raise typer.Exit(2)
+            return server
+    known = ", ".join(s.name for s in config.servers)
+    typer.echo(
+        f"Error: no server named {name!r} in {config.path} (known: {known})",
+        err=True,
+    )
+    raise typer.Exit(2)
+
+
+def _oauth_server_or_exit(ctx: typer.Context, name: str) -> HttpServerConfig:
+    server = _find_server_or_exit(_load_config_or_exit(ctx), name)
     if not _uses_oauth(server):
         typer.echo(
             f"Error: server {name!r} does not use OAuth login "
@@ -399,6 +403,15 @@ def proxy(
             show_default=False,
         ),
     ] = None,
+    server: Annotated[
+        str | None,
+        typer.Option(
+            "--server",
+            help="A server of mcph.yaml to proxy, instead of a command: a stdio server "
+            "runs with its environment, an http server is reached with its auth.",
+            show_default=False,
+        ),
+    ] = None,
     trace_out: Annotated[
         Path | None,
         typer.Option(
@@ -413,34 +426,58 @@ def proxy(
         typer.Option("--no-redact", help="Do not hide secrets in the trace."),
     ] = False,
 ) -> None:
-    """Record the traffic between an MCP client and a stdio server.
+    """Record the traffic between an MCP client and a server.
 
-    Starts the server, passes everything between it and the client on byte
-    for byte and writes the frames to a trace (see docs/trace-format.md).
+    Give the server as a command after `--` (a stdio server, passed on byte
+    for byte): mcph proxy -- uv run python src/server.py
 
-    Use it as the command in a client's config, with the command of the
-    server after `--`: mcph proxy -- uv run python src/server.py
+    Or name a server of mcph.yaml with --server. A stdio one runs with the
+    command, directory and environment of its entry; an http one is reached
+    with its auth (an OAuth login is renewed as it expires). Put it in a
+    client's config: mcph -c /path/to/mcph.yaml proxy --server docs
 
-    Only the server's output goes to stdout. Its stderr is the proxy's
+    The frames are written to a trace (see docs/trace-format.md). Only the
+    server's output goes to stdout. A stdio server's stderr is the proxy's
     stderr, signals are passed on to it, and the proxy exits with its exit
     code.
     """
-    if not command:
+    if server is not None and command:
+        typer.echo("Error: give either --server NAME or a command after `--`, not both", err=True)
+        raise typer.Exit(2)
+    if server is None and not command:
         typer.echo(
             "Error: give the server command after `--`, for example: "
-            "mcph proxy -- uv run python src/server.py",
+            "mcph proxy -- uv run python src/server.py, "
+            "or a server of mcph.yaml with --server NAME",
             err=True,
         )
         raise typer.Exit(2)
     state = ctx.ensure_object(AppState)
+    if server is not None:
+        config = _load_config_or_exit(ctx)
+        target = _find_server_or_exit(config, server)
+        try:
+            plan = plan_for(target, config.base_dir)
+        except ProxyError as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(1) from None
+        base = config.base_dir
+    else:
+        assert command is not None
+        plan = Plan(
+            upstream=Upstream(transport="stdio", command=list(command)),
+            proxy_mode="passthrough",
+            secrets=(),
+            start=partial(run_proxy, command),
+        )
+        base = state.config_path.parent if state.config_path else Path.cwd()
     session_id = new_session_id()
-    base = state.config_path.parent if state.config_path else Path.cwd()
     path = trace_out or default_trace_path(base, session_id)
     trace = TraceWriter(
         path,
-        proxy_mode="passthrough",
-        upstream=Upstream(transport="stdio", command=list(command)),
-        redactor=Redactor(enabled=not no_redact),
+        proxy_mode=plan.proxy_mode,
+        upstream=plan.upstream,
+        redactor=Redactor(plan.secrets, enabled=not no_redact),
         session_id=session_id,
     )
     try:
@@ -449,7 +486,9 @@ def proxy(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(f"mcph proxy: recording to {path}", err=True)
-    raise typer.Exit(run_proxy(command, trace))
+    if server is not None:
+        typer.echo(f"mcph proxy: proxying the server {server} ({target.transport})", err=True)
+    raise typer.Exit(plan.start(trace))
 
 
 @app.command()

@@ -86,7 +86,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
-| `mcph proxy [--trace-out FILE] [--no-redact] -- COMMAND...` | Starts a `stdio` server and records the traffic between it and the client that started the proxy, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md). See [Recording traffic](#recording-traffic). |
+| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME)` | Records the traffic between the client that started the proxy and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`. See [Recording traffic](#recording-traffic). |
 | `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
@@ -146,7 +146,11 @@ If login stops with `Authorization server metadata issuer mismatch`, the server 
 
 ## Recording traffic
 
-`mcph proxy` sits between an MCP client and a `stdio` server and records everything the two say to each other. To record a real client, let it start the server through the proxy: in the client's configuration (the `mcpServers` format of `.mcp.json`, Cursor and Claude Desktop) put `mcph proxy --` in front of the server's command.
+`mcph proxy` sits between an MCP client and a server and records everything the two say to each other. The client starts the proxy instead of the server, and the proxy starts or reaches the server. You name the server as a command, or as a server of `mcph.yaml`.
+
+### A command
+
+For a `stdio` server, put `mcph proxy --` in front of its command in the client's configuration (the `mcpServers` format of `.mcp.json`, Cursor and Claude Desktop):
 
 ```json
 {
@@ -165,10 +169,34 @@ Use the client as usual. The proxy writes the trace while you do and tells you w
 mcph proxy: recording to /path/to/project/.mcph/traces/20261130T101503Z-3f9a1c.jsonl
 ```
 
-- The traffic is passed on byte for byte, in both directions: the proxy changes nothing that the client or the server says. For now it records one `stdio` server, given on the command line.
-- The trace goes to `.mcph/traces/<session>.jsonl` in the directory where the client starts the proxy, or next to the `mcph.yaml` selected with `-c` (which goes before the command: `mcph -c other.yaml proxy -- ...`). `--trace-out FILE` picks the file instead. An existing file is never overwritten.
-- Secrets such as tokens, passwords and `Authorization` values are hidden in the trace unless you pass `--no-redact`. A trace still holds the arguments and results of tool calls, which can be sensitive: treat it like a log. `.mcph/` gets a `.gitignore` so that it is not committed by accident.
-- The server's stderr is the proxy's stderr. Signals (Ctrl-C, terminate, hangup) are passed on to the server, and when the client closes its input the server's input is closed too. The proxy exits with the server's exit code: `128 + N` if signal `N` ended it, `127` if the command was not found and `126` if it cannot be run.
+The traffic is passed on byte for byte, in both directions: the proxy changes nothing that the client or the server says. The server's stderr is the proxy's stderr. Signals (Ctrl-C, terminate, hangup) are passed on to the server, and when the client closes its input the server's input is closed too. The proxy exits with the server's exit code: `128 + N` if signal `N` ended it, `127` if the command was not found and `126` if it cannot be run.
+
+### A server of mcph.yaml
+
+`mcph proxy --server NAME` proxies a server that `mcph.yaml` already describes, with everything the entry says about it. The global `-c` goes before the command:
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "command": "uvx",
+      "args": ["mcph", "-c", "/path/to/mcph.yaml", "proxy", "--server", "docs"]
+    }
+  }
+}
+```
+
+- **A `stdio` server** is run as above, byte for byte, with the `command` and `args` of the entry, in the directory of `mcph.yaml`, and with its environment: the minimal one plus `env_file` and `env`, as `mcph doctor run` starts it. A client that has none of your shell's variables still gets them from `mcph.yaml` and your `.env`.
+- **An `http` server** is reached over Streamable HTTP with the `auth` of the entry. With none, nothing is sent. With `type: bearer`, the token is `token: ${NAME}` from the environment *of the proxy*: a client that does not have your shell's variables needs the variable in its own `env` setting, and if it is not set the proxy stops with a message before anything starts. With `type: oauth`, run `mcph auth login NAME` first: the proxy sends the stored token and renews it with its refresh token whenever it has expired, also in the middle of a session. A login made or renewed in another terminal is used at once.
+- **The relay is transparent.** There is one session at the server for the whole session of the client, and the messages go through as they are, including the server's own requests to the client (sampling, roots, elicitation). The trace says `reserialized`: the messages are parsed and sent on again, so the HTTP details are the proxy's.
+- **A server that is down, or refuses a request, is answered, never waited on.** The client gets an error that says why and what to do, and the same text goes to stderr: `mcph proxy: cannot reach http://localhost:8080: ConnectError: All connection attempts failed`, `mcph proxy: not logged in (run `mcph auth login docs`)`, `mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)`.
+- **It ends** when the client closes its input, after the server has answered what is still open (at most five seconds, so that `echo request | mcph proxy --server docs` gets its answer), and the session at the server is ended properly. A SIGINT, SIGTERM or SIGHUP ends it at once. The exit code is `0`, or `128 + N` for a signal, or the server's own for a `stdio` server.
+- **Not yet:** SSE servers, and tool parameters that the newer protocol revision copies into HTTP headers. The proxy has no listener of its own either: the client has to start it.
+
+### The trace
+
+- It goes to `.mcph/traces/<session>.jsonl` in the directory where the client starts the proxy, or next to the `mcph.yaml` selected with `-c` (for `--server`, always next to it). `--trace-out FILE` picks the file instead. An existing file is never overwritten.
+- Secrets such as tokens, passwords and `Authorization` values are hidden unless you pass `--no-redact`, and so is every token that mcph itself sends to an `http` server. A trace still holds the arguments and results of tool calls, which can be sensitive: treat it like a log. `.mcph/` gets a `.gitignore` so that it is not committed by accident.
 - The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) describes the events: every frame with its time, and for a response how long the server took.
 
 ## Rules and packs

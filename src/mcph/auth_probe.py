@@ -98,13 +98,7 @@ async def _probe(
     if not _is_refusal(response.status_code, params, has_token=bool(token)):
         return None
 
-    info = AuthInfo(
-        challenge=challenge,
-        status=response.status_code,
-        error=params.get("error"),
-        error_description=params.get("error_description"),
-        required_scope=params.get("scope"),
-    )
+    info = refusal_info(response)
     # The metadata is public: it is fetched without the token, which must not
     # be sent anywhere but to the MCP endpoint.
     for candidate in _metadata_candidates(url, challenge):
@@ -119,6 +113,19 @@ async def _probe(
                 resource=resource if isinstance(resource, str) else None,
             )
     return info
+
+
+def refusal_info(response: httpx2.Response) -> AuthInfo:
+    """What the ``WWW-Authenticate`` challenge of a refusal (a 401 or a 403) says."""
+    challenge = response.headers.get("www-authenticate")
+    params = _challenge_params(challenge)
+    return AuthInfo(
+        challenge=challenge,
+        status=response.status_code,
+        error=params.get("error"),
+        error_description=params.get("error_description"),
+        required_scope=params.get("scope"),
+    )
 
 
 def _is_refusal(status: int, params: dict[str, str], *, has_token: bool) -> bool:
