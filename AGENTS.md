@@ -45,3 +45,4 @@ Pushing the tag publishes to PyPI and is irreversible, so only do it as part of 
 
 - Keep one issue per branch and one branch per PR.
 - Keep PRs focused on the issue they close.
+- The tests run in parallel (pytest-xdist; see `addopts` in `pyproject.toml`). To run a single test, or under a debugger, add `-n0`: `uv run pytest -n0 --no-cov tests/test_cli.py::test_name`.
