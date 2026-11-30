@@ -90,9 +90,26 @@ def test_status_shows_who_is_logged_in_and_when_the_token_expires(run, config_pa
 
     result = run("auth", "status")
 
-    assert re.search(r"^docs +logged in; the token expires in 1[45] min$", result.output, re.M)
+    assert re.search(
+        r"^docs +logged in; the token expires in 1[45] min; no refresh token$",
+        result.output,
+        re.M,
+    )
     assert re.search(r"^knowledge-base +not logged in$", result.output, re.M)
     assert "abc123" not in result.output
+
+
+def test_status_says_when_a_refresh_token_is_stored_and_never_shows_it(run, config_path):
+    store_token(config_path, expires_in=900, refresh_token="secret-refresh-token")
+
+    result = run("auth", "status")
+
+    assert re.search(
+        r"^docs +logged in; the token expires in 1[45] min; refresh token stored$",
+        result.output,
+        re.M,
+    )
+    assert "secret-refresh-token" not in result.output
 
 
 def test_status_shows_an_expired_token(run, config_path):
@@ -101,7 +118,11 @@ def test_status_shows_an_expired_token(run, config_path):
 
     result = run("auth", "status")
 
-    assert re.search(r"^docs +logged in; the token expired \d+ s ago$", result.output, re.M)
+    assert re.search(
+        r"^docs +logged in; the token expired \d+ s ago; no refresh token$",
+        result.output,
+        re.M,
+    )
 
 
 def test_status_can_be_limited_to_one_server(run):
@@ -182,6 +203,27 @@ def test_login_announces_the_url_and_reports_the_expiry(run, fake_sign_in):
     assert re.search(r"Logged in to docs; the token expires in 1[45] min\.", result.output)
     assert "secret" not in result.output
     assert [(c["server"], c["timeout"]) for c in calls] == [("docs", 300.0)]
+
+
+def test_login_says_the_token_will_be_renewed_when_a_refresh_token_was_stored(run, fake_sign_in):
+    _, outcome = fake_sign_in
+    outcome["result"] = StoredToken("secret", expires_at=time.time() + 900, refreshable=True)
+
+    result = run("auth", "login", "docs")
+
+    assert result.exit_code == 0, result.output
+    assert "mcph renews it with the refresh token that the server issued." in result.output
+    assert "no refresh token" not in result.output
+
+
+def test_login_warns_when_the_server_issued_no_refresh_token(run, fake_sign_in):
+    result = run("auth", "login", "docs")
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "The server issued no refresh token, so you will have to log in again then."
+    ) in result.output
+    assert "renews" not in result.output
 
 
 def test_login_passes_the_timeout_on(run, fake_sign_in):

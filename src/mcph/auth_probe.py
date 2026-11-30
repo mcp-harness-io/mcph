@@ -56,6 +56,8 @@ class AuthInfo:
     error_description: str | None = None
     required_scope: str | None = None
     """The challenge's ``scope``: what the server asks a token to have."""
+    resource: str | None = None
+    """The ``resource`` of the protected resource metadata: how the server identifies itself."""
 
 
 async def probe_auth(
@@ -108,11 +110,13 @@ async def _probe(
     for candidate in _metadata_candidates(url, challenge):
         metadata = await _fetch_json_object(http, candidate)
         if metadata is not None:
+            resource = metadata.get("resource")
             return replace(
                 info,
                 metadata_url=candidate,
                 authorization_servers=_strings(metadata.get("authorization_servers")),
                 scopes=_strings(metadata.get("scopes_supported")),
+                resource=resource if isinstance(resource, str) else None,
             )
     return info
 

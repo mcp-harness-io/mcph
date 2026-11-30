@@ -129,11 +129,14 @@ Signing in to docs (http://localhost:8080/mcp)
 Opening your browser. If it does not open, visit:
   https://auth.example.com/authorize?response_type=code&client_id=...
 Logged in to docs; the token expires in 15 min.
+mcph renews it with the refresh token that the server issued.
 ```
 
-`mcph doctor run` then uses the stored token. It is an access token that usually expires after a few minutes; when it has, doctor tells you to log in again. `mcph auth status` shows who is logged in and when each token expires, and `mcph auth logout docs` deletes the token. For CI use a bearer token from an environment variable instead.
+`mcph doctor run` then uses the stored token. An access token usually expires after a few minutes. When the server issued a refresh token, mcph uses it to get a new access token once the old one has expired (or is about to), so doctor keeps working without another sign-in for as long as the authorization server accepts the refresh token. If it does not (the refresh token expired or was revoked), or if the server issued none, doctor says so and asks you to log in again. `mcph auth status` shows who is logged in, when each token expires and whether a refresh token is stored (`mcph auth login` tells you right after signing in), and `mcph auth logout docs` deletes the tokens. For CI use a bearer token from an environment variable instead.
 
-Tokens are kept in a file only you can read, under mcph's state directory (set `MCPH_STATE_DIR` to put it elsewhere). mcph does not keep refresh tokens.
+Some authorization servers only issue a refresh token to a client that asks for the `offline_access` scope; the sign-in asks for it when the server's metadata lists it. A login made with an older mcph kept no refresh token: log in once more to get one.
+
+Tokens are kept in files only you can read, under mcph's state directory (set `MCPH_STATE_DIR` to put it elsewhere). A refresh token stays valid much longer than an access token, so that directory deserves the care you give your other credentials.
 
 If login stops with `Authorization server metadata issuer mismatch`, the server announces its authorization server differently from the way that server describes itself. The standard wants the two to be identical, so the right fix is on the server. When the only difference is a trailing slash (`https://auth.example.com/` against `https://auth.example.com`), you can have mcph accept it with `ignore_issuer_trailing_slash: true` under `auth`. It tolerates that one difference and nothing else.
 

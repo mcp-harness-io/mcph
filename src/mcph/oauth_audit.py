@@ -39,7 +39,7 @@ class Discovery:
 
 
 async def discover_metadata(
-    announced: str,
+    announced: str | None,
     resource_url: str,
     *,
     timeout: float,
@@ -48,8 +48,10 @@ async def discover_metadata(
     """Look for the metadata of the authorization server ``announced``.
 
     Asks the URLs a client would, in its order (RFC 8414, then OpenID Connect
-    discovery), and takes the first that answers with a JSON object. ``transport``
-    is a test seam. Never raises: whatever goes wrong is part of ``tried``.
+    discovery), and takes the first that answers with a JSON object. A server that
+    announces none (``announced`` is ``None``) is looked up at its own address, like
+    older MCP servers that are their own authorization server. ``transport`` is a
+    test seam. Never raises: whatever goes wrong is part of ``tried``.
     """
     tried: list[str] = []
     try:

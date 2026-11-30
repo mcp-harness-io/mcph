@@ -266,7 +266,8 @@ def login(
     """Sign in to an OAuth server through the browser and store its token.
 
     The token is kept in a file only you can read, and `mcph doctor run` uses it.
-    It usually expires after a few minutes; run this again when it does.
+    If the server issues a refresh token, mcph keeps it too and renews the token
+    with it when it expires; otherwise run this again then.
     """
     target = _oauth_server_or_exit(ctx, server)
     typer.echo(f"Signing in to {target.name} ({target.url})")
@@ -282,6 +283,12 @@ def login(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(f"Logged in to {target.name}; the token {token.describe()}.")
+    if token.refreshable:
+        typer.echo("mcph renews it with the refresh token that the server issued.")
+    else:
+        typer.echo(
+            "The server issued no refresh token, so you will have to log in again then."
+        )
 
 
 @auth_app.command()
@@ -292,7 +299,7 @@ def status(
         typer.Argument(help="Only this server (default: all OAuth servers)."),
     ] = None,
 ) -> None:
-    """Show which OAuth servers are logged in and when their tokens expire."""
+    """Show which OAuth servers are logged in, when the token expires, and whether a refresh token is kept."""
     if server is not None:
         servers = [_oauth_server_or_exit(ctx, server)]
     else:
@@ -313,7 +320,8 @@ def status(
             if token is None:
                 description = "not logged in"
             else:
-                description = f"logged in; the token {token.describe()}"
+                refresh = "refresh token stored" if token.refreshable else "no refresh token"
+                description = f"logged in; the token {token.describe()}; {refresh}"
         typer.echo(f"{target.name:<{width}}  {description}")
 
 
