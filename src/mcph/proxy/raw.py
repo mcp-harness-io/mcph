@@ -85,12 +85,14 @@ def run_proxy(
         target=_pump,
         args=(client_in, child.stdin.fileno(), CLIENT_TO_SERVER, recorder),
         kwargs={"then": child.stdin.close},
+        name="mcph-pump-to-server",
         daemon=True,
     )
     to_client = threading.Thread(
         target=_pump,
         args=(child.stdout.fileno(), client_out, SERVER_TO_CLIENT, recorder),
         kwargs={"on_peer_gone": child.terminate},  # nobody is reading what the server says
+        name="mcph-pump-to-client",
         daemon=True,
     )
     previous = _forward_signals(child)
