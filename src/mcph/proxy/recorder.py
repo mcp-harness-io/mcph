@@ -37,7 +37,7 @@ class Recorder:
         self._trace = trace
         self._log = log
         self._items: SimpleQueue[_Item | None] = SimpleQueue()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread = threading.Thread(target=self._run, name="mcph-trace-writer", daemon=True)
         self._failed = False
 
     def start(self) -> None:

@@ -13,6 +13,7 @@ from mcph.proxy import raw
 from mcph.proxy.raw import exit_code, run_proxy
 from mcph.trace import Message, Redactor, SessionEnd, TraceWriter, Upstream, check_trace, is_complete, read_trace
 from proxy_servers import CAT_SERVER, PING_SERVER, nothing_to_run, say, script
+from threads import wait_for_threads
 
 PING = b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n'
 PONG = b'{"jsonrpc":"2.0","id":1,"result":{}}\n'
@@ -39,7 +40,22 @@ class Session:
         self._from_proxy_r, self._from_proxy_w = os.pipe()
         os.set_blocking(self._to_proxy_r, input_blocks)  # the proxy's end of what the client writes
         os.set_blocking(self._from_proxy_w, output_blocks)  # the proxy's end of what the client reads
+        self._open = {self._to_proxy_r, self._to_proxy_w, self._from_proxy_r, self._from_proxy_w}
+        self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _close(self, fd: int) -> None:
+        """Close a descriptor once. A number that is closed twice closes whatever has been given it since."""
+        with self._lock:
+            if fd not in self._open:
+                return
+            self._open.discard(fd)
+        os.close(fd)
+
+    def release(self) -> None:
+        """Close what is still open: only when the proxy and its threads are over."""
+        for fd in list(self._open):
+            self._close(fd)
 
     def _run(self):
         try:
@@ -53,7 +69,7 @@ class Session:
                 cwd=self.cwd,
             )
         finally:
-            os.close(self._from_proxy_w)  # the client sees the end of what the proxy says
+            self._close(self._from_proxy_w)  # the client sees the end of what the proxy says
 
     def start(self):
         self._thread.start()
@@ -63,7 +79,7 @@ class Session:
         os.write(self._to_proxy_w, data)
 
     def close_input(self):
-        os.close(self._to_proxy_w)
+        self._close(self._to_proxy_w)
 
     def read(self, size: int = 65536) -> bytes:
         return os.read(self._from_proxy_r, size)
@@ -92,11 +108,15 @@ def session(tmp_path):
 
     yield make
     for item in made:
-        for fd in (item._to_proxy_w, item._from_proxy_r):
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+        item.close_input()  # the client is gone: the input of the proxy ends
+        item._close(item._from_proxy_r)  # and nobody reads what the proxy says
+    for item in made:
+        item._thread.join(20)  # the proxy is over
+    # The threads of the proxy use the descriptors by their number: close them only when no thread
+    # can still be about to use one, or the next test is handed the same numbers.
+    if wait_for_threads("mcph-pump-"):
+        for item in made:
+            item.release()
 
 
 def messages(session) -> list[Message]:
@@ -390,7 +410,7 @@ def test_a_client_that_has_gone_ends_the_server_too(session, tmp_path):
     )
     proxy = session(talks)
     proxy.read()
-    os.close(proxy._from_proxy_r)  # the client stops reading
+    proxy._close(proxy._from_proxy_r)  # the client stops reading
 
     assert proxy.finish() == 143  # the server was asked to stop (SIGTERM)
 
@@ -402,7 +422,7 @@ def test_the_proxy_does_not_wait_for_something_the_server_left_holding_its_outpu
         "leaves",
         f"""
         import os, subprocess, sys
-        subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])  # inherits stdout
+        subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2)"])  # inherits stdout
         os.write(1, {PONG!r})
         """,
     )
