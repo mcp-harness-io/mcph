@@ -31,6 +31,7 @@ from mcph.config import (
     ServerConfig,
     StdioServerConfig,
 )
+from mcph.environment import EnvError, server_environment
 from mcph.oauth_refresh import REFRESH_MARGIN_SECONDS, RefreshError, refresh
 from mcph.token_store import StoredToken, TokenStore, TokenStoreError
 
@@ -134,20 +135,26 @@ async def snapshot_stdio_server(
     """Start a stdio server, complete the MCP handshake, list its tools, stop it.
 
     The server runs in ``cwd`` with a minimal inherited environment (HOME, PATH
-    and a few other basics) plus the server's configured ``env``; the rest of
-    the caller's environment is deliberately not passed on. Whatever happens,
-    the server process is stopped before this returns.
+    and a few other basics) plus the variables of the server's ``env_file`` and
+    ``env`` (see :mod:`mcph.environment`); the rest of the caller's environment is
+    deliberately not passed on. Whatever happens, the server process is stopped
+    before this returns.
 
-    Raises :class:`ServerError` if the server cannot be started, does not answer
-    within ``timeout`` seconds, or fails while being queried. The server's
+    Raises :class:`ServerError` if the environment cannot be put together (a file
+    is missing, a variable is not set), the server cannot be started, does not
+    answer within ``timeout`` seconds, or fails while being queried. The server's
     stderr output is attached to the error to explain why.
     """
+    try:
+        env = server_environment(server, cwd)
+    except EnvError as exc:
+        raise ServerError(str(exc)) from exc
     with tempfile.TemporaryDirectory(prefix="mcph-") as tmp:
         stderr_path = Path(tmp) / "stderr.log"
         transport = StdioTransport(
             command=server.command,
             args=server.args,
-            env=server.env or None,
+            env=env or None,
             cwd=str(cwd),
             keep_alive=False,  # stop the process when the client disconnects
             log_file=stderr_path,

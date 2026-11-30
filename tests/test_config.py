@@ -52,6 +52,7 @@ def test_minimal_config_applies_defaults(tmp_path):
     assert server.command == "uv"
     assert server.args == []
     assert server.env == {}
+    assert server.env_file == []
     assert server.primary is False
 
 
@@ -394,6 +395,72 @@ def test_env_values_must_be_strings(tmp_path):
     message = error_for(tmp_path, MINIMAL + "    env: {PORT: 8080}\n")
 
     assert "servers[0].env.PORT:" in message
+
+
+# --- env_file and variable references in env -------------------------------------------
+
+
+def test_env_file_can_be_one_file(tmp_path):
+    config = load(tmp_path, MINIMAL + "    env_file: .env\n")
+
+    assert config.servers[0].env_file == [".env"]
+
+
+def test_env_file_can_be_a_list_and_keeps_its_order(tmp_path):
+    config = load(tmp_path, MINIMAL + "    env_file: [base.env, ~/local.env, /abs/x.env]\n")
+
+    assert config.servers[0].env_file == ["base.env", "~/local.env", "/abs/x.env"]
+
+
+@pytest.mark.parametrize("value", ["''", "['.env', ' ']"])
+def test_a_file_name_must_not_be_empty(tmp_path, value):
+    message = error_for(tmp_path, MINIMAL + f"    env_file: {value}\n")
+
+    assert "servers[0].env_file: a file name must not be empty" in message
+
+
+def test_a_file_listed_twice_is_reported(tmp_path):
+    message = error_for(tmp_path, MINIMAL + "    env_file: [.env, other.env, .env]\n")
+
+    assert "servers[0].env_file: '.env' is listed twice" in message
+
+
+@pytest.mark.parametrize("value", ["5", "{a: b}", "[5]"])
+def test_env_file_must_be_a_name_or_a_list_of_names(tmp_path, value):
+    message = error_for(tmp_path, MINIMAL + f"    env_file: {value}\n")
+
+    assert "servers[0].env_file" in message
+
+
+def test_an_http_server_has_no_env_file(tmp_path):
+    message = error_for(
+        tmp_path,
+        """\
+        servers:
+          - name: docs
+            transport: http
+            url: http://localhost:8080/mcp
+            env_file: .env
+        """,
+    )
+
+    assert "servers[0].env_file: Extra inputs are not permitted" in message
+
+
+def test_references_in_env_values_are_accepted_without_looking_them_up(tmp_path):
+    config = load(tmp_path, MINIMAL + "    env: {API_KEY: '${NOT_SET_ANYWHERE}', COST: '$$5'}\n")
+
+    assert config.servers[0].env == {"API_KEY": "${NOT_SET_ANYWHERE}", "COST": "$$5"}
+
+
+@pytest.mark.parametrize("value", ["${}", "${1A}", "${NAME", "a ${NA-ME}"])
+def test_a_malformed_reference_is_reported_where_it_is(tmp_path, value):
+    message = error_for(tmp_path, MINIMAL + f"    env: {{API_KEY: '{value}'}}\n")
+
+    assert (
+        "servers[0].env: the value of API_KEY has a '${' that is not a variable reference "
+        "like ${NAME} (write '$${' for a literal one)"
+    ) in message
 
 
 def test_all_problems_are_reported_together(tmp_path):
