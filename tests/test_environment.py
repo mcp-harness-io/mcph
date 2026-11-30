@@ -11,6 +11,7 @@ from mcph.environment import (
     EnvError,
     check_references,
     expand,
+    process_environment,
     read_env_file,
     server_environment,
     variables,
@@ -296,3 +297,34 @@ def test_a_missing_file_is_reported_with_its_full_path(tmp_path):
         server_environment(server(env_file=["missing.env"]), tmp_path, {})
 
     assert str(excinfo.value) == f"env_file {tmp_path / 'missing.env'} does not exist"
+
+
+# --- the whole environment of a server that mcph starts -----------------------------------------
+
+
+def test_the_whole_environment_is_the_minimal_one_plus_what_mcph_yaml_adds(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", "/home/me")
+    monkeypatch.setenv("PATH", "/usr/bin")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "not for the server")
+    write(tmp_path, ".env", "FROM_FILE=file\n")
+    entry = server(env={"LITERAL": "1", "HOME": "/elsewhere"}, env_file=[".env"])
+
+    result = process_environment(entry, tmp_path)
+
+    assert result["PATH"] == "/usr/bin"  # the minimal environment of the SDK
+    assert result["HOME"] == "/elsewhere"  # what mcph.yaml says wins over it
+    assert (result["LITERAL"], result["FROM_FILE"]) == ("1", "file")
+    assert "AWS_SECRET_ACCESS_KEY" not in result  # the rest of this process stays behind
+
+
+def test_the_whole_environment_is_what_doctor_starts_a_server_with(tmp_path, monkeypatch):
+    # doctor hands the SDK only what mcph.yaml adds; the SDK puts its minimal environment under it.
+    from mcp.client.stdio import get_default_environment
+
+    monkeypatch.setenv("MCPH_TEST_ADDED", "yes")
+    entry = server(env={"ADDED": "${MCPH_TEST_ADDED}"})
+
+    assert process_environment(entry, tmp_path) == {
+        **get_default_environment(),
+        **server_environment(entry, tmp_path),
+    }

@@ -17,18 +17,16 @@ import os
 import select
 import signal
 import subprocess
-import sys
 import threading
-from collections.abc import Callable, Sequence
-from queue import SimpleQueue
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 
-from mcph.proxy.frames import FrameSplitter
-from mcph.trace import Observation, TraceError, TraceWriter
+from mcph.proxy.log import say
+from mcph.proxy.recorder import CLIENT_TO_SERVER, SERVER_TO_CLIENT, Recorder, end_trace
+from mcph.trace import TraceWriter
 from mcph.trace.schema import Direction
 
 CHUNK = 65536
-CLIENT_TO_SERVER: Direction = "client_to_server"
-SERVER_TO_CLIENT: Direction = "server_to_client"
 EXIT_CANNOT_EXECUTE = 126
 EXIT_NOT_FOUND = 127
 # How long to wait for the rest of the server's output after it has exited, in case
@@ -38,10 +36,6 @@ DRAIN_SECONDS = 2.0
 _FORWARDED = [
     getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)
 ]
-
-
-def _log(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)
 
 
 def exit_code(returncode: int) -> int:
@@ -55,13 +49,17 @@ def run_proxy(
     *,
     client_in: int = 0,
     client_out: int = 1,
-    log: Callable[[str], None] = _log,
+    log: Callable[[str], None] = say,
+    env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
 ) -> int:
     """Run ``command`` between the client and the trace, and return the proxy's exit code.
 
     ``trace`` must have been started. The client talks on the file descriptors
     ``client_in`` (what it writes) and ``client_out`` (what it reads); by default the
-    standard input and output of this process. The trace is ended before returning.
+    standard input and output of this process. The server gets the environment of this
+    process and runs in its directory, unless ``env`` (its whole environment) and
+    ``cwd`` say otherwise. The trace is ended before returning.
     """
     try:
         child = subprocess.Popen(
@@ -69,6 +67,8 @@ def run_proxy(
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             bufsize=0,
+            env=None if env is None else dict(env),
+            cwd=cwd,
             # Its own process group: a Ctrl-C in a terminal reaches only the proxy,
             # which passes the signal on once, instead of the server getting it twice.
             process_group=0,
@@ -76,21 +76,20 @@ def run_proxy(
     except OSError as exc:
         code = EXIT_NOT_FOUND if isinstance(exc, FileNotFoundError) else EXIT_CANNOT_EXECUTE
         log(f"mcph proxy: cannot start {command[0]!r}: {exc.strerror or exc}")
-        _end(trace, code)
+        end_trace(trace, code)
         return code
 
     assert child.stdin is not None and child.stdout is not None
-    frames: SimpleQueue[tuple[Direction, bytes, Observation] | None] = SimpleQueue()
-    recorder = threading.Thread(target=_record, args=(trace, frames, log), daemon=True)
+    recorder = Recorder(trace, log)
     to_server = threading.Thread(
         target=_pump,
-        args=(client_in, child.stdin.fileno(), CLIENT_TO_SERVER, trace, frames),
+        args=(client_in, child.stdin.fileno(), CLIENT_TO_SERVER, recorder),
         kwargs={"then": child.stdin.close},
         daemon=True,
     )
     to_client = threading.Thread(
         target=_pump,
-        args=(child.stdout.fileno(), client_out, SERVER_TO_CLIENT, trace, frames),
+        args=(child.stdout.fileno(), client_out, SERVER_TO_CLIENT, recorder),
         kwargs={"on_peer_gone": child.terminate},  # nobody is reading what the server says
         daemon=True,
     )
@@ -103,10 +102,9 @@ def run_proxy(
         to_client.join(DRAIN_SECONDS)
     finally:
         _restore_signals(previous)
-        frames.put(None)
-        recorder.join()
+        recorder.stop()
     code = exit_code(returncode)
-    _end(trace, code)
+    end_trace(trace, code)
     return code
 
 
@@ -114,8 +112,7 @@ def _pump(
     read_fd: int,
     write_fd: int,
     direction: Direction,
-    trace: TraceWriter,
-    frames: SimpleQueue,
+    recorder: Recorder,
     *,
     then: Callable[[], object] | None = None,
     on_peer_gone: Callable[[], object] | None = None,
@@ -136,7 +133,7 @@ def _pump(
                 break  # the descriptor is gone: treat it as the end of the stream
             if not chunk:
                 break
-            frames.put((direction, chunk, trace.observe()))
+            recorder.chunk(direction, chunk)
             try:
                 _write_all(write_fd, chunk)
             except OSError:  # the other side has closed (EPIPE) or is gone
@@ -171,43 +168,6 @@ def _write_all(fd: int, data: bytes) -> None:
             view = view[os.write(fd, view) :]
         except BlockingIOError:  # a descriptor that does not block, and its pipe is full
             select.select([], [fd], [])
-
-
-def _record(
-    trace: TraceWriter,
-    items: SimpleQueue,
-    log: Callable[[str], None],
-) -> None:
-    """Write what the pumps saw to the trace; a failing trace never stops the forwarding."""
-    splitters = {CLIENT_TO_SERVER: FrameSplitter(), SERVER_TO_CLIENT: FrameSplitter()}
-    failed = False
-
-    def write(direction: Direction, frame: bytes, observed: Observation) -> None:
-        nonlocal failed
-        if failed:
-            return
-        try:
-            trace.message(direction, frame, observed=observed)
-        except Exception as exc:  # the trace must never break the proxying
-            failed = True
-            detail = exc if isinstance(exc, TraceError) else f"{type(exc).__name__}: {exc}"
-            log(f"mcph proxy: the trace stopped ({detail}); forwarding goes on")
-
-    while (item := items.get()) is not None:
-        direction, chunk, observed = item
-        for frame in splitters[direction].feed(chunk):
-            write(direction, frame, observed)
-    observed = trace.observe()
-    for direction, splitter in splitters.items():
-        for frame in splitter.flush():
-            write(direction, frame, observed)
-
-
-def _end(trace: TraceWriter, code: int) -> None:
-    try:
-        trace.end(exit_code=code)
-    except TraceError:
-        pass  # the trace already failed and said so
 
 
 def _forward_signals(child: subprocess.Popen) -> dict[int, object]:

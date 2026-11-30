@@ -14,6 +14,7 @@ from mcp.shared.auth import OAuthToken
 
 from mcph.config import load_config
 from mcph.token_store import TokenStore
+from stored_logins import expire_stored_token, stored_login
 
 pytestmark = pytest.mark.e2e
 
@@ -37,19 +38,6 @@ def store_token(project, **fields) -> None:
     adapter = TokenStorageAdapter(TokenStore().open(server), server.url.rstrip("/"))
     token = OAuthToken(access_token="made-up-token", token_type="Bearer", **fields)
     asyncio.run(adapter.set_tokens(token))
-
-
-def expire_stored_token(project, *, seconds_ago: float = 120) -> None:
-    """Make the stored token expire ``seconds_ago`` ago (negative: in that long), as if time had passed."""
-    server = load_config(project.config_path).servers[0]
-    adapter = TokenStorageAdapter(TokenStore().open(server), server.url.rstrip("/"))
-    tokens = asyncio.run(adapter.get_tokens())
-    asyncio.run(adapter.set_tokens(tokens.model_copy(update={"expires_in": -seconds_ago})))
-
-
-def stored_login(project):
-    server = load_config(project.config_path).servers[0]
-    return asyncio.run(TokenStore().load_login(server))
 
 
 def test_login_status_doctor_and_logout(project, oauth_url, browser):

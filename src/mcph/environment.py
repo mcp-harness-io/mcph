@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dotenv import dotenv_values
+from mcp.client.stdio import get_default_environment
 
 if TYPE_CHECKING:
     from mcph.config import StdioServerConfig
@@ -120,3 +121,18 @@ def server_environment(
     }
     result.update(from_files)
     return result
+
+
+def process_environment(
+    server: StdioServerConfig,
+    base_dir: Path,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """The whole environment of a ``stdio`` server that mcph starts itself.
+
+    That is the minimal environment the MCP SDK gives every server (``HOME``, ``PATH`` and
+    a few more, from this process) with what :func:`server_environment` adds on top. It
+    is what ``mcph doctor run`` starts a server with, and what ``mcph proxy --server``
+    does too.
+    """
+    return {**get_default_environment(), **server_environment(server, base_dir, environ)}

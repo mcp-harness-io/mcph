@@ -1,5 +1,6 @@
 """The raw recorder run in-process: the client is a pair of pipes, the server a real process."""
 
+import json
 import os
 import signal
 import sys
@@ -20,8 +21,11 @@ PONG = b'{"jsonrpc":"2.0","id":1,"result":{}}\n'
 class Session:
     """A client of the proxy: writes what a client would and reads what it would."""
 
-    def __init__(self, command, trace_path, *, redactor=None, input_blocks=True, output_blocks=True):
+    def __init__(
+        self, command, trace_path, *, redactor=None, input_blocks=True, output_blocks=True, env=None, cwd=None
+    ):
         self.command = command
+        self.env, self.cwd = env, cwd
         self.trace = TraceWriter(
             trace_path,
             proxy_mode="passthrough",
@@ -45,6 +49,8 @@ class Session:
                 client_in=self._to_proxy_r,
                 client_out=self._from_proxy_w,
                 log=self.logs.append,
+                env=self.env,
+                cwd=self.cwd,
             )
         finally:
             os.close(self._from_proxy_w)  # the client sees the end of what the proxy says
@@ -162,6 +168,46 @@ def test_a_chunk_is_passed_on_before_the_frame_is_complete(session, tmp_path):
     proxy.close_input()
     proxy.read_all()
     proxy.finish()
+
+
+# --- the environment and directory of the server ---------------------------------------------
+
+REPORT_SERVER = """
+import json, os, sys
+report = {
+    "cwd": os.path.realpath(os.getcwd()),
+    "only": os.environ.get("ONLY"),
+    "inherited": os.environ.get("MCPH_TEST_INHERITED"),
+}
+sys.stdout.write(json.dumps(report))
+sys.stdout.flush()
+"""
+
+
+def test_the_server_gets_the_environment_and_the_directory_it_is_given(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("MCPH_TEST_INHERITED", "from the proxy")
+    where = tmp_path / "project"
+    where.mkdir()
+    proxy = session(
+        script(tmp_path, "report", REPORT_SERVER), env={"ONLY": "this", "PATH": os.environ["PATH"]}, cwd=where
+    )
+
+    report = json.loads(proxy.read_all())
+
+    assert report == {"cwd": os.path.realpath(where), "only": "this", "inherited": None}
+    assert proxy.finish() == 0
+
+
+def test_without_an_environment_the_server_gets_the_one_of_the_proxy_and_its_directory(
+    session, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("MCPH_TEST_INHERITED", "from the proxy")
+    proxy = session(script(tmp_path, "report", REPORT_SERVER))
+
+    report = json.loads(proxy.read_all())
+
+    assert report == {"cwd": os.path.realpath(os.getcwd()), "only": None, "inherited": "from the proxy"}
+    assert proxy.finish() == 0
 
 
 # --- what is recorded ------------------------------------------------------------------------

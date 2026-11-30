@@ -25,7 +25,7 @@ A session is one `session_start`, any number of `message` events, and (if it end
 | `seq` | integer | 0 for `session_start`, then 1, 2, ... in the order the events were written. |
 | `ts` | string | When it happened: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`. |
 | `elapsed_ms` | number | Milliseconds since the session started, from a clock that never goes back. Use it, not `ts`, for ordering and durations. |
-| `proxy_mode` | `passthrough` or `reserialized` | How faithful the recording is. `passthrough`: the recorder forwarded the bytes untouched, so the trace is what client and server really exchanged. `reserialized`: the proxy terminates the protocol and serves it again (names may be prefixed, capabilities negotiated again), so the client saw the proxy's version of the server, not the server's own. |
+| `proxy_mode` | `passthrough` or `reserialized` | How faithful the recording is. `passthrough`: the recorder forwarded the bytes untouched, so the trace is what client and server really exchanged. `reserialized`: the proxy parsed each message and wrote it again, so the bytes, the key order and the transport details are its own (towards an `http` server it speaks HTTP, whatever the client speaks), and a proxy that does more than relay, such as merging servers, shows the client its own version of them. Do not compare the sizes or the text of a frame with what a client logged. |
 
 ### `session_start`
 
@@ -62,7 +62,7 @@ Kinds:
 | `batch` | a JSON array (batching was dropped from the MCP specification, but older peers may still send it) |
 | `invalid` | anything else: text that is not JSON, JSON that is not a JSON-RPC message, an `id` that is neither a string nor an integer |
 
-A frame that is `invalid` is recorded as it is. The proxy never drops or alters traffic to keep a trace tidy.
+A frame that is `invalid` is recorded as it is. A proxy that passes bytes on (`passthrough`) passes it on too, and never drops or alters traffic to keep a trace tidy. A proxy that parses messages (`reserialized`) cannot send it on: it answers the client with a JSON-RPC parse error, which is recorded as well.
 
 Frames are recorded in the order the proxy read them, so a request comes before its response. A frame that could not be delivered because the other side had already gone is recorded all the same: it was sent.
 
@@ -70,7 +70,7 @@ Frames are recorded in the order the proxy read them, so a request comes before 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `exit_code` | integer | The exit code of the recorded server, if it exited. A server that a signal `N` ended is recorded as `128 + N`, as a shell shows it (`137` for SIGKILL, `143` for SIGTERM). A server that could not be started is `127` (the command was not found) or `126` (it cannot be run). |
+| `exit_code` | integer | The exit code of the recorded server, if it is a process of the proxy and it exited (there is none for an `http` server). A server that a signal `N` ended is recorded as `128 + N`, as a shell shows it (`137` for SIGKILL, `143` for SIGTERM). A server that could not be started is `127` (the command was not found) or `126` (it cannot be run). |
 | `messages` | integer | How many `message` events the trace has. |
 | `duration_ms` | number | How long the session lasted. |
 
