@@ -6,7 +6,7 @@
 |------------------------------------------------------------------------- | -------: | -------: | -------: | --------: |
 | src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
-| src/mcph/cli.py                                                          |      195 |        0 |     100% |           |
+| src/mcph/cli.py                                                          |      216 |        0 |     100% |           |
 | src/mcph/config.py                                                       |      227 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
 | src/mcph/environment.py                                                  |       50 |        0 |     100% |           |
@@ -23,14 +23,18 @@
 | src/mcph/oauth\_login.py                                                 |       82 |        0 |     100% |           |
 | src/mcph/oauth\_refresh.py                                               |      126 |        0 |     100% |           |
 | src/mcph/proxy/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
-| src/mcph/proxy/configured.py                                             |       51 |        0 |     100% |           |
+| src/mcph/proxy/asgi.py                                                   |       38 |        0 |     100% |           |
+| src/mcph/proxy/configured.py                                             |       71 |        0 |     100% |           |
+| src/mcph/proxy/events.py                                                 |       43 |        0 |     100% |           |
 | src/mcph/proxy/frames.py                                                 |       21 |        0 |     100% |           |
-| src/mcph/proxy/log.py                                                    |        3 |        0 |     100% |           |
+| src/mcph/proxy/listener.py                                               |      200 |        0 |     100% |           |
+| src/mcph/proxy/log.py                                                    |        7 |        0 |     100% |           |
 | src/mcph/proxy/raw.py                                                    |       84 |        0 |     100% |           |
 | src/mcph/proxy/recorder.py                                               |       53 |        0 |     100% |           |
-| src/mcph/proxy/relay.py                                                  |      133 |        0 |     100% |           |
+| src/mcph/proxy/relay.py                                                  |      129 |        0 |     100% |           |
+| src/mcph/proxy/reverse.py                                                |      226 |        0 |     100% |           |
 | src/mcph/proxy/stdio.py                                                  |       67 |        0 |     100% |           |
-| src/mcph/proxy/upstream.py                                               |      135 |        0 |     100% |           |
+| src/mcph/proxy/upstream.py                                               |      143 |        0 |     100% |           |
 | src/mcph/rules/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
 | src/mcph/rules/base.py                                                   |       84 |        0 |     100% |           |
 | src/mcph/rules/settings.py                                               |       15 |        0 |     100% |           |
@@ -41,7 +45,7 @@
 | src/mcph/trace/redact.py                                                 |       54 |        0 |     100% |           |
 | src/mcph/trace/schema.py                                                 |       68 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      191 |        0 |     100% |           |
-| **TOTAL**                                                                | **2733** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **3289** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
