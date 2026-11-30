@@ -31,6 +31,7 @@ from mcph.config import (
     ServerConfig,
     StdioServerConfig,
 )
+from mcph.oauth_refresh import REFRESH_MARGIN_SECONDS, RefreshError, refresh
 from mcph.token_store import StoredToken, TokenStore, TokenStoreError
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
@@ -171,14 +172,16 @@ async def snapshot_http_server(
     mcph does not start or stop the server. If the server has ``auth``, a bearer
     token is sent with every request: read from the environment variable the
     config names, or, for ``type: oauth``, the token ``mcph auth login`` stored in
-    ``store``. It never appears in an error. Raises :class:`ServerError` if the
-    token is missing or expired, the server cannot be reached, does not answer
-    within ``timeout`` seconds, or fails while being queried; the message names
-    the URL. If the server refuses us (401, or 403 for a missing scope), the error
-    says why and carries what the server advertises (:attr:`ServerError.auth`).
+    ``store`` (refreshed first if it has expired or is about to, when the login
+    left a refresh token). It never appears in an error. Raises
+    :class:`ServerError` if the token is missing or expired and cannot be
+    refreshed, the server cannot be reached, does not answer within ``timeout``
+    seconds, or fails while being queried; the message names the URL. If the
+    server refuses us (401, or 403 for a missing scope), the error says why and
+    carries what the server advertises (:attr:`ServerError.auth`).
     """
     try:
-        token = await _resolve_token(server, store or TokenStore())
+        token = await _resolve_token(server, store or TokenStore(), timeout)
     except ServerError as error:
         if isinstance(server.auth, OAuthAuthConfig):
             # Not logged in (or the login is unusable): ask the server what it needs,
@@ -202,15 +205,24 @@ async def snapshot_http_server(
         raise ServerError(_auth_message(server, auth), auth=auth) from error
 
 
-async def _resolve_token(server: HttpServerConfig, store: TokenStore) -> str | None:
+async def _resolve_token(
+    server: HttpServerConfig, store: TokenStore, timeout: float = DEFAULT_TIMEOUT_SECONDS
+) -> str | None:
     """The token to send to ``server``, or ``None`` if it has no ``auth``."""
     if isinstance(server.auth, OAuthAuthConfig):
-        return await _read_stored_token(server, store)
+        return await _read_stored_token(server, store, timeout)
     return _read_token(server)
 
 
-async def _read_stored_token(server: HttpServerConfig, store: TokenStore) -> str:
-    """The access token ``mcph auth login`` stored; it must exist and be unexpired."""
+async def _read_stored_token(
+    server: HttpServerConfig, store: TokenStore, timeout: float
+) -> str:
+    """The access token ``mcph auth login`` stored, renewed first if need be.
+
+    A token that has expired, or will within a minute, is refreshed when the login
+    left a refresh token. If that fails, an expired token is an error that says why
+    and asks for a new login; one that has not expired yet is still used.
+    """
     login = f"run `mcph auth login {server.name}`"
     try:
         stored: StoredToken | None = await store.load(server)
@@ -218,7 +230,16 @@ async def _read_stored_token(server: HttpServerConfig, store: TokenStore) -> str
         raise ServerError(f"{exc} ({login})") from exc
     if stored is None:
         raise ServerError(f"not logged in ({login})")
-    if stored.expired():
+    if stored.refreshable and stored.expires_within(REFRESH_MARGIN_SECONDS):
+        try:
+            return (await refresh(server, store, timeout=timeout)).access_token
+        except RefreshError as exc:
+            if stored.expired():
+                raise ServerError(
+                    f"the stored token {stored.describe()} "
+                    f"and refreshing it failed: {exc} ({login})"
+                ) from exc
+    elif stored.expired():
         raise ServerError(f"the stored token {stored.describe()} ({login})")
     return stored.access_token
 

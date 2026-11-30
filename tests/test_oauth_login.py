@@ -114,10 +114,19 @@ def server(**auth) -> HttpServerConfig:
     )
 
 
-def fake_servers(announced: str, issuer: str):
+def fake_servers(
+    announced: str,
+    issuer: str,
+    *,
+    resource_scopes: list[str] | None = None,
+    server_scopes: list[str] | None = None,
+):
     """A resource server that announces ``announced`` as its authorization server,
-    whose metadata says ``issuer``; everything else is as a real flow needs it."""
+    whose metadata says ``issuer``; everything else is as a real flow needs it.
+    The scopes the resource and the authorization server list can be given."""
     host = f"{urlsplit(announced).scheme}://{urlsplit(announced).netloc}"
+    announced_scopes = {} if resource_scopes is None else {"scopes_supported": resource_scopes}
+    supported_scopes = {} if server_scopes is None else {"scopes_supported": server_scopes}
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         url = str(request.url)
@@ -133,7 +142,12 @@ def fake_servers(announced: str, issuer: str):
             )
         if url == "https://rs.test/.well-known/oauth-protected-resource/mcp":
             return httpx2.Response(
-                200, json={"resource": RESOURCE, "authorization_servers": [announced]}
+                200,
+                json={
+                    "resource": RESOURCE,
+                    "authorization_servers": [announced],
+                    **announced_scopes,
+                },
             )
         if url.startswith(f"{host}/.well-known/oauth-authorization-server"):
             return httpx2.Response(
@@ -145,6 +159,7 @@ def fake_servers(announced: str, issuer: str):
                     "registration_endpoint": f"{host}/register",
                     "response_types_supported": ["code"],
                     "code_challenge_methods_supported": ["S256"],
+                    **supported_scopes,
                 },
             )
         if url == f"{host}/register":
@@ -163,15 +178,23 @@ class UnattendedOAuth(_AnnouncingOAuth):
     who approves at once."""
 
     state = ""
+    asked: list[dict[str, list[str]]] | None = None
 
     async def redirect_handler(self, authorization_url: str) -> None:
-        self.state = parse_qs(urlsplit(authorization_url).query)["state"][0]
+        query = parse_qs(urlsplit(authorization_url).query)
+        self.state = query["state"][0]
+        if self.asked is not None:
+            self.asked.append(query)
 
     async def callback_handler(self) -> AuthorizationCodeResult:
         return AuthorizationCodeResult(code="code123", state=self.state)
 
 
-def sign_in(tmp_path, announced, issuer, **flags) -> httpx2.Response:
+def sign_in(
+    tmp_path, announced, issuer, *, asked=None, scopes=None, **flags
+) -> httpx2.Response:
+    """Sign in against the fake servers. ``asked`` collects what was asked of the user
+    (the query of each authorization URL); ``scopes`` are the scopes the servers list."""
     target = server()
     oauth = UnattendedOAuth(
         mcp_url=RESOURCE,
@@ -180,9 +203,10 @@ def sign_in(tmp_path, announced, issuer, **flags) -> httpx2.Response:
         announce=lambda url: None,
         **flags,
     )
+    oauth.asked = asked
 
     async def run() -> httpx2.Response:
-        transport = httpx2.MockTransport(fake_servers(announced, issuer))
+        transport = httpx2.MockTransport(fake_servers(announced, issuer, **(scopes or {})))
         async with httpx2.AsyncClient(auth=oauth, transport=transport) as http:
             return await http.post(RESOURCE, json={})
 
@@ -354,4 +378,87 @@ def test_other_errors_get_no_hint():
     message = _failure_message(RuntimeError("Client failed to connect: refused"), 300)
 
     assert message == "refused"
+
+
+# --- the sign-in asks for a refresh token when the authorization server offers one ---------------
+#
+# mcph relies on the SDK for this (it adds `offline_access` to the scopes it asks for when the
+# authorization server lists it and the client can refresh), so these tests are there to notice
+# if a new SDK stops doing it.
+
+
+def test_the_sign_in_asks_for_offline_access_when_the_authorization_server_lists_it(tmp_path):
+    asked: list = []
+
+    sign_in(
+        tmp_path,
+        "https://as.test/",
+        "https://as.test/",
+        asked=asked,
+        scopes={"resource_scopes": ["api.read"], "server_scopes": ["api.read", "offline_access"]},
+    )
+
+    [query] = asked
+    assert query["scope"] == ["api.read offline_access"]
+    assert query["prompt"] == ["consent"]  # OpenID Connect wants a consent for offline access
+
+
+def test_the_sign_in_does_not_ask_for_what_the_authorization_server_does_not_list(tmp_path):
+    asked: list = []
+
+    sign_in(
+        tmp_path,
+        "https://as.test/",
+        "https://as.test/",
+        asked=asked,
+        scopes={"resource_scopes": ["api.read"], "server_scopes": ["api.read"]},
+    )
+
+    [query] = asked
+    assert query["scope"] == ["api.read"]
+    assert "prompt" not in query
+
+
+def test_the_sign_in_keeps_the_refresh_token_the_server_issues(tmp_path):
+    """What is stored is what a refresh needs: the refresh token and the client registration."""
+
+    def with_refresh_token(handler):
+        def wrapped(request):
+            response = handler(request)
+            if str(request.url) == "https://as.test/token":
+                return httpx2.Response(
+                    200,
+                    json={
+                        "access_token": "tok",
+                        "token_type": "Bearer",
+                        "expires_in": 900,
+                        "refresh_token": "refresh-me",
+                    },
+                )
+            return response
+
+        return wrapped
+
+    target = server()
+    store = TokenStore(tmp_path)
+    oauth = UnattendedOAuth(
+        mcp_url=RESOURCE,
+        token_storage=store.open(target),
+        client_name="mcph",
+        announce=lambda url: None,
+    )
+
+    async def run():
+        transport = httpx2.MockTransport(
+            with_refresh_token(fake_servers("https://as.test/", "https://as.test/"))
+        )
+        async with httpx2.AsyncClient(auth=oauth, transport=transport) as http:
+            await http.post(RESOURCE, json={})
+        return await store.load_login(target)
+
+    login = asyncio.run(run())
+
+    assert login.tokens.refresh_token == "refresh-me"
+    assert login.client.client_id == "cid"
+    assert login.client.issuer == "https://as.test/"  # what a refresh checks the server against
 

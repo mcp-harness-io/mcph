@@ -1,4 +1,5 @@
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -21,7 +22,8 @@ from mcph.mcp_client import (
     _resolve_token,
     snapshot_http_server,
 )
-from mcph.token_store import TokenStore
+from mcph.oauth_refresh import RefreshError
+from mcph.token_store import StoredToken, TokenStore
 
 
 def http_server(token_env: str | None = "DOCS_TOKEN") -> HttpServerConfig:
@@ -174,6 +176,119 @@ def test_an_expired_token_says_how_long_ago_and_what_to_do(tmp_path):
     assert message.startswith("the stored token expired ")
     assert message.endswith(" ago (run `mcph auth login docs`)")
     assert "stored-token" not in message
+
+
+# --- OAuth: a token that has expired is refreshed, if the login left a refresh token ----------
+
+
+@pytest.fixture
+def refreshing(monkeypatch):
+    """Replace the refresh; records its calls. ``outcome`` is the token, or the error to raise."""
+    calls = []
+    outcome = {"result": StoredToken("refreshed-token", expires_at=time.time() + 900, refreshable=True)}
+
+    async def fake_refresh(server, store, *, timeout):
+        calls.append({"server": server.name, "timeout": timeout})
+        if isinstance(outcome["result"], Exception):
+            raise outcome["result"]
+        return outcome["result"]
+
+    monkeypatch.setattr(mcp_client, "refresh", fake_refresh)
+    return calls, outcome
+
+
+def resolve_with_timeout(store: TokenStore, timeout: float = 7) -> str | None:
+    return asyncio.run(_resolve_token(oauth_server(), store, timeout))
+
+
+def test_an_expired_token_is_refreshed_and_the_new_one_is_used(tmp_path, refreshing):
+    calls, _ = refreshing
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=-120, refresh_token="the-refresh-token")
+
+    assert resolve_with_timeout(store) == "refreshed-token"
+    assert calls == [{"server": "docs", "timeout": 7}]
+
+
+def test_a_token_that_is_about_to_expire_is_refreshed_too(tmp_path, refreshing):
+    calls, _ = refreshing
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=30, refresh_token="the-refresh-token")
+
+    assert resolve_with_timeout(store) == "refreshed-token"
+    assert len(calls) == 1
+
+
+def test_a_token_with_time_left_is_used_as_it_is(tmp_path, refreshing):
+    calls, _ = refreshing
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=900, refresh_token="the-refresh-token")
+
+    assert resolve_with_timeout(store) == "stored-token"
+    assert calls == []
+
+
+def test_a_token_without_a_known_expiry_is_never_refreshed(tmp_path, refreshing):
+    calls, _ = refreshing
+    store = TokenStore(tmp_path)
+    store_token(store, refresh_token="the-refresh-token")  # no expires_in
+
+    assert resolve_with_timeout(store) == "stored-token"
+    assert calls == []
+
+
+def test_an_expired_token_without_a_refresh_token_is_not_refreshed(tmp_path, refreshing):
+    calls, _ = refreshing
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=-120)
+
+    with pytest.raises(ServerError) as excinfo:
+        resolve_with_timeout(store)
+
+    assert excinfo.value.message.startswith("the stored token expired ")
+    assert excinfo.value.message.endswith(" ago (run `mcph auth login docs`)")
+    assert calls == []
+
+
+def test_when_the_refresh_fails_an_expired_token_says_why_and_asks_for_a_login(tmp_path, refreshing):
+    _, outcome = refreshing
+    outcome["result"] = RefreshError("the authorization server rejected the refresh token (invalid_grant)")
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=-120, refresh_token="the-refresh-token")
+
+    with pytest.raises(ServerError) as excinfo:
+        resolve_with_timeout(store)
+
+    message = excinfo.value.message
+    assert message.startswith("the stored token expired ")
+    assert message.endswith(
+        " ago and refreshing it failed: the authorization server rejected the refresh token "
+        "(invalid_grant) (run `mcph auth login docs`)"
+    )
+    assert "stored-token" not in message and "the-refresh-token" not in message
+
+
+def test_when_the_refresh_fails_a_token_that_has_not_expired_yet_is_still_used(tmp_path, refreshing):
+    _, outcome = refreshing
+    outcome["result"] = RefreshError("cannot reach the token endpoint")
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=30, refresh_token="the-refresh-token")
+
+    assert resolve_with_timeout(store) == "stored-token"
+
+
+def test_an_expired_login_that_cannot_be_refreshed_asks_the_server_too(tmp_path, monkeypatch, refreshing):
+    _, outcome = refreshing
+    outcome["result"] = RefreshError("no luck")
+    store = TokenStore(tmp_path)
+    store_token(store, expires_in=-120, refresh_token="the-refresh-token")
+    calls = asked_server(monkeypatch, AuthInfo(challenge=None))
+
+    with pytest.raises(ServerError) as excinfo:
+        asyncio.run(snapshot_http_server(oauth_server(), timeout=7, store=store))
+
+    assert "refreshing it failed: no luck" in excinfo.value.message
+    assert excinfo.value.auth is not None and len(calls) == 1
 
 
 def test_an_unreadable_token_says_to_log_in_again(tmp_path):

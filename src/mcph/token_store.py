@@ -3,8 +3,9 @@
 Every configured server gets its own directory under mcph's state directory,
 named after the server and a hash of its URL and scopes, so a changed URL or
 scope list never reuses an old token. The directories are readable only by the
-user. The files are plain JSON: the tokens are short-lived access tokens, and
-mcph does not keep refresh tokens because it cannot use them yet.
+user. The files are plain JSON and hold the access token, the refresh token (when
+the server issued one) and the client registration the sign-in made, which a
+refresh needs.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from key_value.aio.stores.filetree import (
     FileTreeV1CollectionSanitizationStrategy,
     FileTreeV1KeySanitizationStrategy,
 )
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from mcph.config import HttpServerConfig, OAuthAuthConfig
 
@@ -48,6 +50,17 @@ class StoredToken:
     access_token: str = field(repr=False)  # never show it, not even by accident
     expires_at: float | None = None
     scope: str | None = None
+    refreshable: bool = False
+    """Whether a refresh token is stored with it (its value is not part of this)."""
+
+    @classmethod
+    def from_tokens(cls, tokens: OAuthToken, expires_at: float | None) -> StoredToken:
+        return cls(
+            tokens.access_token,
+            expires_at,
+            tokens.scope,
+            refreshable=bool(tokens.refresh_token),
+        )
 
     def seconds_left(self, now: float | None = None) -> float | None:
         """Seconds until the token expires (negative once it has), if known."""
@@ -56,8 +69,12 @@ class StoredToken:
         return self.expires_at - (time.time() if now is None else now)
 
     def expired(self, now: float | None = None) -> bool:
+        return self.expires_within(0, now)
+
+    def expires_within(self, seconds: float, now: float | None = None) -> bool:
+        """Whether the token has expired or will within ``seconds`` (never, if no expiry is known)."""
         left = self.seconds_left(now)
-        return left is not None and left <= 0
+        return left is not None and left <= seconds
 
     def describe(self, now: float | None = None) -> str:
         """A short phrase such as ``expires in 14 min`` or ``expired 3 min ago``."""
@@ -67,6 +84,14 @@ class StoredToken:
         if left <= 0:
             return f"expired {format_duration(-left)} ago"
         return f"expires in {format_duration(left)}"
+
+
+@dataclass(frozen=True)
+class StoredLogin:
+    """What a sign-in left behind: the tokens, and the client registration they belong to."""
+
+    tokens: OAuthToken = field(repr=False)  # these hold secrets: keep them out of any repr
+    client: OAuthClientInformationFull | None = field(repr=False)
 
 
 def format_duration(seconds: float) -> str:
@@ -120,21 +145,41 @@ class TokenStore:
         try:
             adapter = self._adapter(server, self.open(server))
             tokens = await adapter.get_tokens()
-            expires_at = await adapter.get_token_expiry()
+            expires_at = None
+            if tokens is not None and tokens.expires_in is not None:
+                # FastMCP writes the expiry only for a token that has an `expires_in`, so
+                # for one that has none, what is stored belongs to an earlier token.
+                expires_at = await adapter.get_token_expiry()
         except Exception as exc:
             raise TokenStoreError(
                 f"cannot read the stored token in {directory}: {exc}"
             ) from exc
         if tokens is None:
             return None
-        return StoredToken(tokens.access_token, expires_at, tokens.scope)
+        return StoredToken.from_tokens(tokens, expires_at)
 
-    async def drop_refresh_token(self, server: HttpServerConfig) -> None:
-        """Forget the refresh token, if the authorization server issued one."""
-        adapter = self._adapter(server, self.open(server))
-        tokens = await adapter.get_tokens()
-        if tokens is not None and tokens.refresh_token:
-            await adapter.set_tokens(tokens.model_copy(update={"refresh_token": None}))
+    async def load_login(self, server: HttpServerConfig) -> StoredLogin | None:
+        """The tokens and the client registration of the sign-in, or ``None`` if none.
+
+        This is what a refresh needs. Raises :class:`TokenStoreError` if the files
+        cannot be read.
+        """
+        directory = self.directory(server)
+        if not directory.is_dir():
+            return None
+        try:
+            adapter = self._adapter(server, self.open(server))
+            tokens = await adapter.get_tokens()
+            client = await adapter.get_client_info()
+        except Exception as exc:
+            raise TokenStoreError(
+                f"cannot read the stored token in {directory}: {exc}"
+            ) from exc
+        return None if tokens is None else StoredLogin(tokens, client)
+
+    async def save_tokens(self, server: HttpServerConfig, tokens: OAuthToken) -> None:
+        """Replace the tokens of a server that is logged in, keeping its client registration."""
+        await self._adapter(server, self.open(server)).set_tokens(tokens)
 
     def delete(self, server: HttpServerConfig) -> bool:
         """Remove the stored token; ``False`` if there was none."""

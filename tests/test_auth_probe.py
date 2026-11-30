@@ -74,7 +74,14 @@ def test_the_challenge_points_at_the_metadata():
         metadata_url=PRM,
         authorization_servers=("https://auth.example.com/",),
         scopes=("api.read", "api.write"),
+        resource=URL,
     )
+
+
+def test_a_resource_that_is_not_a_string_is_ignored():
+    server = FakeServer(unauthorized(), {PRM: {**METADATA, "resource": ["not", "a", "string"]}})
+
+    assert probe(server).resource is None
 
 
 def test_metadata_is_found_at_the_well_known_url_when_the_challenge_has_no_pointer():

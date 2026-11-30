@@ -39,6 +39,19 @@ def store_token(project, **fields) -> None:
     asyncio.run(adapter.set_tokens(token))
 
 
+def expire_stored_token(project, *, seconds_ago: float = 120) -> None:
+    """Make the stored token expire ``seconds_ago`` ago (negative: in that long), as if time had passed."""
+    server = load_config(project.config_path).servers[0]
+    adapter = TokenStorageAdapter(TokenStore().open(server), server.url.rstrip("/"))
+    tokens = asyncio.run(adapter.get_tokens())
+    asyncio.run(adapter.set_tokens(tokens.model_copy(update={"expires_in": -seconds_ago})))
+
+
+def stored_login(project):
+    server = load_config(project.config_path).servers[0]
+    return asyncio.run(TokenStore().load_login(server))
+
+
 def test_login_status_doctor_and_logout(project, oauth_url, browser):
     login = project.mcph("auth", "login", "docs")
 
@@ -46,11 +59,14 @@ def test_login_status_doctor_and_logout(project, oauth_url, browser):
     assert f"Signing in to docs ({oauth_url})" in login.output
     assert "Opening your browser. If it does not open, visit:" in login.output
     assert re.search(r"Logged in to docs; the token expires in \d+ min\.", login.output)
+    assert "mcph renews it with the refresh token that the server issued." in login.output
     assert len(browser) == 1 and browser[0] in login.output  # the URL was announced
 
     status = project.mcph("auth", "status")
     assert status.exit_code == 0, status.output
-    assert re.search(r"docs  logged in; the token expires in \d+ min", status.output)
+    assert re.search(
+        r"docs  logged in; the token expires in \d+ min; refresh token stored", status.output
+    )
 
     doctor = project.doctor()
     assert doctor.exit_code == 0, doctor.output
@@ -87,21 +103,23 @@ def test_login_is_quiet_apart_from_what_the_user_needs(project, oauth_url, brows
     assert "OAuth authorization URL" not in login.output
 
 
-def test_the_token_is_never_printed(project, oauth_url, browser):
-    project.mcph("auth", "login", "docs")
-    server = load_config(project.config_path).servers[0]
-    stored = asyncio.run(TokenStore().load(server))
+def test_no_token_is_ever_printed(project, oauth_url, browser):
+    login = project.mcph("auth", "login", "docs")
+    first = stored_login(project).tokens
+    expire_stored_token(project)
     outputs = [
+        login.output,
+        project.doctor().output,  # renews the token
         project.mcph("auth", "status").output,
-        project.doctor().output,
         project.mcph("auth", "logout", "docs").output,
     ]
+    renewed = {first.access_token, first.refresh_token}  # what was printed must not be any of these
 
-    assert stored is not None
-    assert all(stored.access_token not in output for output in outputs)
+    assert first.access_token and first.refresh_token
+    assert not any(secret in output for secret in renewed for output in outputs)
 
 
-def test_only_the_access_token_is_kept_and_only_the_user_can_read_it(
+def test_the_refresh_token_is_kept_and_only_the_user_can_read_the_files(
     project, oauth_url, browser
 ):
     project.mcph("auth", "login", "docs")
@@ -112,7 +130,7 @@ def test_only_the_access_token_is_kept_and_only_the_user_can_read_it(
     tokens = asyncio.run(adapter.get_tokens())
 
     assert tokens is not None and tokens.access_token
-    assert tokens.refresh_token is None  # mcph cannot use it, so it does not keep it
+    assert tokens.refresh_token  # kept, to renew the access token when it expires
     for path in [store.directory(server), *stored_token_files(project)]:
         assert path.stat().st_mode & 0o077 == 0, f"{path} is readable by others"
 
@@ -150,6 +168,90 @@ def test_doctor_says_when_the_stored_token_has_expired(project, oauth_url):
     )
     assert "made-up-token" not in result.output
     assert re.search(r"docs  logged in; the token expired", project.mcph("auth", "status").output)
+
+
+# --- refreshing the token -------------------------------------------------------------------
+
+
+def test_doctor_renews_an_expired_token_without_the_browser_again_and_again(
+    project, oauth_url, browser
+):
+    project.mcph("auth", "login", "docs")
+    server = load_config(project.config_path).servers[0]
+    seen = {asyncio.run(TokenStore().load(server)).access_token}
+
+    for _ in range(3):  # the server rotates the refresh token: the new one must have been kept
+        expire_stored_token(project)
+        result = project.doctor()
+
+        assert result.exit_code == 0, result.output
+        assert re.search(r"docs\n +OK +connected in \d+ ms .*, 2 tools", result.output)
+        token = asyncio.run(TokenStore().load(server))
+        assert not token.expired() and token.refreshable
+        assert token.access_token not in seen  # a new token every time
+        seen.add(token.access_token)
+
+    assert len(browser) == 1  # one sign-in, however often the token ran out
+    assert re.search(
+        r"docs  logged in; the token expires in \d+ min; refresh token stored",
+        project.mcph("auth", "status").output,
+    )
+
+
+def test_a_token_that_is_about_to_expire_is_renewed_before_it_is_used(project, oauth_url, browser):
+    project.mcph("auth", "login", "docs")
+    before = stored_login(project).tokens.access_token
+    expire_stored_token(project, seconds_ago=-30)  # still valid, for another 30 s
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
+    assert stored_login(project).tokens.access_token != before
+
+
+def test_a_token_with_plenty_of_time_left_is_not_renewed(project, oauth_url, browser):
+    project.mcph("auth", "login", "docs")
+    before = stored_login(project).tokens
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
+    assert stored_login(project).tokens == before
+
+
+def test_a_refresh_token_the_server_rejects_means_logging_in_again(project, oauth_url, browser):
+    project.mcph("auth", "login", "docs")
+    server = load_config(project.config_path).servers[0]
+    adapter = TokenStorageAdapter(TokenStore().open(server), server.url.rstrip("/"))
+    tokens = asyncio.run(adapter.get_tokens())
+    revoked = tokens.model_copy(update={"refresh_token": "revoked-refresh-token", "expires_in": -120})
+    asyncio.run(adapter.set_tokens(revoked))
+
+    result = project.doctor()
+
+    assert result.exit_code == 1, result.output
+    assert re.search(
+        r"ERROR  the stored token expired \d+ (?:s|min) ago and refreshing it failed: "
+        r"the authorization server rejected the refresh token \(invalid_grant: [^)]*\) "
+        r"\(run `mcph auth login docs`\)",
+        result.output,
+    )
+    assert "revoked-refresh-token" not in result.output
+    assert len(browser) == 1  # doctor never opens the browser
+    assert stored_login(project).tokens.refresh_token == "revoked-refresh-token"  # untouched
+
+    again = project.mcph("auth", "login", "docs")  # what the message asked for
+
+    assert again.exit_code == 0, again.output
+    assert project.doctor().exit_code == 0
+
+
+def test_status_says_when_there_is_no_refresh_token(project, oauth_url):
+    store_token(project, expires_in=900)
+
+    status = project.mcph("auth", "status")
+
+    assert re.search(r"docs  logged in; the token expires in \d+ min; no refresh token", status.output)
 
 
 def test_doctor_explains_a_token_the_server_does_not_accept(project, oauth_url):

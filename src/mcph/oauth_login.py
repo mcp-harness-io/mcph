@@ -87,7 +87,9 @@ async def login(
     opened, so it can be shown in case the browser does not open. Any earlier
     login is discarded first, so this always starts a fresh sign-in. Raises
     :class:`LoginError` if the sign-in fails, is not finished within ``timeout``
-    seconds, or if the server does not ask for authentication at all.
+    seconds, or if the server does not ask for authentication at all. The refresh
+    token, if the server issued one, is kept with the access token (see
+    :mod:`mcph.oauth_refresh`).
     """
     auth = server.auth
     if not isinstance(auth, OAuthAuthConfig):
@@ -123,7 +125,6 @@ async def login(
             "the server did not ask for authentication, "
             "so there is nothing to sign in to"
         )
-    await store.drop_refresh_token(server)
     return token
 
 
