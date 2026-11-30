@@ -57,6 +57,29 @@ def test_whole_frames_are_written_in_the_order_they_were_handed_over(trace):
     assert notification.kind == "notification"
 
 
+def test_a_frame_is_tagged_with_the_server_it_is_of_and_each_server_pairs_its_own_ids(tmp_path):
+    trace = TraceWriter(
+        tmp_path / "gateway.jsonl",
+        proxy_mode="reserialized",
+        upstreams=[Upstream(transport="stdio", name="a"), Upstream(transport="stdio", name="b")],
+    )
+    trace.start()
+
+    def handover(recorder):
+        recorder.frame(CLIENT_TO_SERVER, REQUEST, server="a")
+        recorder.frame(CLIENT_TO_SERVER, REQUEST, server="b")  # the same id: another server
+        recorder.frame(SERVER_TO_CLIENT, RESPONSE, server="b")
+        recorder.frame(SERVER_TO_CLIENT, RESPONSE, server="a")
+        recorder.frame(CLIENT_TO_SERVER, REQUEST)  # a frame of no server in particular
+
+    assert record(trace, handover) == []
+    trace.end()
+
+    messages = recorded(trace)
+    assert [m.server for m in messages] == ["a", "b", "b", "a", None]
+    assert [m.latency_ms is not None for m in messages if m.kind == "response"] == [True, True]
+
+
 def test_chunks_are_cut_into_frames_and_a_frame_may_span_several(trace):
     def handover(recorder):
         recorder.chunk(CLIENT_TO_SERVER, (REQUEST + "\n" + REQUEST[:20]).encode())

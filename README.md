@@ -86,7 +86,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
-| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]])` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. See [Recording traffic](#recording-traffic). |
+| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL. See [Recording traffic](#recording-traffic). |
 | `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
@@ -146,7 +146,7 @@ If login stops with `Authorization server metadata issuer mismatch`, the server 
 
 ## Recording traffic
 
-`mcph proxy` sits between an MCP client and a server and records everything the two say to each other. You name the server as a command, or as a server of `mcph.yaml`. A client that starts its servers as processes starts the proxy instead of the server; a client that connects by URL is given the URL of a proxy that you start (see [A URL](#a-url)).
+`mcph proxy` sits between an MCP client and a server and records everything the two say to each other. You name the server as a command, or as a server of `mcph.yaml`, or take every server of `mcph.yaml` at once (see [The gateway](#the-gateway)). A client that starts its servers as processes starts the proxy instead of the server; a client that connects by URL is given the URL of a proxy that you start (see [A URL](#a-url)).
 
 ### A command
 
@@ -218,11 +218,36 @@ Then give the client that URL, for example in VS Code's `.vscode/mcp.json`:
 - **The trace is one for the whole run**, whichever clients come and go, and says `passthrough`: the frames are the bytes that went through. The format has no field for which client a frame belongs to, so when several clients use the proxy at the same time their frames are interleaved, and `latency_ms` can pair wrongly if two of them use the same id at the same moment.
 - **Not supported:** a `stdio` server on a URL (use it through the standard input and output), TLS, and CORS for web pages that call the proxy.
 
+### The gateway
+
+`mcph proxy --gateway` serves **every server of `mcph.yaml` as one MCP server**: a client has a single entry in its configuration for all of them, and the trace shows what went to each. The global `-c` goes before the command:
+
+```json
+{ "mcpServers": { "mcph": { "command": "mcph", "args": ["-c", "/path/to/mcph.yaml", "proxy", "--gateway"] } } }
+```
+
+A client that connects by URL needs `--transport http`, with `--host`, `--port`, `--path` and `--ready-file` as for [a URL](#a-url) (the gateway listens on a loopback address and is not reachable by anyone else, unless you give `--allow-remote`):
+
+```
+$ mcph proxy --gateway --transport http --port 8081
+mcph proxy: recording to /path/to/project/.mcph/traces/20261130T101503Z-3f9a1c.jsonl
+mcph proxy: starting the gateway for orders (stdio), billing (http)
+mcph proxy: the gateway serves orders (2 tools), billing (2 tools)
+mcph proxy: listening on http://127.0.0.1:8081/mcp
+```
+
+- **Names get the name of their server in front**, so that two servers can both have a `get_order`: with the servers `orders` and `billing` the client sees `orders_get_order` and `billing_get_order`. The same goes for prompts (`orders_greet`); a resource gets it as the first part of its path (`data://orders/items`). A call goes to the server it belongs to, under the name that server knows. `--no-namespace-tools` leaves the names as the servers have them, to see what a client does when names collide: the first server of `mcph.yaml` wins, and mcph says which tools are hidden when it starts.
+- **One session per server for the whole run.** All the servers are started and connected when the gateway starts, in parallel, and kept: a `stdio` server is one process for as long as the gateway runs, not one for every request. If one cannot be reached the gateway stops at once, with an error that names it, instead of serving fewer tools than the client expects (exit code `1`): `Error: the server 'billing': cannot reach http://localhost:8080: ConnectError: All connection attempts failed`. Every entry is checked first, the same way as for `--server`, and an entry that cannot be used (a variable that is not set) is named before anything starts.
+- **The gateway is a server of its own towards the client**, not a pass-through: the client sees one merged list, whichever generation of the protocol it speaks, and the gateway speaks to each server as a client of the older generation (with the `initialize` handshake). Progress that a server reports is passed on to clients of both generations. The questions it asks the client in the middle of a call (elicitation, sampling, roots) are passed on to clients of the older generation only (the one with the `initialize` handshake): for a client of the newer one the call ends with an error that says so.
+- **The trace is the traffic between the gateway and each server**, every frame with the name of its `server`, one trace for the whole run, `reserialized`. What the client and the gateway say to each other (the merged list, the prefixed names) is not recorded. The tokens that go to the servers are hidden, as for `--server`.
+- **It ends** when the client closes its input (on stdio), or on SIGINT, SIGTERM or SIGHUP, also while the servers are still starting. The sessions at the servers are ended, so no server process is left, and the trace is ended. The exit code is `0`, or `128 + N` for a signal on stdio.
+- **Limits:** a server that exits while the gateway runs is not started again (its tools disappear from the list, and mcph says so on stderr: restart the gateway); there is no way yet to serve only some of the servers; the output of a `stdio` server on stderr is the gateway's stderr; the client's own side of the conversation is not recorded.
+
 ### The trace
 
 - It goes to `.mcph/traces/<session>.jsonl` in the directory where the client starts the proxy, or next to the `mcph.yaml` selected with `-c` (for `--server`, always next to it). `--trace-out FILE` picks the file instead. An existing file is never overwritten.
 - Secrets such as tokens, passwords and `Authorization` values are hidden unless you pass `--no-redact`, and so is every token that mcph itself sends to an `http` server. A trace still holds the arguments and results of tool calls, which can be sensitive: treat it like a log. `.mcph/` gets a `.gitignore` so that it is not committed by accident.
-- The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) describes the events: every frame with its time, and for a response how long the server took.
+- The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) describes the events: every frame with its time, and for a response how long the server took. A trace of the gateway names its servers (`upstreams`) and says which one each frame was with (`server`).
 
 ## Rules and packs
 

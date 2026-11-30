@@ -27,6 +27,7 @@ import re
 import signal
 import socket
 from collections.abc import Awaitable, Callable, Generator
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
@@ -254,6 +255,7 @@ def serve(
     begin_shutdown: Callable[[], None],
     close: Callable[[], Awaitable[None]],
     log: Callable[[str], None] = say,
+    lifespan: Callable[[], AbstractAsyncContextManager[None]] | None = None,
 ) -> int:
     """Serve ``app`` on the port until a signal ends it. Returns the exit code.
 
@@ -264,8 +266,16 @@ def serve(
     listener failed. A second signal does not wait for the requests that are running.
     (uvicorn's own "force exit" would not help: since Python 3.12 its last step waits for
     every connection to be closed.)
+
+    ``lifespan`` is for an application that needs one (FastMCP's). It is entered before the
+    port is served and left at the first signal, before uvicorn waits for the connections:
+    such an application ends the streams that its clients hold open when its lifespan ends,
+    which is what lets the stop be prompt and clean. An exception from entering it (a server
+    that cannot be reached, say) stops the listener and is raised here, after the clean-up; one
+    from leaving it is reported, like a failing ``close``, and does not change the exit code.
+    A signal while it is still being entered cancels that.
     """
-    return anyio.run(partial(_serve, app, bound, begin_shutdown, close, log))
+    return anyio.run(partial(_serve, app, bound, begin_shutdown, close, log, lifespan))
 
 
 async def _serve(
@@ -274,6 +284,7 @@ async def _serve(
     begin_shutdown: Callable[[], None],
     close: Callable[[], Awaitable[None]],
     log: Callable[[str], None],
+    lifespan: Callable[[], AbstractAsyncContextManager[None]] | None,
 ) -> int:
     served = guard(app, log) if bound.loopback else app
     server = _Server(
@@ -291,11 +302,34 @@ async def _serve(
         )
     )
     code = 0
-    stopped = anyio.Event()
+    stopped = anyio.Event()  # uvicorn has stopped
+    leave = anyio.Event()  # the lifespan is to be left
+    ready = anyio.Event()  # the lifespan has been entered (or it failed, or a signal came first)
+    left = anyio.Event()  # the lifespan has been left
+    starting = anyio.CancelScope()
+    failure: list[Exception] = []
 
     def stop() -> None:
         begin_shutdown()
         server.should_exit = True
+        leave.set()
+        if not ready.is_set():
+            starting.cancel()  # a signal while the application is still starting up
+
+    async def run_lifespan() -> None:
+        try:
+            with starting:
+                async with lifespan() if lifespan is not None else contextlib.nullcontext():
+                    ready.set()
+                    await leave.wait()
+        except Exception as exc:
+            if ready.is_set():  # it was up: failing to close it is no reason to fail the stop
+                log(f"mcph proxy: closing the connections to the servers failed ({describe(exc)})")
+            else:
+                failure.append(exc)
+        finally:
+            ready.set()
+            left.set()
 
     async def run_server() -> None:
         nonlocal code
@@ -321,18 +355,23 @@ async def _serve(
     reports.propagate = False
     try:
         async with anyio.create_task_group() as tasks:
-            tasks.start_soon(run_server)
+            tasks.start_soon(run_lifespan)
             tasks.start_soon(on_signals, tasks.cancel_scope)
-            while not server.started and not stopped.is_set():
-                await anyio.sleep(0.01)
-            if server.started and not server.should_exit:
-                try:
-                    _announce(bound, log)
-                except OSError as exc:
-                    code = 1
-                    log(f"mcph proxy: cannot write {bound.listen.ready_file}: {exc.strerror or exc}")
-                    stop()
-            await stopped.wait()
+            await ready.wait()
+            if not failure and not server.should_exit:
+                tasks.start_soon(run_server)
+                while not server.started and not stopped.is_set():
+                    await anyio.sleep(0.01)
+                if server.started and not server.should_exit:
+                    try:
+                        _announce(bound, log)
+                    except OSError as exc:
+                        code = 1
+                        log(f"mcph proxy: cannot write {bound.listen.ready_file}: {exc.strerror or exc}")
+                        stop()
+                await stopped.wait()
+            leave.set()
+            await left.wait()  # what the lifespan opened is closed before the signals are let go
             tasks.cancel_scope.cancel()  # the watcher of the signals
         with anyio.CancelScope(shield=True):
             try:
@@ -345,6 +384,8 @@ async def _serve(
         if bound.listen.ready_file is not None:  # it said "ready"; it must not say so after the end
             with contextlib.suppress(OSError):
                 bound.listen.ready_file.unlink(missing_ok=True)
+    if failure:
+        raise failure[0]
     return code
 
 

@@ -32,7 +32,9 @@ A session is one `session_start`, any number of `message` events, and (if it end
 | Field | Type | Meaning |
 |---|---|---|
 | `mcph_version` | string | The version of mcph that wrote the trace. |
-| `upstream` | object | The server that is recorded: `transport` (`stdio` or `http`), and as they apply `name` (its name in `mcph.yaml`), `command` (the command line of a `stdio` server) and `url`. |
+| `upstream` | object | The server that is recorded: `transport` (`stdio` or `http`), and as they apply `name` (its name in `mcph.yaml`), `command` (the command line of a `stdio` server) and `url`. Missing for a proxy of several servers, which has `upstreams`. |
+| `upstreams` | list of objects | For a proxy of several servers (`mcph proxy --gateway`): one object like `upstream` for each server, in the order of `mcph.yaml`. A trace has `upstream` or `upstreams`. |
+| `namespace_tools` | boolean | For a gateway: whether the names of tools and prompts were prefixed with the name of the server (`orders_get_order`), so that a reader can tell which server a name the client used belongs to. |
 | `redaction` | boolean | Whether secrets were hidden in this trace (see below). |
 
 ### `message`
@@ -42,7 +44,7 @@ One JSON-RPC frame, as the proxy saw it.
 | Field | Type | Meaning |
 |---|---|---|
 | `direction` | `client_to_server` or `server_to_client` | Which way the frame went. MCP has requests in both directions (sampling, roots, elicitation), so this is not the same as request versus response. |
-| `server` | string | Which upstream server the frame is to or from, when a proxy has several. Missing when there is only one and it has no name. |
+| `server` | string | Which upstream server the frame is to or from, when a proxy has several. In the trace of a gateway every frame has it. Missing when there is only one and it has no name. |
 | `kind` | see below | What the frame is. |
 | `method` | string | The method of a `request` or a `notification`. |
 | `request_id` | integer or string | The JSON-RPC id of a `request`, `response` or `error`. Missing for notifications; an `error` may have no id (a parse error). |
@@ -67,6 +69,8 @@ A frame that is `invalid` is recorded as it is. A proxy that passes bytes on (`p
 A frame that the proxy makes itself, an error that says that the server cannot be reached or that the proxy is shutting down, is recorded like any other. Its text starts with `mcph proxy:`.
 
 A proxy that serves several clients at once (`--transport http`) records all of them in the one trace, in the order it saw the frames. The format does not say which client a frame is from, and `latency_ms` pairs a response with a request by id, so two clients that use the same id at the same moment can be given each other's latency.
+
+In the trace of a gateway the frames are those between the gateway and each server, not what the client says to the gateway: the client sees the gateway's own version of the servers (one list with prefixed names), which is not recorded. Every server has its own session and its own request ids, which is why a response is paired with a request of the same `server`.
 
 Frames are recorded in the order the proxy read them, so a request comes before its response. A frame that could not be delivered because the other side had already gone is recorded all the same: it was sent.
 

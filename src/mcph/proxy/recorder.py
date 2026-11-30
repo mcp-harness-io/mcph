@@ -18,7 +18,7 @@ from mcph.trace.schema import Direction
 CLIENT_TO_SERVER: Direction = "client_to_server"
 SERVER_TO_CLIENT: Direction = "server_to_client"
 
-_Item = tuple[Direction, "bytes | str", Observation, bool]
+_Item = tuple[Direction, "bytes | str", Observation, bool, "str | None"]
 
 
 class Recorder:
@@ -45,11 +45,11 @@ class Recorder:
 
     def chunk(self, direction: Direction, data: bytes) -> None:
         """Hand over bytes just read, which may hold several frames or part of one."""
-        self._items.put((direction, data, self._trace.observe(), True))
+        self._items.put((direction, data, self._trace.observe(), True, None))
 
-    def frame(self, direction: Direction, frame: bytes | str) -> None:
-        """Hand over one whole frame (without its newline)."""
-        self._items.put((direction, frame, self._trace.observe(), False))
+    def frame(self, direction: Direction, frame: bytes | str, *, server: str | None = None) -> None:
+        """Hand over one whole frame (without its newline), of ``server`` if the proxy has several."""
+        self._items.put((direction, frame, self._trace.observe(), False, server))
 
     def stop(self) -> None:
         """Write what is queued, and the frames that were left unfinished, then wait."""
@@ -59,23 +59,25 @@ class Recorder:
     def _run(self) -> None:
         splitters = {CLIENT_TO_SERVER: FrameSplitter(), SERVER_TO_CLIENT: FrameSplitter()}
         while (item := self._items.get()) is not None:
-            direction, data, observed, is_chunk = item
+            direction, data, observed, is_chunk, server = item
             if is_chunk:
                 assert isinstance(data, bytes)
                 for frame in splitters[direction].feed(data):
                     self._write(direction, frame, observed)
             else:
-                self._write(direction, data, observed)
+                self._write(direction, data, observed, server)
         observed = self._trace.observe()
         for direction, splitter in splitters.items():
             for frame in splitter.flush():
                 self._write(direction, frame, observed)
 
-    def _write(self, direction: Direction, frame: bytes | str, observed: Observation) -> None:
+    def _write(
+        self, direction: Direction, frame: bytes | str, observed: Observation, server: str | None = None
+    ) -> None:
         if self._failed:
             return
         try:
-            self._trace.message(direction, frame, observed=observed)
+            self._trace.message(direction, frame, server=server, observed=observed)
         except Exception as exc:  # the trace must never break the proxying
             self._failed = True
             detail = exc if isinstance(exc, TraceError) else f"{type(exc).__name__}: {exc}"

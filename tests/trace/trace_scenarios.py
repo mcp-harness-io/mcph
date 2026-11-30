@@ -26,10 +26,12 @@ class Ticks:
 
 
 def writer(path: Path, ticks: Ticks, *, upstream: Upstream | None = None, **options) -> TraceWriter:
+    if "upstreams" not in options:
+        upstream = upstream or Upstream(transport="stdio", command=["uv", "run", "python", "src/server.py"])
     return TraceWriter(
         path,
         proxy_mode=options.pop("proxy_mode", "passthrough"),
-        upstream=upstream or Upstream(transport="stdio", command=["uv", "run", "python", "src/server.py"]),
+        upstream=upstream,
         session_id="20261130T101503Z-3f9a1c",
         clock=ticks.now,
         monotonic=ticks.monotonic,
@@ -76,6 +78,29 @@ def write_unredacted(path: Path, ticks: Ticks) -> None:
         trace.end(exit_code=0)
 
 
+def write_gateway(path: Path, ticks: Ticks) -> None:
+    """A gateway: two servers, every frame tagged with the one it is to or from, each server with its own ids."""
+    servers = [
+        Upstream(transport="stdio", name="orders", command=["uv", "run", "python", "orders.py"]),
+        Upstream(transport="http", name="billing", url="https://billing.example/mcp"),
+    ]
+    initialize = '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcph-gateway","version":"0.0.0-test"}}}'
+    with writer(path, ticks, upstreams=servers, namespace_tools=True, proxy_mode="reserialized") as trace:
+        for name in ("orders", "billing"):
+            trace.message(C2S, initialize, server=name)
+            trace.message(S2C, '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"' + name + '","version":"1.0"}}}', server=name)
+            trace.message(C2S, '{"jsonrpc":"2.0","method":"notifications/initialized"}', server=name)
+        # both servers use the id 1: the answers are paired with the request of the same server
+        trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', server="orders")
+        trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', server="billing")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object"}}]}}', server="orders")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object"}},{"name":"pay","inputSchema":{"type":"object"}}]}}', server="billing")
+        # the client called orders_get_order: the server knows the tool by its own name
+        trace.message(C2S, '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_order","arguments":{"order_id":7}}}', server="orders")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"order 7"}]}}', server="orders")
+        trace.end()
+
+
 def write_cut_short(path: Path, ticks: Ticks) -> TraceWriter:
     """A session that stops without session_end, as after a crash. The writer is still open."""
     trace = writer(path, ticks)
@@ -87,6 +112,7 @@ def write_cut_short(path: Path, ticks: Ticks) -> TraceWriter:
 
 SCENARIOS = {
     "session_basic": write_basic,
+    "session_gateway": write_gateway,
     "session_redacted": write_redacted,
     "session_unredacted": write_unredacted,
 }
