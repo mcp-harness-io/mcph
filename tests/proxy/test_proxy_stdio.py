@@ -9,6 +9,7 @@ from mcp.shared.message import SessionMessage
 from mcp_types import JSONRPCResponse
 
 from mcph.proxy.stdio import ClientEnd, NotJsonRpc
+from threads import wait_for_threads
 
 
 @pytest.fixture
@@ -34,8 +35,14 @@ def pipes():
 
     pipes = Pipes()
     yield pipes
-    for name in list(ends):
-        pipes.close(name)
+    # The client's ends first: the reader sees the end of its input, the writer that nobody reads.
+    pipes.close("client_writes")
+    pipes.close("client_reads")
+    # The threads use the proxy's ends by their number: closing them while a thread may still be about
+    # to use one would hand the number to the next test, and the thread would read in its pipe.
+    if wait_for_threads("mcph-client-"):
+        pipes.close("proxy_in")
+        pipes.close("proxy_out")
 
 
 async def messages_until_the_end(end: ClientEnd, *, limit: int = 50) -> list:
@@ -109,10 +116,13 @@ def test_a_line_that_is_not_a_message_comes_with_its_text(pipes, line, text):
     assert good.message.id == 2  # and the lines after it are still read
 
 
-def test_an_input_that_is_gone_ends_the_messages_like_the_end_of_the_input(pipes):
-    pipes.close("proxy_in")  # reading from it fails
-
-    assert run(messages_until_the_end(ClientEnd(pipes.fd_in, pipes.fd_out))) == []
+def test_an_input_that_cannot_be_read_ends_the_messages_like_the_end_of_the_input(pipes, tmp_path):
+    unreadable = os.open(tmp_path, os.O_RDONLY)  # reading a directory fails (not a closed number: it can be reused)
+    try:
+        assert run(messages_until_the_end(ClientEnd(unreadable, pipes.fd_out))) == []
+    finally:
+        wait_for_threads("mcph-client-")
+        os.close(unreadable)
 
 
 # --- what is said to the client ----------------------------------------------------------------------
@@ -172,3 +182,4 @@ def test_a_thread_that_outlives_the_event_loop_ends_quietly(pipes):
     end._post(b"too late")  # what the reader thread does when the client writes after that
     end._post(None)
     pipes.close("client_writes")
+    asyncio.run(end.__aexit__(None, None, None))  # the context is left after all: the writer is told to end

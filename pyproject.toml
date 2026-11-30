@@ -33,11 +33,15 @@ dev = [
     "fastmcp-slim[server]>=4.2,<5",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.6.0",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov --cov-report=term-missing --cov-fail-under=90"
+# The tests run in parallel (pytest-xdist): the end-to-end ones start real servers and mostly wait.
+# `worksteal` keeps every worker busy while a few slow tests run. `-n0` runs in one process,
+# for `--pdb`, or for a single test where starting the workers costs more than the test.
+addopts = "-n auto --dist worksteal --cov --cov-report=term-missing --cov-fail-under=90"
 markers = ["e2e: starts real MCP server subprocesses (slower)"]
 
 [tool.coverage.run]

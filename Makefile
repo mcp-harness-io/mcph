@@ -7,11 +7,12 @@ help: ## Show available targets
 setup: ## Install dependencies (including dev group)
 	uv sync
 
-test: ## Run the test suite (no coverage)
+test: ## Run the test suite in parallel (no coverage)
 	uv run pytest --no-cov
 
-# The coverage options and the threshold live in pyproject.toml (pytest addopts).
-coverage: ## Run tests and print coverage (the threshold is set in pyproject.toml)
+# The options (parallel workers, coverage, the threshold) live in pyproject.toml (pytest addopts).
+# `uv run pytest -n0 ...` runs in one process: for --pdb, or for a single test.
+coverage: ## Run tests in parallel and print coverage (the threshold is set in pyproject.toml)
 	uv run pytest
 
 build: ## Build sdist and wheel into dist/

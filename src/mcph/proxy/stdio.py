@@ -61,8 +61,8 @@ class ClientEnd:
 
     async def __aenter__(self) -> tuple[AsyncIterator[SessionMessage | Exception], _Out]:
         self._loop = asyncio.get_running_loop()
-        threading.Thread(target=self._read_frames, daemon=True).start()
-        threading.Thread(target=self._write_lines, daemon=True).start()
+        threading.Thread(target=self._read_frames, name="mcph-client-reader", daemon=True).start()
+        threading.Thread(target=self._write_lines, name="mcph-client-writer", daemon=True).start()
         return self._messages(), _Out(self._out)
 
     async def __aexit__(

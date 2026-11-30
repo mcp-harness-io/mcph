@@ -28,8 +28,9 @@ import sys
 import time
 from pathlib import Path
 
-from fastmcp import FastMCP
-
+# The process id, and a failure to start, come before the slow import of FastMCP: a test that
+# stops a server that hangs allows it one second to start, and on a busy machine (the tests run
+# in parallel) the import alone can take longer.
 pid_file = os.environ.get("E2E_PID_FILE")
 if pid_file:
     Path(pid_file).write_text(str(os.getpid()))
@@ -37,6 +38,8 @@ if pid_file:
 if os.environ.get("E2E_FAIL_ON_START"):
     print("boom: the demo server refuses to start", file=sys.stderr)
     sys.exit(3)
+
+from fastmcp import FastMCP  # noqa: E402  (late on purpose, see above)
 
 time.sleep(float(os.environ.get("E2E_STARTUP_DELAY", "0")))
 
