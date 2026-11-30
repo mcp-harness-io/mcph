@@ -6,7 +6,7 @@ The machine-readable form of this document is [trace-event.schema.json](trace-ev
 
 ## File
 
-- One file per session, by default `.mcph/traces/<session_id>.jsonl` (the session id is `YYYYMMDDTHHMMSSZ-xxxxxx`, for example `20261130T101503Z-3f9a1c`: sortable, and unique because of the random suffix).
+- One file per session, by default `.mcph/traces/<session_id>.jsonl` (the session id is `YYYYMMDDTHHMMSSZ-xxxxxx`, for example `20261130T101503Z-3f9a1c`: sortable, and unique because of the random suffix). A proxy that serves clients by URL (`--transport http`) has one session for its whole run, whichever clients come and go.
 - [JSON Lines](https://jsonlines.org/): UTF-8, one JSON object (an *event*) per line, lines separated by `\n`. Non-ASCII characters are written as `\uXXXX` escapes, so a line contains nothing but ASCII and a reader may split on `\n` alone.
 - Every event is flushed as it is written. A session that was cut short (a crash, a kill) leaves a valid trace that has no `session_end`.
 - The file is created readable only by its owner and is never overwritten. When it lives under a `.mcph` directory, that directory gets a `.gitignore` containing `*`: a trace holds tool arguments and results, which can be sensitive, and should not be committed by accident.
@@ -25,7 +25,7 @@ A session is one `session_start`, any number of `message` events, and (if it end
 | `seq` | integer | 0 for `session_start`, then 1, 2, ... in the order the events were written. |
 | `ts` | string | When it happened: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`. |
 | `elapsed_ms` | number | Milliseconds since the session started, from a clock that never goes back. Use it, not `ts`, for ordering and durations. |
-| `proxy_mode` | `passthrough` or `reserialized` | How faithful the recording is. `passthrough`: the recorder forwarded the bytes untouched, so the trace is what client and server really exchanged. `reserialized`: the proxy parsed each message and wrote it again, so the bytes, the key order and the transport details are its own (towards an `http` server it speaks HTTP, whatever the client speaks), and a proxy that does more than relay, such as merging servers, shows the client its own version of them. Do not compare the sizes or the text of a frame with what a client logged. |
+| `proxy_mode` | `passthrough` or `reserialized` | How faithful the recording is. `passthrough`: the recorder forwarded the bytes untouched (for a `stdio` server the whole stream, for a proxy that serves a URL the body of every request and answer and the data of every event), so the trace is what client and server really exchanged. `reserialized`: the proxy parsed each message and wrote it again, so the bytes, the key order and the transport details are its own (towards an `http` server it speaks HTTP, whatever the client speaks), and a proxy that does more than relay, such as merging servers, shows the client its own version of them. Do not compare the sizes or the text of a frame with what a client logged. |
 
 ### `session_start`
 
@@ -63,6 +63,10 @@ Kinds:
 | `invalid` | anything else: text that is not JSON, JSON that is not a JSON-RPC message, an `id` that is neither a string nor an integer |
 
 A frame that is `invalid` is recorded as it is. A proxy that passes bytes on (`passthrough`) passes it on too, and never drops or alters traffic to keep a trace tidy. A proxy that parses messages (`reserialized`) cannot send it on: it answers the client with a JSON-RPC parse error, which is recorded as well.
+
+A frame that the proxy makes itself, an error that says that the server cannot be reached or that the proxy is shutting down, is recorded like any other. Its text starts with `mcph proxy:`.
+
+A proxy that serves several clients at once (`--transport http`) records all of them in the one trace, in the order it saw the frames. The format does not say which client a frame is from, and `latency_ms` pairs a response with a request by id, so two clients that use the same id at the same moment can be given each other's latency.
 
 Frames are recorded in the order the proxy read them, so a request comes before its response. A frame that could not be delivered because the other side had already gone is recorded all the same: it was sent.
 

@@ -86,7 +86,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
-| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME)` | Records the traffic between the client that started the proxy and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`. See [Recording traffic](#recording-traffic). |
+| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]])` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. See [Recording traffic](#recording-traffic). |
 | `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
@@ -146,7 +146,7 @@ If login stops with `Authorization server metadata issuer mismatch`, the server 
 
 ## Recording traffic
 
-`mcph proxy` sits between an MCP client and a server and records everything the two say to each other. The client starts the proxy instead of the server, and the proxy starts or reaches the server. You name the server as a command, or as a server of `mcph.yaml`.
+`mcph proxy` sits between an MCP client and a server and records everything the two say to each other. You name the server as a command, or as a server of `mcph.yaml`. A client that starts its servers as processes starts the proxy instead of the server; a client that connects by URL is given the URL of a proxy that you start (see [A URL](#a-url)).
 
 ### A command
 
@@ -191,7 +191,32 @@ The traffic is passed on byte for byte, in both directions: the proxy changes no
 - **The relay is transparent.** There is one session at the server for the whole session of the client, and the messages go through as they are, including the server's own requests to the client (sampling, roots, elicitation). The trace says `reserialized`: the messages are parsed and sent on again, so the HTTP details are the proxy's.
 - **A server that is down, or refuses a request, is answered, never waited on.** The client gets an error that says why and what to do, and the same text goes to stderr: `mcph proxy: cannot reach http://localhost:8080: ConnectError: All connection attempts failed`, `mcph proxy: not logged in (run `mcph auth login docs`)`, `mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)`.
 - **It ends** when the client closes its input, after the server has answered what is still open (at most five seconds, so that `echo request | mcph proxy --server docs` gets its answer), and the session at the server is ended properly. A SIGINT, SIGTERM or SIGHUP ends it at once. The exit code is `0`, or `128 + N` for a signal, or the server's own for a `stdio` server.
-- **Not yet:** SSE servers, and tool parameters that the newer protocol revision copies into HTTP headers. The proxy has no listener of its own either: the client has to start it.
+- **Not supported:** the older HTTP+SSE transport (a server with a separate `/sse` endpoint), which MCP has deprecated in favour of Streamable HTTP, and tool parameters that the newer protocol revision copies into HTTP headers. A client that connects by URL can use [the listener](#a-url).
+
+### A URL
+
+A client that connects by URL, instead of starting a process, needs `--transport http`. It serves a server of `mcph.yaml` that is itself an `http` server (Streamable HTTP) on a local address, and you start the proxy yourself:
+
+```
+$ mcph proxy --server docs --transport http --port 8081
+mcph proxy: recording to /path/to/project/.mcph/traces/20261130T101503Z-3f9a1c.jsonl
+mcph proxy: proxying the server docs (http)
+mcph proxy: listening on http://127.0.0.1:8081/mcp
+```
+
+Then give the client that URL, for example in VS Code's `.vscode/mcp.json`:
+
+```json
+{ "servers": { "docs": { "type": "http", "url": "http://127.0.0.1:8081/mcp" } } }
+```
+
+- **It is the server, as far as the client can tell.** A request goes to the URL of the entry as it is, and the answer (one JSON body, or an event stream) comes back as it is. mcph does not interpret the protocol, so both generations of Streamable HTTP (with or without the `initialize` handshake and a session id), streamed progress, the server's own requests to the client and resuming a stream with `Last-Event-ID` work as they do without the proxy.
+- **mcph signs in for the client.** The `auth` of the entry (the stored OAuth token, renewed as it expires, or `token: ${NAME}`) replaces any `Authorization` header of the client, which therefore needs no login of its own. An entry without `auth` leaves the client's own header alone. A server that is down, or refuses a request, is answered with its HTTP status and an error that says why and what to do, with the id of the request (`mcph proxy: not logged in (run `mcph auth login docs`)`). Cookies and `Origin` of the client are not sent on, and `Set-Cookie` and `WWW-Authenticate` of the server are not sent back, so that a client does not start a sign-in of its own at the real server.
+- **`--port 0` picks a free port**, which is what a program that starts the proxy wants. The URL is printed once the proxy accepts connections, and written to `--ready-file FILE` if you give one, so that the program can wait for the file (it is written whole, an old one is removed at the start, and it is removed again at the end). `--host` (default `127.0.0.1`), `--port` (default `8080`) and `--path` (default `/mcp`) say where. A port that is taken stops the proxy at once, before a trace exists.
+- **Only you can reach it, unless you say otherwise.** The proxy uses your login of the server, so anyone who can reach it can use it. It listens on a loopback address, and refuses any other `--host` unless you give `--allow-remote`. On loopback a request whose `Host` or `Origin` is not a loopback name (a web page that has pointed its own name at `127.0.0.1`) is refused with `421` or `403`.
+- **It ends on SIGINT, SIGTERM or SIGHUP, with exit code `0`.** It stops accepting connections, ends the event streams that clients keep open, lets requests in progress finish for up to five seconds (one that is still running then is answered with an error that says the proxy is shutting down), ends the sessions that the server opened, as their clients would have, and ends the trace. A second signal does not wait.
+- **The trace is one for the whole run**, whichever clients come and go, and says `passthrough`: the frames are the bytes that went through. The format has no field for which client a frame belongs to, so when several clients use the proxy at the same time their frames are interleaved, and `latency_ms` can pair wrongly if two of them use the same id at the same moment.
+- **Not supported:** a `stdio` server on a URL (use it through the standard input and output), TLS, and CORS for web pages that call the proxy.
 
 ### The trace
 

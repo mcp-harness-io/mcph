@@ -422,6 +422,36 @@ def test_a_password_in_the_url_is_never_shown():
     assert "hunter2" not in message and "http://host:9" in message
 
 
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (b'{"jsonrpc": "2.0", "id": 7, "method": "tools/list"}', 7),
+        (b'{"jsonrpc": "2.0", "id": "abc", "method": "tools/list"}', "abc"),
+        (b'{"jsonrpc": "2.0", "method": "notifications/initialized"}', None),
+        (b'[{"jsonrpc": "2.0", "id": 1, "method": "ping"}]', None),
+        (b"not json", None),
+        (b"", None),
+    ],
+)
+def test_the_answer_to_a_request_carries_its_id_so_that_a_client_of_the_listener_can_match_it(content, expected):
+    _, _, client = explaining(raising(httpx2.ConnectError("no")))
+
+    response = asyncio.run(client.post("http://x/mcp", content=content))
+
+    assert answer_of(response)["id"] == expected
+
+
+def test_a_request_that_was_sent_as_a_stream_has_no_id_to_read():
+    async def body():
+        yield b'{"jsonrpc": "2.0", "id": 7, "method": "ping"}'
+
+    _, _, client = explaining(raising(httpx2.ConnectError("no")))
+
+    response = asyncio.run(client.post("http://x/mcp", content=body()))
+
+    assert response.status_code == 503 and answer_of(response)["id"] is None
+
+
 def test_a_refusal_keeps_its_status_and_gets_the_explanation():
     seen = []
 
@@ -503,6 +533,25 @@ def test_a_server_without_auth_is_reached_without_a_token(tmp_path, mock_transpo
     assert mock_transport.tokens == [None]
     assert upstream.secrets == ()
     assert upstream.client.timeout == httpx2.Timeout(7, read=300)
+
+
+@pytest.mark.parametrize(
+    ("auth", "authenticated"),
+    [
+        (None, False),
+        (BearerAuthConfig(type="bearer", token="${DOCS_TOKEN}"), True),
+        (OAuthAuthConfig(type="oauth"), True),
+    ],
+    ids=["none", "bearer", "oauth"],
+)
+def test_the_connection_says_whether_the_entry_has_an_auth_of_its_own(
+    tmp_path, mock_transport, monkeypatch, auth, authenticated
+):
+    monkeypatch.setenv("DOCS_TOKEN", "abc.def-123")
+
+    upstream = prepare(server_with(auth), TokenStore(tmp_path))
+
+    assert upstream.authenticated is authenticated
 
 
 def test_a_bearer_token_comes_from_the_variable_and_is_a_secret_of_the_trace(tmp_path, mock_transport, monkeypatch):

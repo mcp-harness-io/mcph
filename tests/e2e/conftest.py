@@ -17,6 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from mcph.cli import app
+from proxy_clients import free_port
 
 DEMO_SERVER = Path(__file__).with_name("demo_server.py")
 
@@ -134,12 +135,6 @@ def wait_until_gone():
         return False
 
     return wait
-
-
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 @pytest.fixture

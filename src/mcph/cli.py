@@ -33,6 +33,15 @@ from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
 from mcph.proxy import run_proxy
 from mcph.proxy.configured import Plan, ProxyError, plan_for
+from mcph.proxy.listener import (
+    DEFAULT_HOST,
+    DEFAULT_PATH,
+    DEFAULT_PORT,
+    Listen,
+    ListenError,
+    Transport,
+    listen_options,
+)
 from mcph.scaffold import (
     DEFAULT_EXTENDS,
     ScaffoldError,
@@ -412,6 +421,58 @@ def proxy(
             show_default=False,
         ),
     ] = None,
+    transport: Annotated[
+        Transport,
+        typer.Option(
+            "--transport",
+            help="How the client reaches the proxy: on the standard input and output "
+            "(stdio), or by URL over Streamable HTTP (http, for a server of mcph.yaml "
+            "with transport http).",
+        ),
+    ] = Transport.STDIO,
+    host: Annotated[
+        str | None,
+        typer.Option(
+            "--host",
+            help=f"With --transport http: the address to listen on (default: {DEFAULT_HOST}). "
+            "Only a loopback address, unless --allow-remote is given.",
+            show_default=False,
+        ),
+    ] = None,
+    port: Annotated[
+        int | None,
+        typer.Option(
+            "--port",
+            help=f"With --transport http: the port (default: {DEFAULT_PORT}). 0 picks a free one; "
+            "the URL is printed, and written to --ready-file.",
+            show_default=False,
+        ),
+    ] = None,
+    path: Annotated[
+        str | None,
+        typer.Option(
+            "--path",
+            help=f"With --transport http: the URL path of the endpoint (default: {DEFAULT_PATH}).",
+            show_default=False,
+        ),
+    ] = None,
+    ready_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--ready-file",
+            help="With --transport http: a file that gets the URL once the proxy accepts "
+            "connections, for a program that starts the proxy and has to wait for it.",
+            show_default=False,
+        ),
+    ] = None,
+    allow_remote: Annotated[
+        bool,
+        typer.Option(
+            "--allow-remote",
+            help="With --transport http: allow a --host that is not a loopback address. The "
+            "proxy sends your login of the server, so anyone who can reach it can use it.",
+        ),
+    ] = False,
     trace_out: Annotated[
         Path | None,
         typer.Option(
@@ -436,10 +497,15 @@ def proxy(
     with its auth (an OAuth login is renewed as it expires). Put it in a
     client's config: mcph -c /path/to/mcph.yaml proxy --server docs
 
-    The frames are written to a trace (see docs/trace-format.md). Only the
-    server's output goes to stdout. A stdio server's stderr is the proxy's
-    stderr, signals are passed on to it, and the proxy exits with its exit
-    code.
+    A client that connects by URL needs --transport http, for a server of
+    mcph.yaml that is itself an http server: mcph proxy --server docs
+    --transport http --port 8081 serves it at http://127.0.0.1:8081/mcp.
+    The proxy runs until SIGINT or SIGTERM and records everything in one trace.
+
+    The frames are written to a trace (see docs/trace-format.md). With
+    stdio, only the server's output goes to stdout. A stdio server's stderr is
+    the proxy's stderr, signals are passed on to it, and the proxy exits with
+    its exit code.
     """
     if server is not None and command:
         typer.echo("Error: give either --server NAME or a command after `--`, not both", err=True)
@@ -452,12 +518,29 @@ def proxy(
             err=True,
         )
         raise typer.Exit(2)
+    listen = _listen_or_exit(
+        transport,
+        command=command,
+        host=host,
+        port=port,
+        path=path,
+        ready_file=ready_file,
+        allow_remote=allow_remote,
+    )
     state = ctx.ensure_object(AppState)
     if server is not None:
         config = _load_config_or_exit(ctx)
         target = _find_server_or_exit(config, server)
+        if listen is not None and not isinstance(target, HttpServerConfig):
+            typer.echo(
+                f"Error: --transport http serves a server with `transport: http`, and {server!r} "
+                "is a stdio server (a stdio server behind a URL is not supported yet: leave out "
+                "--transport http to use it through the standard input and output)",
+                err=True,
+            )
+            raise typer.Exit(2)
         try:
-            plan = plan_for(target, config.base_dir)
+            plan = plan_for(target, config.base_dir, listen=listen)
         except ProxyError as exc:
             typer.echo(f"Error: {exc}", err=True)
             raise typer.Exit(1) from None
@@ -472,9 +555,9 @@ def proxy(
         )
         base = state.config_path.parent if state.config_path else Path.cwd()
     session_id = new_session_id()
-    path = trace_out or default_trace_path(base, session_id)
+    path_of_trace = trace_out or default_trace_path(base, session_id)
     trace = TraceWriter(
-        path,
+        path_of_trace,
         proxy_mode=plan.proxy_mode,
         upstream=plan.upstream,
         redactor=Redactor(plan.secrets, enabled=not no_redact),
@@ -485,10 +568,50 @@ def proxy(
     except TraceError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from None
-    typer.echo(f"mcph proxy: recording to {path}", err=True)
+    typer.echo(f"mcph proxy: recording to {path_of_trace}", err=True)
     if server is not None:
         typer.echo(f"mcph proxy: proxying the server {server} ({target.transport})", err=True)
     raise typer.Exit(plan.start(trace))
+
+
+def _listen_or_exit(
+    transport: Transport,
+    *,
+    command: list[str] | None,
+    host: str | None,
+    port: int | None,
+    path: str | None,
+    ready_file: Path | None,
+    allow_remote: bool,
+) -> Listen | None:
+    """The options of ``--transport http``; ``None`` for stdio. Ends the command if they do not fit."""
+    given = {
+        "--host": host,
+        "--port": port,
+        "--path": path,
+        "--ready-file": ready_file,
+        "--allow-remote": allow_remote or None,
+    }
+    if transport is Transport.STDIO:
+        stray = [name for name, value in given.items() if value is not None]
+        if stray:
+            typer.echo(f"Error: {', '.join(stray)} only with --transport http", err=True)
+            raise typer.Exit(2)
+        return None
+    if command:
+        typer.echo(
+            "Error: --transport http serves a server of mcph.yaml: give --server NAME, "
+            "not a command after `--`",
+            err=True,
+        )
+        raise typer.Exit(2)
+    try:
+        return listen_options(
+            host=host, port=port, path=path, ready_file=ready_file, allow_remote=allow_remote
+        )
+    except ListenError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
 
 
 @app.command()

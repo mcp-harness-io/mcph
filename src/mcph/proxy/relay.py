@@ -45,7 +45,7 @@ from mcp_types import (
     RequestId,
 )
 
-from mcph.proxy.log import say
+from mcph.proxy.log import describe, say
 from mcph.proxy.recorder import CLIENT_TO_SERVER, SERVER_TO_CLIENT, Recorder
 from mcph.proxy.stdio import ClientEnd, NotJsonRpc
 from mcph.proxy.upstream import HttpUpstream
@@ -173,7 +173,7 @@ async def relay(
     async def from_server() -> None:
         async for item in server_read:
             if isinstance(item, Exception):
-                log(f"mcph proxy: the connection to the server reports {_describe(item)}")
+                log(f"mcph proxy: the connection to the server reports {describe(item)}")
                 continue
             message = item.message
             session.answered(message)
@@ -193,13 +193,6 @@ async def relay(
 
         tasks.start_soon(until_the_client_is_gone)
         tasks.start_soon(from_server)
-
-
-def _describe(error: BaseException) -> str:
-    """One line for an error, looking inside a group for the first real cause."""
-    while isinstance(error, BaseExceptionGroup) and error.exceptions:
-        error = error.exceptions[0]
-    return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
 
 
 async def serve(
@@ -247,7 +240,7 @@ async def serve(
                             watcher.cancel_scope.cancel()
         except Exception as exc:
             code = 1
-            reason = _describe(exc)
+            reason = describe(exc)
             log(f"mcph proxy: the relay stopped ({reason})")
             for request_id in list(session.pending):
                 try:

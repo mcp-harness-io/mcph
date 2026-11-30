@@ -19,8 +19,8 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 
-from mcph.trace import Message, check_trace, is_complete, read_trace
-from proxy_clients import MCPH, TIMEOUT, PipeClient, handshake
+from mcph.trace import check_trace, is_complete, read_trace
+from proxy_clients import MCPH, TIMEOUT, PipeClient, finished, handshake, messages_of
 from stored_logins import expire_stored_token, replace_tokens, stored_login
 
 pytestmark = pytest.mark.e2e
@@ -81,21 +81,6 @@ def transport_for(project, name: str, **env: str) -> StdioTransport:
 
 def latest_trace(project) -> Path:
     return sorted((project.root / ".mcph" / "traces").glob("*.jsonl"))[-1]
-
-
-def finished(path: Path, *, seconds: float = 30):
-    """The events of a trace once the proxy has ended it (a moment after the client left)."""
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        events = read_trace(path)
-        if is_complete(events):
-            return events
-        time.sleep(0.05)
-    pytest.fail(f"the trace {path} was not ended")
-
-
-def messages_of(events) -> list[Message]:
-    return [event for event in events if isinstance(event, Message)]
 
 
 def tool_names(project, name: str, mode: str = "auto", **env: str) -> list[str]:

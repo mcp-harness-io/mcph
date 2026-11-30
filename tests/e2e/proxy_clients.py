@@ -2,11 +2,16 @@
 
 import json
 import queue
+import socket
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
+
+import pytest
+
+from mcph.trace import Message, is_complete, read_trace
 
 # What a client's config runs to start mcph: a process of its own, like the `mcph` script.
 MCPH = [sys.executable, "-c", "from mcph.cli import app; app()"]
@@ -117,3 +122,25 @@ def wait_for(path: Path) -> None:
     while not path.exists():
         assert time.monotonic() < deadline, f"{path.name} did not appear"
         time.sleep(0.05)
+
+
+def free_port() -> int:
+    """A port that nothing listens on (for a moment: somebody may take it before it is used)."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def finished(path: Path, *, seconds: float = 30):
+    """The events of a trace once the proxy has ended it (a moment after the client left)."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        events = read_trace(path)
+        if is_complete(events):
+            return events
+        time.sleep(0.05)
+    pytest.fail(f"the trace {path} was not ended")
+
+
+def messages_of(events) -> list[Message]:
+    return [event for event in events if isinstance(event, Message)]

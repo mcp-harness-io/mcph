@@ -6,6 +6,9 @@ in the ``env`` block of ``mcph.yaml`` (so that block is exercised too):
 E2E_TOOLS          comma-separated tool names to expose (default: get_order,list_orders)
 E2E_RICH_TOOL      if set, also expose `rich_order`: a tool with a title, annotations, arguments
                    and an output schema
+E2E_STREAM_TOOLS   if set, also expose three tools whose answer is an event stream or waits:
+                   `count` (reports progress while it counts), `ask` (asks the client a question
+                   in the middle of the call: a request of the server) and `slow` (sleeps)
 E2E_VERSION        server version to report (default: 9.9.9)
 E2E_PID_FILE       file to write the server's process id to
 E2E_FAIL_ON_START  if set, print an error to stderr and exit before serving
@@ -106,6 +109,28 @@ if os.environ.get("E2E_RICH_TOOL"):
     )
     def rich_order(order_id: int, verbose: bool = False, tags: list[str] | None = None) -> dict:
         return {"id": order_id}
+
+if os.environ.get("E2E_STREAM_TOOLS"):
+    import asyncio
+
+    from fastmcp import Context
+
+    @mcp.tool(name="count")
+    async def count(steps: int, ctx: Context) -> str:
+        for step in range(1, steps + 1):
+            await ctx.report_progress(step, steps, f"step {step}")
+            await asyncio.sleep(0.05)
+        return f"counted {steps}"
+
+    @mcp.tool(name="ask")
+    async def ask(ctx: Context) -> str:
+        answer = await ctx.elicit("Your name?", response_type=str)
+        return f"hello {answer.data}" if answer.action == "accept" else "no name"
+
+    @mcp.tool(name="slow")
+    async def slow(seconds: float) -> str:
+        await asyncio.sleep(seconds)
+        return "slow done"
 
 if os.environ.get("E2E_TRANSPORT") == "http":
     mcp.run(
