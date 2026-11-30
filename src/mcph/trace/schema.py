@@ -92,7 +92,7 @@ class SessionEnd(_Event):
 
     type: Literal["session_end"] = "session_end"
     exit_code: int | None = None
-    """The exit code of the recorded server, if it exited."""
+    """The exit code of the recorded server, if it exited: 128 + N if a signal N ended it."""
     messages: int = Field(ge=0)
     duration_ms: float = Field(ge=0)
 

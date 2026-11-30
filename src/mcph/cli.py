@@ -30,6 +30,7 @@ from mcph.extensions import (
 from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS
 from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
+from mcph.proxy import run_proxy
 from mcph.scaffold import (
     DEFAULT_EXTENDS,
     ScaffoldError,
@@ -38,6 +39,14 @@ from mcph.scaffold import (
     write_config,
 )
 from mcph.token_store import TokenStore, TokenStoreError
+from mcph.trace import (
+    Redactor,
+    TraceError,
+    TraceWriter,
+    Upstream,
+    default_trace_path,
+    new_session_id,
+)
 
 app = typer.Typer(
     name="mcph",
@@ -372,9 +381,67 @@ def _oauth_server_or_exit(ctx: typer.Context, name: str) -> HttpServerConfig:
 
 
 @app.command()
-def proxy() -> None:
-    """Transparent stdio/HTTP proxy to record real MCP client traffic (coming in 0.3.0)."""
-    typer.echo("proxy: coming in 0.3.0")
+def proxy(
+    ctx: typer.Context,
+    command: Annotated[
+        list[str] | None,
+        typer.Argument(
+            help="The command that starts the stdio server, after `--` "
+            "(for example: -- uv run python src/server.py).",
+            show_default=False,
+        ),
+    ] = None,
+    trace_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--trace-out",
+            help="Where to write the trace (default: .mcph/traces/<session>.jsonl next "
+            "to mcph.yaml, or in the current directory).",
+            show_default=False,
+        ),
+    ] = None,
+    no_redact: Annotated[
+        bool,
+        typer.Option("--no-redact", help="Do not hide secrets in the trace."),
+    ] = False,
+) -> None:
+    """Record the traffic between an MCP client and a stdio server.
+
+    Starts the server, passes everything between it and the client on byte
+    for byte and writes the frames to a trace (see docs/trace-format.md).
+
+    Use it as the command in a client's config, with the command of the
+    server after `--`: mcph proxy -- uv run python src/server.py
+
+    Only the server's output goes to stdout. Its stderr is the proxy's
+    stderr, signals are passed on to it, and the proxy exits with its exit
+    code.
+    """
+    if not command:
+        typer.echo(
+            "Error: give the server command after `--`, for example: "
+            "mcph proxy -- uv run python src/server.py",
+            err=True,
+        )
+        raise typer.Exit(2)
+    state = ctx.ensure_object(AppState)
+    session_id = new_session_id()
+    base = state.config_path.parent if state.config_path else Path.cwd()
+    path = trace_out or default_trace_path(base, session_id)
+    trace = TraceWriter(
+        path,
+        proxy_mode="passthrough",
+        upstream=Upstream(transport="stdio", command=list(command)),
+        redactor=Redactor(enabled=not no_redact),
+        session_id=session_id,
+    )
+    try:
+        trace.start()
+    except TraceError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"mcph proxy: recording to {path}", err=True)
+    raise typer.Exit(run_proxy(command, trace))
 
 
 @app.command()
