@@ -49,6 +49,12 @@ def check_references(value: str, *, where: str) -> None:
             )
 
 
+def variables(value: str) -> tuple[str, ...]:
+    """The names of the variables ``value`` refers to, in order, each once."""
+    names = (token.group("name") for token in _TOKEN.finditer(value))
+    return tuple(dict.fromkeys(name for name in names if name is not None))
+
+
 def expand(value: str, environ: Mapping[str, str], *, where: str) -> str:
     """Replace each ``${NAME}`` in ``value`` by that variable of ``environ``.
 

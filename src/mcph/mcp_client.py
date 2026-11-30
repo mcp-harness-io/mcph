@@ -31,7 +31,7 @@ from mcph.config import (
     ServerConfig,
     StdioServerConfig,
 )
-from mcph.environment import EnvError, server_environment
+from mcph.environment import EnvError, expand, server_environment, variables
 from mcph.oauth_refresh import REFRESH_MARGIN_SECONDS, RefreshError, refresh
 from mcph.token_store import StoredToken, TokenStore, TokenStoreError
 
@@ -252,22 +252,29 @@ async def _read_stored_token(
 
 
 def _read_token(server: HttpServerConfig) -> str | None:
-    """The bearer token from the server's ``auth.token_env``, or ``None`` if none."""
+    """The bearer token of the server's ``auth.token``, or ``None`` if it has none."""
     if not isinstance(server.auth, BearerAuthConfig):
         return None
-    name = server.auth.token_env
-    value = os.environ.get(name)
-    if value is None:
-        raise ServerError(f"environment variable {name} is not set (auth.token_env)")
+    try:
+        value = expand(server.auth.token, os.environ, where="auth.token")
+    except EnvError as exc:
+        raise ServerError(str(exc)) from exc
     token = value.strip()
+    names = _token_variables(server.auth)
     if not token:
-        raise ServerError(f"environment variable {name} is empty (auth.token_env)")
+        verb = "is" if "," not in names else "are"
+        raise ServerError(f"auth.token is empty ({names} {verb} empty)")
     if not _TOKEN.fullmatch(token):
         raise ServerError(
-            f"environment variable {name} does not hold a usable bearer token "
-            "(spaces and control characters are not allowed)"
+            "auth.token does not hold a usable bearer token (spaces and control "
+            f"characters are not allowed; check {names})"
         )
     return token
+
+
+def _token_variables(auth: BearerAuthConfig) -> str:
+    """The variables a bearer token is made of, for messages: ``$DOCS_TOKEN``."""
+    return ", ".join(f"${name}" for name in variables(auth.token))
 
 
 def _auth_message(server: HttpServerConfig, auth: AuthInfo) -> str:
@@ -285,10 +292,10 @@ def _auth_message(server: HttpServerConfig, auth: AuthInfo) -> str:
                 f"(add it to `scopes`, then {again})"
             )
         return f"the server rejected the stored token (HTTP {auth.status}); {again}"
-    variable = server.auth.token_env
+    names = _token_variables(server.auth)
     if auth.error == "insufficient_scope":
-        return f"the token in ${variable} lacks a scope the server requires"
-    return f"the server rejected the token in ${variable} (HTTP {auth.status})"
+        return f"the token in {names} lacks a scope the server requires"
+    return f"the server rejected the token in {names} (HTTP {auth.status})"
 
 
 async def _snapshot(

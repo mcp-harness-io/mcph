@@ -13,6 +13,7 @@ from mcph.environment import (
     expand,
     read_env_file,
     server_environment,
+    variables,
 )
 
 
@@ -89,6 +90,15 @@ def test_a_dollar_brace_that_is_no_reference_is_an_error(value):
         "env.KEY has a '${' that is not a variable reference like ${NAME} "
         "(write '$${' for a literal one)"
     )
+
+
+def test_the_variables_a_value_refers_to_are_listed_in_order_once_each():
+    assert variables("${B} then ${A}, ${B} again, ${C}") == ("B", "A", "C")
+
+
+@pytest.mark.parametrize("value", ["", "plain", "$$ {NOT} $ ${", "$${ESCAPED}"])
+def test_text_without_references_refers_to_no_variable(value):
+    assert variables(value) == ()
 
 
 def test_references_can_be_checked_without_looking_up_variables():

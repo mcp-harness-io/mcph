@@ -64,7 +64,7 @@ _HTTP_BEARER = """\
     url: http://localhost:8080/mcp
     auth:                         # optional: send a bearer token
       type: bearer
-      token_env: DOCS_TOKEN       # the name of an environment variable that holds the token
+      token: ${DOCS_TOKEN}        # the token comes from this environment variable
 """
 
 _HTTP_OAUTH = """\

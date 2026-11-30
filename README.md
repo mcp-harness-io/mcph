@@ -43,10 +43,10 @@ servers:
     url: http://localhost:8080/mcp
     auth:                      # optional: send a bearer token
       type: bearer
-      token_env: DOCS_TOKEN    # name of an environment variable holding the token
+      token: ${DOCS_TOKEN}     # the token comes from this environment variable
 ```
 
-A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)).
+A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)). The bearer token of an `http` server is written the same way: `token: ${DOCS_TOKEN}`.
 
 Then check them:
 
@@ -330,7 +330,7 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
   - `env`, `env_file` (`stdio`, optional): the server's environment variables (see [Environment variables of a server](#environment-variables-of-a-server)).
   - `url` (`http`): the Streamable HTTP endpoint of a server you have already started, such as `http://localhost:8080/mcp`. mcph does not start it.
   - `auth` (`http`, optional), one of:
-    - `type: bearer` and `token_env`, the name of an environment variable that holds a bearer token. mcph reads the token from its own environment, never from the YAML, and sends it as `Authorization: Bearer ...` to the server's URL only; it is never printed.
+    - `type: bearer` and `token`, a reference such as `${DOCS_TOKEN}` to the environment variable that holds the bearer token (the same references as in `env` values, so it can also sit in other text). mcph takes the token from its own environment, never from the YAML: a token written there is refused. It is sent as `Authorization: Bearer ...` to the server's URL only, and never printed. In YAML's `{...}` style put it in quotes: `auth: {type: bearer, token: "${DOCS_TOKEN}"}`. Earlier versions wrote this as `token_env: DOCS_TOKEN`, which is now an error that says what to write instead.
     - `type: oauth`, optional `scopes` and optional `ignore_issuer_trailing_slash`: sign in through the browser with `mcph auth login <server>` (see [OAuth login](#oauth-login)).
   - `primary`: optional `true` for the server you are developing (at most one).
 - `extends`: optional list of the packs whose rules doctor uses: a directory or `builtin:<name>` (see [Rules and packs](#rules-and-packs)). Without any pack there is no rule; `builtin:core` has the rules that ship with mcph.

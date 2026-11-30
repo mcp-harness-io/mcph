@@ -20,9 +20,10 @@ from pydantic import (
     PrivateAttr,
     ValidationError,
     field_validator,
+    model_validator,
 )
 
-from mcph.environment import EnvError, check_references
+from mcph.environment import EnvError, check_references, variables
 
 DEFAULT_CONFIG_NAME = "mcph.yaml"
 CONFIG_VERSION = "1"
@@ -102,21 +103,38 @@ class StdioServerConfig(_ServerBase):
 
 
 class BearerAuthConfig(_StrictModel):
-    """Send a bearer token that mcph reads from an environment variable.
+    """Send a bearer token that mcph takes from environment variables.
 
-    The token itself never goes into ``mcph.yaml``: only the variable's name.
+    The token itself never goes into ``mcph.yaml``: ``token`` is a reference such as
+    ``${DOCS_TOKEN}``, written like the references in ``env`` values.
     """
 
     type: Literal["bearer"]
-    token_env: str
+    token: str
 
-    @field_validator("token_env")
+    @model_validator(mode="before")
     @classmethod
-    def _check_token_env(cls, value: str) -> str:
-        if not _ENV_NAME_RE.fullmatch(value):
+    def _token_env_is_gone(cls, data: object) -> object:
+        if isinstance(data, dict) and "token_env" in data:
+            name = data["token_env"]
+            if not (isinstance(name, str) and _ENV_NAME_RE.fullmatch(name)):
+                name = "NAME"
             raise ValueError(
-                "must be an environment variable name: letters, digits and '_', "
-                "not starting with a digit"
+                f"`token_env` was replaced by `token`: write `token: ${{{name}}}` instead"
+            )
+        return data
+
+    @field_validator("token")
+    @classmethod
+    def _check_token(cls, value: str) -> str:
+        try:
+            check_references(value, where="the token")
+        except EnvError as exc:
+            raise ValueError(str(exc)) from None
+        if not variables(value):
+            raise ValueError(
+                "the token must come from an environment variable, for example "
+                "${DOCS_TOKEN}; a token written into mcph.yaml would end up in Git"
             )
         return value
 

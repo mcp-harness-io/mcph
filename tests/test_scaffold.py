@@ -38,7 +38,7 @@ def test_the_multi_server_template_adds_an_http_server_with_a_bearer_token_from_
     assert isinstance(stdio, StdioServerConfig) and stdio.name == "my-server"
     assert isinstance(http, HttpServerConfig)
     assert (http.name, http.url) == ("docs", "http://localhost:8080/mcp")
-    assert (http.auth.type, http.auth.token_env) == ("bearer", "DOCS_TOKEN")
+    assert (http.auth.type, http.auth.token) == ("bearer", "${DOCS_TOKEN}")
 
 
 def test_the_oauth_template_has_one_http_server_that_signs_in_with_oauth():

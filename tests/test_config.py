@@ -487,7 +487,7 @@ servers:
     url: https://example.com/mcp
     auth:
       type: bearer
-      token_env: DOCS_TOKEN
+      token: ${DOCS_TOKEN}
 """
 
 
@@ -495,7 +495,7 @@ def test_http_server_can_send_a_bearer_token_from_an_environment_variable(tmp_pa
     config = load(tmp_path, HTTP_WITH_AUTH)
 
     [server] = config.servers
-    assert server.auth == BearerAuthConfig(type="bearer", token_env="DOCS_TOKEN")
+    assert server.auth == BearerAuthConfig(type="bearer", token="${DOCS_TOKEN}")
 
 
 def test_auth_is_optional(tmp_path):
@@ -507,10 +507,14 @@ def test_auth_is_optional(tmp_path):
     assert config.servers[0].auth is None
 
 
-def test_a_token_cannot_be_written_into_the_config(tmp_path):
-    message = error_for(tmp_path, HTTP_WITH_AUTH + "      token: abc123\n")
+@pytest.mark.parametrize("token", ["abc123", "''", "$$abc"])
+def test_a_token_cannot_be_written_into_the_config(tmp_path, token):
+    message = error_for(tmp_path, HTTP_WITH_AUTH.replace("${DOCS_TOKEN}", token))
 
-    assert "servers[0].auth.token: Extra inputs are not permitted" in message
+    assert (
+        "servers[0].auth.token: the token must come from an environment variable, "
+        "for example ${DOCS_TOKEN}; a token written into mcph.yaml would end up in Git"
+    ) in message
 
 
 def test_auth_needs_a_type(tmp_path):
@@ -522,14 +526,14 @@ def test_auth_needs_a_type(tmp_path):
     assert "servers[0].auth.type: Field required (bearer or oauth)" in message
 
 
-def test_bearer_auth_needs_a_variable_name(tmp_path):
+def test_bearer_auth_needs_a_token(tmp_path):
     message = error_for(
         tmp_path,
         "servers:\n"
         "  - {name: d, transport: http, url: 'http://x/mcp', auth: {type: bearer}}\n",
     )
 
-    assert "servers[0].auth.token_env: Field required" in message
+    assert "servers[0].auth.token: Field required" in message
     assert ".bearer." not in message  # pydantic's union tag is not a YAML key
 
 
@@ -539,18 +543,48 @@ def test_unknown_auth_types_are_rejected(tmp_path):
     assert "servers[0].auth.type: Input should be 'bearer' or 'oauth'" in message
 
 
-@pytest.mark.parametrize("name", ["1TOKEN", "MY-TOKEN", "my token", "$TOKEN", ""])
-def test_token_env_must_be_a_variable_name(tmp_path, name):
-    message = error_for(
-        tmp_path, HTTP_WITH_AUTH.replace("token_env: DOCS_TOKEN", f"token_env: '{name}'")
-    )
+@pytest.mark.parametrize(
+    "token", ["${DOCS_TOKEN}", "${PREFIX}${SECRET}", "abc-${SECRET}", "${A}-$$-${B}"]
+)
+def test_the_token_is_made_of_references_and_may_have_other_text_around_them(tmp_path, token):
+    config = load(tmp_path, HTTP_WITH_AUTH.replace("${DOCS_TOKEN}", f"'{token}'"))
 
-    assert "servers[0].auth.token_env: must be an environment variable name" in message
+    assert config.servers[0].auth.token == token
+
+
+@pytest.mark.parametrize("token", ["${}", "${1A}", "${NAME", "a ${NA-ME}"])
+def test_a_malformed_reference_in_the_token_is_reported_where_it_is(tmp_path, token):
+    message = error_for(tmp_path, HTTP_WITH_AUTH.replace("${DOCS_TOKEN}", f"'{token}'"))
+
+    assert (
+        "servers[0].auth.token: the token has a '${' that is not a variable reference "
+        "like ${NAME} (write '$${' for a literal one)"
+    ) in message
+
+
+def test_token_env_is_gone_and_the_error_says_what_to_write_instead(tmp_path):
+    old = HTTP_WITH_AUTH.replace("token: ${DOCS_TOKEN}", "token_env: DOCS_TOKEN")
+
+    message = error_for(tmp_path, old)
+
+    assert (
+        "servers[0].auth: `token_env` was replaced by `token`: write `token: ${DOCS_TOKEN}` instead"
+    ) in message
+    assert "Extra inputs" not in message  # one clear message, not two
+
+
+@pytest.mark.parametrize("name", ["my token", "1TOKEN", "''", "7"])
+def test_the_hint_for_token_env_has_a_placeholder_when_it_holds_no_variable_name(tmp_path, name):
+    old = HTTP_WITH_AUTH.replace("token: ${DOCS_TOKEN}", f"token_env: {name}")
+
+    message = error_for(tmp_path, old)
+
+    assert "write `token: ${NAME}` instead" in message
 
 
 def test_stdio_servers_have_no_auth_setting(tmp_path):
     message = error_for(
-        tmp_path, MINIMAL + "    auth: {type: bearer, token_env: TOKEN}\n"
+        tmp_path, MINIMAL + "    auth: {type: bearer, token: '${TOKEN}'}\n"
     )
 
     assert "servers[0].auth: Extra inputs are not permitted" in message
@@ -589,15 +623,15 @@ def test_scopes_must_be_strings(tmp_path):
     assert "servers[0].auth.scopes[0]: Input should be a valid string" in message
 
 
-def test_oauth_does_not_take_a_token_variable(tmp_path):
-    message = error_for(tmp_path, oauth_server("{type: oauth, token_env: TOKEN}"))
+def test_oauth_does_not_take_a_token(tmp_path):
+    message = error_for(tmp_path, oauth_server("{type: oauth, token: '${TOKEN}'}"))
 
-    assert "servers[0].auth.token_env: Extra inputs are not permitted" in message
+    assert "servers[0].auth.token: Extra inputs are not permitted" in message
 
 
 def test_bearer_does_not_take_scopes(tmp_path):
     message = error_for(
-        tmp_path, oauth_server("{type: bearer, token_env: TOKEN, scopes: [a]}")
+        tmp_path, oauth_server("{type: bearer, token: '${TOKEN}', scopes: [a]}")
     )
 
     assert "servers[0].auth.scopes: Extra inputs are not permitted" in message
@@ -625,7 +659,7 @@ def test_bearer_does_not_take_ignore_issuer_trailing_slash(tmp_path):
     message = error_for(
         tmp_path,
         oauth_server(
-            "{type: bearer, token_env: TOKEN, ignore_issuer_trailing_slash: true}"
+            "{type: bearer, token: '${TOKEN}', ignore_issuer_trailing_slash: true}"
         ),
     )
 

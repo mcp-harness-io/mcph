@@ -17,7 +17,7 @@ def check(project, url, monkeypatch, token, *args):
         monkeypatch.delenv(VARIABLE, raising=False)
     else:
         monkeypatch.setenv(VARIABLE, token)
-    project.write_config(project.http_entry("docs", url, token_env=VARIABLE))
+    project.write_config(project.http_entry("docs", url, token_variable=VARIABLE))
     return project.doctor(*args)
 
 
@@ -74,13 +74,15 @@ def test_a_missing_variable_is_reported_and_the_other_servers_are_still_checked(
     url = start_http_server(auth=1)
     monkeypatch.delenv(VARIABLE, raising=False)
     project.write_config(
-        project.http_entry("docs", url, token_env=VARIABLE), project.demo_server("local")
+        project.http_entry("docs", url, token_variable=VARIABLE), project.demo_server("local")
     )
 
     result = project.doctor()
 
     assert result.exit_code == 1, result.output
-    assert f"ERROR  environment variable {VARIABLE} is not set (auth.token_env)" in result.output
+    assert (
+        f"ERROR  environment variable {VARIABLE} is not set (needed by auth.token)"
+    ) in result.output
     assert re.search(r"local\n +OK +started in", result.output)
     assert "1 of 2 servers failed." in result.output
 
@@ -91,7 +93,52 @@ def test_an_empty_variable_is_reported(project, start_http_server, monkeypatch):
     result = check(project, url, monkeypatch, "  ")
 
     assert result.exit_code == 1, result.output
-    assert f"environment variable {VARIABLE} is empty (auth.token_env)" in result.output
+    assert f"ERROR  auth.token is empty (${VARIABLE} is empty)" in result.output
+
+
+def test_a_token_can_be_put_together_from_a_variable_and_text(
+    project, start_http_server, monkeypatch
+):
+    url = start_http_server(auth=1)
+    monkeypatch.setenv("E2E_TOKEN_START", "e2e")  # the server's token is e2e-secret-token
+    entry = project.http_entry("docs", url)
+    entry["auth"] = {"type": "bearer", "token": "${E2E_TOKEN_START}-secret-token"}
+    project.write_config(entry)
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
+    assert "All servers OK." in result.output
+    assert SECRET not in result.output
+
+
+def test_a_token_written_into_the_config_is_refused_before_anything_is_sent(
+    project, start_http_server
+):
+    url = start_http_server(auth=1)
+    entry = project.http_entry("docs", url)
+    entry["auth"] = {"type": "bearer", "token": SECRET}
+    project.write_config(entry)
+
+    result = project.doctor()
+
+    assert result.exit_code == 2, result.output
+    assert "servers[0].auth.token: the token must come from an environment variable" in result.output
+    assert "would end up in Git" in result.output
+
+
+def test_the_old_token_env_key_says_what_to_write_instead(project, start_http_server):
+    url = start_http_server(auth=1)
+    entry = project.http_entry("docs", url)
+    entry["auth"] = {"type": "bearer", "token_env": VARIABLE}
+    project.write_config(entry)
+
+    result = project.doctor()
+
+    assert result.exit_code == 2, result.output
+    assert (
+        f"`token_env` was replaced by `token`: write `token: ${{{VARIABLE}}}` instead"
+    ) in result.output
 
 
 def test_a_token_is_harmless_for_a_server_that_does_not_need_one(

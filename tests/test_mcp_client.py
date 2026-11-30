@@ -26,8 +26,13 @@ from mcph.oauth_refresh import RefreshError
 from mcph.token_store import StoredToken, TokenStore
 
 
-def http_server(token_env: str | None = "DOCS_TOKEN") -> HttpServerConfig:
-    auth = BearerAuthConfig(type="bearer", token_env=token_env) if token_env else None
+def http_server(
+    variable: str | None = "DOCS_TOKEN", *, token: str | None = None
+) -> HttpServerConfig:
+    """An http server whose bearer token is ``${variable}``, or ``token`` if that is given."""
+    auth = None
+    if variable or token:
+        auth = BearerAuthConfig(type="bearer", token=token or f"${{{variable}}}")
     return HttpServerConfig(name="docs", transport="http", url="http://x/mcp", auth=auth)
 
 
@@ -37,7 +42,7 @@ def http_server(token_env: str | None = "DOCS_TOKEN") -> HttpServerConfig:
 def test_a_server_without_auth_has_no_token(monkeypatch):
     monkeypatch.setenv("DOCS_TOKEN", "ignored")
 
-    assert _read_token(http_server(token_env=None)) is None
+    assert _read_token(http_server(variable=None)) is None
 
 
 def test_the_token_comes_from_the_named_environment_variable(monkeypatch):
@@ -55,16 +60,22 @@ def test_whitespace_around_the_token_is_dropped(monkeypatch):
 def test_a_missing_variable_is_reported_by_name(monkeypatch):
     monkeypatch.delenv("DOCS_TOKEN", raising=False)
 
-    with pytest.raises(ServerError, match="environment variable DOCS_TOKEN is not set"):
+    with pytest.raises(ServerError) as excinfo:
         _read_token(http_server())
+
+    assert excinfo.value.message == (
+        "environment variable DOCS_TOKEN is not set (needed by auth.token)"
+    )
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\n"])
 def test_an_empty_variable_is_reported(monkeypatch, value):
     monkeypatch.setenv("DOCS_TOKEN", value)
 
-    with pytest.raises(ServerError, match="environment variable DOCS_TOKEN is empty"):
+    with pytest.raises(ServerError) as excinfo:
         _read_token(http_server())
+
+    assert excinfo.value.message == "auth.token is empty ($DOCS_TOKEN is empty)"
 
 
 @pytest.mark.parametrize("value", ["two words", "line1\nline2", "tab\tsep", "caf\u00e9"])
@@ -77,14 +88,47 @@ def test_a_token_that_cannot_go_into_a_header_is_rejected_without_echoing_it(
         _read_token(http_server())
 
     assert "does not hold a usable bearer token" in str(excinfo.value)
+    assert "check $DOCS_TOKEN" in str(excinfo.value)
     assert value not in str(excinfo.value)
+
+
+def test_a_token_can_be_put_together_from_several_variables_and_text(monkeypatch):
+    monkeypatch.setenv("TOKEN_PREFIX", "pre")
+    monkeypatch.setenv("TOKEN_SECRET", "sec")
+    server = http_server(token="${TOKEN_PREFIX}-${TOKEN_SECRET}")
+
+    assert _read_token(server) == "pre-sec"
+
+
+def test_a_token_made_of_several_variables_names_them_all(monkeypatch):
+    server = http_server(token="${TOKEN_PREFIX}${TOKEN_SECRET}")
+    monkeypatch.setenv("TOKEN_PREFIX", "")
+    monkeypatch.setenv("TOKEN_SECRET", " ")
+
+    with pytest.raises(ServerError) as empty:
+        _read_token(server)
+    monkeypatch.setenv("TOKEN_SECRET", "two words")
+    with pytest.raises(ServerError) as unusable:
+        _read_token(server)
+
+    assert empty.value.message == "auth.token is empty ($TOKEN_PREFIX, $TOKEN_SECRET are empty)"
+    assert "check $TOKEN_PREFIX, $TOKEN_SECRET" in unusable.value.message
+    assert _auth_message(server, AuthInfo(challenge=None)) == (
+        "the server rejected the token in $TOKEN_PREFIX, $TOKEN_SECRET (HTTP 401)"
+    )
+
+
+def test_a_dollar_pair_in_the_token_is_a_literal_dollar(monkeypatch):
+    monkeypatch.setenv("TOKEN_SECRET", "sec")
+
+    assert _read_token(http_server(token="a$$b${TOKEN_SECRET}")) == "a$bsec"
 
 
 # --- explaining a refusal ------------------------------------------------------------------
 
 
 def test_without_auth_the_message_says_to_add_auth():
-    message = _auth_message(http_server(token_env=None), AuthInfo(challenge=None))
+    message = _auth_message(http_server(variable=None), AuthInfo(challenge=None))
 
     assert message == (
         "authentication required: the server answered 401 "
@@ -307,7 +351,7 @@ def test_servers_without_oauth_do_not_touch_the_store(tmp_path, monkeypatch):
     monkeypatch.setenv("DOCS_TOKEN", "from-env")
 
     assert resolve(http_server(), TokenStore(tmp_path)) == "from-env"
-    assert resolve(http_server(token_env=None), TokenStore(tmp_path)) is None
+    assert resolve(http_server(variable=None), TokenStore(tmp_path)) is None
     assert not (tmp_path / "oauth").exists()
 
 
