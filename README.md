@@ -82,7 +82,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
-| `mcph proxy`, `mcph eval` | Placeholders, not implemented yet: `proxy` is planned for 0.3.0 and `eval` for 0.4.0. |
+| `mcph proxy`, `mcph eval` | Placeholders, not implemented yet: `proxy` is planned for 0.3.0 and `eval` for 0.4.0. The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) that `proxy` will write is already specified. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 

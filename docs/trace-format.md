@@ -1,0 +1,111 @@
+# Trace format
+
+A **trace** is a recording of the MCP traffic that a proxy saw during one session: every JSON-RPC frame between a client and a server, in order, with timing. `mcph proxy` writes traces, and everything that analyses recorded traffic reads them, so the format is written down here and versioned.
+
+The machine-readable form of this document is [trace-event.schema.json](trace-event.schema.json), the JSON Schema of one event. It is generated from the models in `mcph.trace.schema` (`python -m mcph.trace`), and a test fails if the file and the models disagree.
+
+## File
+
+- One file per session, by default `.mcph/traces/<session_id>.jsonl` (the session id is `YYYYMMDDTHHMMSSZ-xxxxxx`, for example `20261130T101503Z-3f9a1c`: sortable, and unique because of the random suffix).
+- [JSON Lines](https://jsonlines.org/): UTF-8, one JSON object (an *event*) per line, lines separated by `\n`. Non-ASCII characters are written as `\uXXXX` escapes, so a line contains nothing but ASCII and a reader may split on `\n` alone.
+- Every event is flushed as it is written. A session that was cut short (a crash, a kill) leaves a valid trace that has no `session_end`.
+- The file is created readable only by its owner and is never overwritten. When it lives under a `.mcph` directory, that directory gets a `.gitignore` containing `*`: a trace holds tool arguments and results, which can be sensitive, and should not be committed by accident.
+
+## Events
+
+A session is one `session_start`, any number of `message` events, and (if it ended properly) one `session_end`. Fields whose value is null are left out of the line; a reader treats a missing field as null.
+
+### Fields of every event
+
+| Field | Type | Meaning |
+|---|---|---|
+| `type` | `session_start`, `message` or `session_end` | What the event is. |
+| `schema_version` | integer | The version of this format, currently `1`. |
+| `session_id` | string | The session the event belongs to. |
+| `seq` | integer | 0 for `session_start`, then 1, 2, ... in the order the events were written. |
+| `ts` | string | When it happened: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`. |
+| `elapsed_ms` | number | Milliseconds since the session started, from a clock that never goes back. Use it, not `ts`, for ordering and durations. |
+| `proxy_mode` | `passthrough` or `reserialized` | How faithful the recording is. `passthrough`: the recorder forwarded the bytes untouched, so the trace is what client and server really exchanged. `reserialized`: the proxy terminates the protocol and serves it again (names may be prefixed, capabilities negotiated again), so the client saw the proxy's version of the server, not the server's own. |
+
+### `session_start`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mcph_version` | string | The version of mcph that wrote the trace. |
+| `upstream` | object | The server that is recorded: `transport` (`stdio` or `http`), and as they apply `name` (its name in `mcph.yaml`), `command` (the command line of a `stdio` server) and `url`. |
+| `redaction` | boolean | Whether secrets were hidden in this trace (see below). |
+
+### `message`
+
+One JSON-RPC frame, as the proxy saw it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `direction` | `client_to_server` or `server_to_client` | Which way the frame went. MCP has requests in both directions (sampling, roots, elicitation), so this is not the same as request versus response. |
+| `server` | string | Which upstream server the frame is to or from, when a proxy has several. Missing when there is only one and it has no name. |
+| `kind` | see below | What the frame is. |
+| `method` | string | The method of a `request` or a `notification`. |
+| `request_id` | integer or string | The JSON-RPC id of a `request`, `response` or `error`. Missing for notifications; an `error` may have no id (a parse error). |
+| `payload` | any | The frame, parsed. For an `invalid` frame that is not JSON, the text of the line. |
+| `size_bytes` | integer | The size of the frame as it was sent, without its newline, before redaction. |
+| `latency_ms` | number | For a `response` or `error`: milliseconds since the request it answers (same server, opposite direction, same id). Missing if that request was not seen. |
+| `redacted` | integer | How many values were hidden in `payload`. 0 when nothing was. |
+
+Kinds:
+
+| `kind` | The frame is |
+|---|---|
+| `request` | an object with a `method` and an `id` |
+| `notification` | an object with a `method` and no `id` |
+| `response` | an object with a `result` and an `id` |
+| `error` | an object with an `error` and an `id` (which may be null) |
+| `batch` | a JSON array (batching was dropped from the MCP specification, but older peers may still send it) |
+| `invalid` | anything else: text that is not JSON, JSON that is not a JSON-RPC message, an `id` that is neither a string nor an integer |
+
+A frame that is `invalid` is recorded as it is. The proxy never drops or alters traffic to keep a trace tidy.
+
+### `session_end`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `exit_code` | integer | The exit code of the recorded server, if it exited. |
+| `messages` | integer | How many `message` events the trace has. |
+| `duration_ms` | number | How long the session lasted. |
+
+## Redaction
+
+On by default (`--no-redact` turns it off, and `session_start.redaction` then says `false`). A hidden value is replaced by the string `"***"`, and `redacted` on the message says how many were replaced. These are hidden:
+
+- the value of any object key named `authorization`, `proxy-authorization`, `access_token`, `refresh_token`, `id_token`, `client_secret`, `password`, `passwd`, `secret`, `api_key`, `token`, `cookie` or `set-cookie`, whatever the case, `-` or `_` (`Access-Token`, `accessToken` and `access_token` are the same key). The names must match in full: `maxTokens` and MCP's `progressToken` are not secrets. The whole value is replaced, even an object;
+- a bearer token (`Bearer <token>`, in any case) and a JSON Web Token (`eyJ...` in three parts) wherever they appear in a string. To leave ordinary prose alone ("Use Bearer authentication"), a word after `Bearer` counts as a token only if it is at least 6 characters long and has a digit or one of `._~+/=-`, or if it is at least 20 characters long;
+- any secret value that mcph itself knows, such as the token it sends to a server, wherever it appears in a string. A "secret" shorter than 6 characters is ignored, because replacing it would mangle ordinary text.
+
+Redaction also covers the text of an `invalid` frame and the `upstream` of `session_start`. It cannot find a secret that does not look like one of the above, for example a password typed into a tool argument called `value`: treat a trace as sensitive.
+
+## What is not recorded
+
+Only JSON-RPC frames are. The server's stderr, HTTP headers and anything outside the protocol are not part of a trace. Frames are never truncated in this version; `size_bytes` is there so that a limit can be added later.
+
+## Reading a trace
+
+- Split the file on `\n`; skip empty lines.
+- Ignore fields you do not know.
+- Refuse a `schema_version` you do not know.
+- A trace should start with `session_start`, have consecutive `seq` numbers and one `session_id`, and `elapsed_ms` should not decrease. A trace without `session_end` is incomplete but valid.
+
+`mcph.trace` has a reader (`read_trace`) that reports the file and line of a bad event, and `check_trace` for the structure rules above.
+
+## Versioning
+
+`schema_version` is an integer, `1` to start. Adding an optional field, or a value to a list of kinds that readers are told to expect, does not change it, which is why readers ignore what they do not know. Removing or renaming a field, or changing its meaning, increases it, and a reader must refuse a version it does not know rather than guess.
+
+## Example
+
+```json
+{"type":"session_start","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":0,"ts":"2026-11-30T10:15:03.412Z","elapsed_ms":0.0,"proxy_mode":"passthrough","mcph_version":"0.3.0","upstream":{"transport":"stdio","command":["uv","run","python","src/server.py"]},"redaction":true}
+{"type":"message","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":1,"ts":"2026-11-30T10:15:03.640Z","elapsed_ms":228.1,"proxy_mode":"passthrough","direction":"client_to_server","kind":"request","method":"tools/list","request_id":2,"payload":{"jsonrpc":"2.0","id":2,"method":"tools/list"},"size_bytes":46,"redacted":0}
+{"type":"message","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":2,"ts":"2026-11-30T10:15:03.652Z","elapsed_ms":240.4,"proxy_mode":"passthrough","direction":"server_to_client","kind":"response","request_id":2,"payload":{"jsonrpc":"2.0","id":2,"result":{"tools":[]}},"size_bytes":46,"latency_ms":12.3,"redacted":0}
+{"type":"session_end","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":3,"ts":"2026-11-30T10:15:09.001Z","elapsed_ms":5589.2,"proxy_mode":"passthrough","exit_code":0,"messages":2,"duration_ms":5589.2}
+```
+
+The golden files in `tests/trace/golden/` are complete sessions in this format that the tests write and read back byte for byte.

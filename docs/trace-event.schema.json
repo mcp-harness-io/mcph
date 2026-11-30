@@ -1,0 +1,366 @@
+{
+  "$defs": {
+    "Message": {
+      "description": "One JSON-RPC frame, as the proxy saw it.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "elapsed_ms": {
+          "minimum": 0,
+          "title": "Elapsed Ms",
+          "type": "number"
+        },
+        "proxy_mode": {
+          "enum": [
+            "passthrough",
+            "reserialized"
+          ],
+          "title": "Proxy Mode",
+          "type": "string"
+        },
+        "type": {
+          "const": "message",
+          "default": "message",
+          "title": "Type",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "client_to_server",
+            "server_to_client"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server"
+        },
+        "kind": {
+          "enum": [
+            "request",
+            "response",
+            "error",
+            "notification",
+            "batch",
+            "invalid"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "payload": {
+          "default": null,
+          "title": "Payload"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "redacted": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Redacted",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "session_id",
+        "seq",
+        "ts",
+        "elapsed_ms",
+        "proxy_mode",
+        "direction",
+        "kind",
+        "size_bytes"
+      ],
+      "title": "Message",
+      "type": "object"
+    },
+    "SessionEnd": {
+      "description": "The last event of a trace that was closed properly.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "elapsed_ms": {
+          "minimum": 0,
+          "title": "Elapsed Ms",
+          "type": "number"
+        },
+        "proxy_mode": {
+          "enum": [
+            "passthrough",
+            "reserialized"
+          ],
+          "title": "Proxy Mode",
+          "type": "string"
+        },
+        "type": {
+          "const": "session_end",
+          "default": "session_end",
+          "title": "Type",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "messages": {
+          "minimum": 0,
+          "title": "Messages",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "number"
+        }
+      },
+      "required": [
+        "session_id",
+        "seq",
+        "ts",
+        "elapsed_ms",
+        "proxy_mode",
+        "messages",
+        "duration_ms"
+      ],
+      "title": "SessionEnd",
+      "type": "object"
+    },
+    "SessionStart": {
+      "description": "The first event of a trace.",
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "elapsed_ms": {
+          "minimum": 0,
+          "title": "Elapsed Ms",
+          "type": "number"
+        },
+        "proxy_mode": {
+          "enum": [
+            "passthrough",
+            "reserialized"
+          ],
+          "title": "Proxy Mode",
+          "type": "string"
+        },
+        "type": {
+          "const": "session_start",
+          "default": "session_start",
+          "title": "Type",
+          "type": "string"
+        },
+        "mcph_version": {
+          "title": "Mcph Version",
+          "type": "string"
+        },
+        "upstream": {
+          "$ref": "#/$defs/Upstream"
+        },
+        "redaction": {
+          "title": "Redaction",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id",
+        "seq",
+        "ts",
+        "elapsed_ms",
+        "proxy_mode",
+        "mcph_version",
+        "upstream",
+        "redaction"
+      ],
+      "title": "SessionStart",
+      "type": "object"
+    },
+    "Upstream": {
+      "description": "The server that is being recorded.",
+      "properties": {
+        "transport": {
+          "enum": [
+            "stdio",
+            "http"
+          ],
+          "title": "Transport",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "transport"
+      ],
+      "title": "Upstream",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "message": "#/$defs/Message",
+      "session_end": "#/$defs/SessionEnd",
+      "session_start": "#/$defs/SessionStart"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/SessionStart"
+    },
+    {
+      "$ref": "#/$defs/Message"
+    },
+    {
+      "$ref": "#/$defs/SessionEnd"
+    }
+  ]
+}

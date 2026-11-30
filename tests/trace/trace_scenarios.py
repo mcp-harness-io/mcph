@@ -1,0 +1,92 @@
+"""The sessions that the golden files record, written with a fixed clock."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from mcph.trace import Redactor, TraceWriter, Upstream
+
+C2S = "client_to_server"
+S2C = "server_to_client"
+
+
+class Ticks:
+    """A wall clock and a monotonic timer that move forward 10 ms every time they are read."""
+
+    def __init__(self) -> None:
+        self._wall = datetime(2026, 11, 30, 10, 15, 3, 412000, tzinfo=UTC)
+        self._mono = 100.0
+
+    def now(self) -> datetime:
+        self._wall += timedelta(milliseconds=10)
+        return self._wall
+
+    def monotonic(self) -> float:
+        self._mono += 0.01
+        return self._mono
+
+
+def writer(path: Path, ticks: Ticks, *, upstream: Upstream | None = None, **options) -> TraceWriter:
+    return TraceWriter(
+        path,
+        proxy_mode=options.pop("proxy_mode", "passthrough"),
+        upstream=upstream or Upstream(transport="stdio", command=["uv", "run", "python", "src/server.py"]),
+        session_id="20261130T101503Z-3f9a1c",
+        clock=ticks.now,
+        monotonic=ticks.monotonic,
+        mcph_version="0.0.0-test",
+        **options,
+    )
+
+
+def write_basic(path: Path, ticks: Ticks) -> None:
+    """A whole session: handshake, tools, an error, a server request, garbage and a batch."""
+    with writer(path, ticks) as trace:
+        trace.message(C2S, '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"demo-client","version":"1.0"}}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"orders","version":"1.2.3"}}}')
+        trace.message(C2S, '{"jsonrpc":"2.0","method":"notifications/initialized"}')
+        trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object","properties":{"order_id":{"type":"integer"}},"required":["order_id"]}}]}}')
+        trace.message(C2S, '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_order","arguments":{"order_id":7},"_meta":{"progressToken":"p1"}}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"p1","progress":0.5}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":"srv-1","method":"sampling/createMessage","params":{"messages":[],"maxTokens":100}}')
+        trace.message(C2S, '{"jsonrpc":"2.0","id":"srv-1","result":{"role":"assistant","content":{"type":"text","text":"ok"},"model":"m"}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"Zażółć gęślą jaźń ☃"}]}}')
+        trace.message(C2S, '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"unknown_tool","arguments":{}}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Unknown tool: unknown_tool"}}')
+        trace.message(S2C, "starting up... (a log line on stdout)")
+        trace.message(C2S, '[{"jsonrpc":"2.0","id":4,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}]')
+        trace.end(exit_code=0)
+
+
+def write_redacted(path: Path, ticks: Ticks) -> None:
+    """Frames with secrets in them, and a command line that has one too."""
+    upstream = Upstream(transport="stdio", command=["server", "--token", "s3cr3t-value-123"])
+    with writer(path, ticks, upstream=upstream, redactor=Redactor(["s3cr3t-value-123"])) as trace:
+        trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"fetch","arguments":{"Authorization":"Bearer abc.def.ghi","note":"call with s3cr3t-value-123 please","api_key":"k-1234567890","maxTokens":100}}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"access_token":"x-token-value","token_type":"bearer","text":"Bearer zzz.yyy then eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-def"}}')
+        trace.message(S2C, "log: Bearer qqq123 was rejected")
+        trace.message(C2S, '{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"keep-me","progress":1}}')
+        trace.end(exit_code=0)
+
+
+def write_unredacted(path: Path, ticks: Ticks) -> None:
+    """The same kind of secrets with redaction turned off: nothing is hidden, the header says so."""
+    with writer(path, ticks, redactor=Redactor(enabled=False)) as trace:
+        trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"fetch","arguments":{"api_key":"k-1234567890"}}}')
+        trace.end(exit_code=0)
+
+
+def write_cut_short(path: Path, ticks: Ticks) -> TraceWriter:
+    """A session that stops without session_end, as after a crash. The writer is still open."""
+    trace = writer(path, ticks)
+    trace.start()
+    trace.message(C2S, '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"demo-client","version":"1.0"}}}')
+    trace.message(S2C, '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{},"serverInfo":{"name":"orders","version":"1.2.3"}}}')
+    return trace
+
+
+SCENARIOS = {
+    "session_basic": write_basic,
+    "session_redacted": write_redacted,
+    "session_unredacted": write_unredacted,
+}
