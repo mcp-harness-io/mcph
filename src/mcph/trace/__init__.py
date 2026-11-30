@@ -16,6 +16,7 @@ from mcph.trace.schema import (
     parse_event,
 )
 from mcph.trace.storage import (
+    Observation,
     TraceError,
     TraceWriter,
     check_trace,
@@ -30,6 +31,7 @@ __all__ = [
     "REDACTED",
     "SCHEMA_VERSION",
     "Message",
+    "Observation",
     "Redactor",
     "SessionEnd",
     "SessionStart",

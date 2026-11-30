@@ -90,6 +90,10 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+Observation = tuple[datetime, float]
+"""When something happened: the wall clock and the monotonic clock, as ``observe`` read them."""
+
+
 class TraceWriter:
     """Writes the events of one session to a new trace file.
 
@@ -124,6 +128,8 @@ class TraceWriter:
         self._seq = 0
         self._messages = 0
         self._ended = False
+        self._last_ts = datetime.min.replace(tzinfo=UTC)
+        self._last_elapsed = 0.0
         self._pending: dict[tuple[str | None, Direction, int | str | None], float] = {}
 
     def __enter__(self) -> TraceWriter:
@@ -149,12 +155,13 @@ class TraceWriter:
         self._file = os.fdopen(descriptor, "w", encoding="utf-8", newline="\n")
         self._started = self._monotonic()
         upstream, _ = self._redactor.redact(self._upstream.model_dump(exclude_none=True))
+        ts, elapsed = self._stamp((self._clock(), self._started))
         self._write(
             SessionStart(
                 session_id=self.session_id,
                 seq=self._next_seq(),
-                ts=self._clock(),
-                elapsed_ms=0.0,
+                ts=ts,
+                elapsed_ms=elapsed,
                 proxy_mode=self._proxy_mode,
                 mcph_version=self._mcph_version,
                 upstream=Upstream.model_validate(upstream),
@@ -162,14 +169,29 @@ class TraceWriter:
             )
         )
 
+    def observe(self) -> Observation:
+        """Read the clocks now, for ``message(..., observed=...)``. Safe to call from any thread."""
+        return self._clock(), self._monotonic()
+
     def message(
-        self, direction: Direction, frame: bytes | str, *, server: str | None = None
+        self,
+        direction: Direction,
+        frame: bytes | str,
+        *,
+        server: str | None = None,
+        observed: Observation | None = None,
     ) -> Message:
-        """Record one frame (without its newline) and return the event."""
+        """Record one frame (without its newline) and return the event.
+
+        ``observed`` is when the frame was seen, if that was before it is written
+        (a recorder that writes from another thread); by default it is now. Events
+        never go back in time, so a frame seen out of order is stamped with the
+        time of the event before it.
+        """
         raw = frame.encode("utf-8") if isinstance(frame, str) else frame
         classified = classify(raw.decode("utf-8", errors="replace"))
         payload, redacted = self._redactor.redact(classified.payload)
-        elapsed = self._elapsed_ms()
+        ts, elapsed = self._stamp(observed or self.observe())
 
         latency = None
         if classified.kind == "request":
@@ -181,7 +203,7 @@ class TraceWriter:
         event = Message(
             session_id=self.session_id,
             seq=self._next_seq(),
-            ts=self._clock(),
+            ts=ts,
             elapsed_ms=elapsed,
             proxy_mode=self._proxy_mode,
             direction=direction,
@@ -203,13 +225,13 @@ class TraceWriter:
         if self._ended or self._file is None:
             return
         self._ended = True
-        elapsed = self._elapsed_ms()
+        ts, elapsed = self._stamp(self.observe())
         try:
             self._write(
                 SessionEnd(
                     session_id=self.session_id,
                     seq=self._next_seq(),
-                    ts=self._clock(),
+                    ts=ts,
                     elapsed_ms=elapsed,
                     proxy_mode=self._proxy_mode,
                     exit_code=exit_code,
@@ -225,8 +247,12 @@ class TraceWriter:
         self._seq += 1
         return seq
 
-    def _elapsed_ms(self) -> float:
-        return round((self._monotonic() - self._started) * 1000, 3)
+    def _stamp(self, observed: Observation) -> tuple[datetime, float]:
+        """The time of an event, never earlier than the one before it."""
+        wall, mono = observed
+        self._last_ts = max(wall, self._last_ts)
+        self._last_elapsed = max(round((mono - self._started) * 1000, 3), self._last_elapsed)
+        return self._last_ts, self._last_elapsed
 
     def _write(self, event: SessionStart | Message | SessionEnd) -> None:
         data = event.model_dump(mode="json", exclude_none=True)

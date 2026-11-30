@@ -4,7 +4,7 @@
 
 MCP Harness: diagnostics, real-client proxy and LLM-as-a-judge evals for MCP servers.
 
-> Early development: only `mcph doctor` does real work so far.
+> Early development: `mcph doctor` and `mcph proxy` do the real work so far; `mcph eval` is not implemented yet.
 
 ## Install
 
@@ -82,7 +82,8 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
-| `mcph proxy`, `mcph eval` | Placeholders, not implemented yet: `proxy` is planned for 0.3.0 and `eval` for 0.4.0. The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) that `proxy` will write is already specified. |
+| `mcph proxy [--trace-out FILE] [--no-redact] -- COMMAND...` | Starts a `stdio` server and records the traffic between it and the client that started the proxy, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md). See [Recording traffic](#recording-traffic). |
+| `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
@@ -135,6 +136,33 @@ Logged in to docs; the token expires in 15 min.
 Tokens are kept in a file only you can read, under mcph's state directory (set `MCPH_STATE_DIR` to put it elsewhere). mcph does not keep refresh tokens.
 
 If login stops with `Authorization server metadata issuer mismatch`, the server announces its authorization server differently from the way that server describes itself. The standard wants the two to be identical, so the right fix is on the server. When the only difference is a trailing slash (`https://auth.example.com/` against `https://auth.example.com`), you can have mcph accept it with `ignore_issuer_trailing_slash: true` under `auth`. It tolerates that one difference and nothing else.
+
+## Recording traffic
+
+`mcph proxy` sits between an MCP client and a `stdio` server and records everything the two say to each other. To record a real client, let it start the server through the proxy: in the client's configuration (the `mcpServers` format of `.mcp.json`, Cursor and Claude Desktop) put `mcph proxy --` in front of the server's command.
+
+```json
+{
+  "mcpServers": {
+    "orders": {
+      "command": "uvx",
+      "args": ["mcph", "proxy", "--", "uv", "run", "python", "src/server.py"]
+    }
+  }
+}
+```
+
+Use the client as usual. The proxy writes the trace while you do and tells you where it is on stderr, which clients show in their server logs:
+
+```console
+mcph proxy: recording to /path/to/project/.mcph/traces/20261130T101503Z-3f9a1c.jsonl
+```
+
+- The traffic is passed on byte for byte, in both directions: the proxy changes nothing that the client or the server says. For now it records one `stdio` server, given on the command line.
+- The trace goes to `.mcph/traces/<session>.jsonl` in the directory where the client starts the proxy, or next to the `mcph.yaml` selected with `-c` (which goes before the command: `mcph -c other.yaml proxy -- ...`). `--trace-out FILE` picks the file instead. An existing file is never overwritten.
+- Secrets such as tokens, passwords and `Authorization` values are hidden in the trace unless you pass `--no-redact`. A trace still holds the arguments and results of tool calls, which can be sensitive: treat it like a log. `.mcph/` gets a `.gitignore` so that it is not committed by accident.
+- The server's stderr is the proxy's stderr. Signals (Ctrl-C, terminate, hangup) are passed on to the server, and when the client closes its input the server's input is closed too. The proxy exits with the server's exit code: `128 + N` if signal `N` ended it, `127` if the command was not found and `126` if it cannot be run.
+- The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) describes the events: every frame with its time, and for a response how long the server took.
 
 ## Rules and packs
 

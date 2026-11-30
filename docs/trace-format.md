@@ -64,11 +64,13 @@ Kinds:
 
 A frame that is `invalid` is recorded as it is. The proxy never drops or alters traffic to keep a trace tidy.
 
+Frames are recorded in the order the proxy read them, so a request comes before its response. A frame that could not be delivered because the other side had already gone is recorded all the same: it was sent.
+
 ### `session_end`
 
 | Field | Type | Meaning |
 |---|---|---|
-| `exit_code` | integer | The exit code of the recorded server, if it exited. |
+| `exit_code` | integer | The exit code of the recorded server, if it exited. A server that a signal `N` ended is recorded as `128 + N`, as a shell shows it (`137` for SIGKILL, `143` for SIGTERM). A server that could not be started is `127` (the command was not found) or `126` (it cannot be run). |
 | `messages` | integer | How many `message` events the trace has. |
 | `duration_ms` | number | How long the session lasted. |
 

@@ -181,6 +181,40 @@ def test_the_trace_file_is_plain_ascii_with_one_event_per_line(path, ticks):
     assert read_trace(path)[1].payload["result"].startswith("zażółć ☃")
 
 
+# --- when a frame was seen -------------------------------------------------------------------
+
+
+def test_the_clocks_can_be_read_at_any_time(path, ticks):
+    trace = writer(path, ticks)
+
+    wall, mono = trace.observe()
+
+    assert wall == datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC) and mono == 100.01
+
+
+def test_a_frame_is_stamped_with_the_time_it_was_seen_not_the_time_it_is_written(path, ticks):
+    with writer(path, ticks) as trace:
+        seen = trace.observe()
+        for _ in range(50):  # a lot of time goes by before the frame is written
+            trace.observe()
+        event = trace.message(C2S, REQUEST, observed=seen)
+
+    assert event.elapsed_ms == 10.0
+    assert event.ts == datetime(2026, 11, 30, 10, 15, 3, 432000, tzinfo=UTC)
+
+
+def test_a_frame_seen_before_the_one_written_earlier_is_not_stamped_before_it(path, ticks):
+    with writer(path, ticks) as trace:
+        early = trace.observe()
+        late = trace.observe()
+        first = trace.message(C2S, REQUEST, observed=late)
+        second = trace.message(S2C, RESPONSE, observed=early)
+
+    assert second.elapsed_ms == first.elapsed_ms and second.ts == first.ts
+    assert second.latency_ms == 0.0
+    assert check_trace(read_trace(path)) == []
+
+
 # --- latency ---------------------------------------------------------------------------------
 
 
