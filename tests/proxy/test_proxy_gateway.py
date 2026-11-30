@@ -12,6 +12,7 @@ import logging
 import os
 import select
 import signal
+import sys
 import threading
 from contextlib import AsyncExitStack
 
@@ -35,6 +36,7 @@ from mcph.proxy.gateway import (
     run_http,
     run_stdio,
     said_by_mcph,
+    server_part_problem,
 )
 from mcph.proxy.listener import bind, listen_options
 
@@ -51,6 +53,24 @@ async def names_of(client: Client) -> list[str]:
 
 async def text_of(client: Client, tool: str) -> str:
     return (await client.call_tool(tool, {})).content[0].text
+
+
+# --- the extra that the gateway comes with -----------------------------------------------------------------------
+
+
+def test_the_gateway_can_run_when_fastmcps_server_part_is_installed():
+    assert server_part_problem() is None
+
+
+@pytest.mark.parametrize("module", ["fastmcp.server.server", "fastmcp.server.context", "fastmcp.server.providers.proxy"])
+def test_without_fastmcps_server_part_the_gateway_says_how_to_install_the_extra(monkeypatch, module):
+    # what an install without the gateway extra looks like: these modules cannot be imported
+    monkeypatch.setitem(sys.modules, module, None)
+
+    assert server_part_problem() == (
+        "--gateway needs FastMCP's server part, which cannot be loaded here: install the gateway extra "
+        "with pip install 'mcph[gateway]' (or run mcph with uvx --from 'mcph[gateway]' mcph ...)"
+    )
 
 
 # --- servers that say odd things --------------------------------------------------------------------------------

@@ -10,7 +10,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "fastmcp-slim[server]>=4.2,<5",
+    "fastmcp-slim[client]>=4.2,<5",
     "httpx2>=2.10.0",
     "platformdirs>=4.0",
     "py-key-value-aio[filetree]>=0.4.6,<0.6",
@@ -21,6 +21,9 @@ dependencies = [
     "uvicorn>=0.31.1",
 ]
 
+[project.optional-dependencies]
+gateway = ["fastmcp-slim[server]>=4.2,<5"]
+
 [project.scripts]
 mcph = "mcph.cli:app"
 
@@ -30,6 +33,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "mcph[gateway]",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.6.0",

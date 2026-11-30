@@ -33,6 +33,7 @@ from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
 from mcph.proxy import run_proxy
 from mcph.proxy.configured import Plan, ProxyError, plan_for, plan_for_gateway
+from mcph.proxy.gateway import server_part_problem
 from mcph.proxy.listener import (
     DEFAULT_HOST,
     DEFAULT_PATH,
@@ -426,7 +427,10 @@ def proxy(
         typer.Option(
             "--gateway",
             help="Serve every server of mcph.yaml behind one endpoint: the names of tools and "
-            "prompts get the name of their server in front (orders_get_order).",
+            # No brackets in a help text: depending on the version of Typer, rich takes
+            # [gateway] for markup and drops it, or an escape of it shows as it is.
+            "prompts get the name of their server in front (orders_get_order). Needs the "
+            "gateway extra of mcph.",
         ),
     ] = False,
     namespace_tools: Annotated[
@@ -523,7 +527,8 @@ def proxy(
     With --gateway the client sees every server of mcph.yaml at once, over
     stdio or by URL: mcph -c mcph.yaml proxy --gateway. The names of tools
     and prompts get their server's name in front. The trace holds the traffic
-    between the gateway and each server.
+    between the gateway and each server. It needs the gateway extra of mcph;
+    without it the command says how to install it.
 
     The frames are written to a trace (see docs/trace-format.md). With
     stdio, only the server's output goes to stdout. A stdio server's stderr is
@@ -561,6 +566,9 @@ def proxy(
     )
     state = ctx.ensure_object(AppState)
     if gateway:
+        if (problem := server_part_problem()) is not None:  # the extra is not installed: start nothing
+            typer.echo(f"Error: {problem}", err=True)
+            raise typer.Exit(2)
         config = _load_config_or_exit(ctx)
         try:
             plan = plan_for_gateway(

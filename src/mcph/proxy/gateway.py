@@ -17,6 +17,10 @@ gateway's own version of them (one list, prefixed names), which is not recorded,
 format says of a proxy that merges servers. See :mod:`mcph.proxy.tap` for how the traffic is
 copied: the sessions use the SDK's transports through a tap that records every message
 before it passes it on.
+
+The merging is FastMCP's server part, which only the ``gateway`` extra of mcph installs
+(``pip install 'mcph[gateway]'``). This module can be imported without it, and
+:func:`server_part_problem` says whether the gateway can run.
 """
 
 from __future__ import annotations
@@ -28,13 +32,12 @@ from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import anyio
 import httpx2
-from fastmcp import FastMCP
 from fastmcp.client.transports.base import ClientTransport, TransportOptions
-from fastmcp.server.providers.proxy import ProxyClient, ProxyProvider
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError
 from mcp.shared.message import SessionMessage
@@ -51,6 +54,10 @@ from mcph.proxy.stdio import ClientEnd
 from mcph.proxy.tap import tap
 from mcph.trace import Upstream
 
+if TYPE_CHECKING:  # FastMCP's server part is loaded when the gateway needs it, see _server_part
+    from fastmcp import FastMCP
+    from fastmcp.server.providers.proxy import ProxyClient
+
 Streams = tuple[Any, Any]
 """The two streams that the SDK's transports give a client: what the server says, and what it is told."""
 
@@ -61,6 +68,35 @@ _SIGNALS = [
 
 class GatewayError(Exception):
     """The gateway cannot start: a server cannot be reached. The message names the server and says why."""
+
+
+def _server_part() -> SimpleNamespace:
+    """FastMCP's server part, which the gateway is built on.
+
+    It is imported here, when the gateway needs it, and not at the top: it comes with the
+    ``gateway`` extra of mcph (``pip install 'mcph[gateway]'``), and every other command has
+    to work without it. Raises ``ImportError`` if it is not installed.
+    """
+    import fastmcp.server.context as context
+    from fastmcp import FastMCP
+    from fastmcp.server.providers.proxy import ProxyClient, ProxyProvider
+
+    return SimpleNamespace(FastMCP=FastMCP, ProxyClient=ProxyClient, ProxyProvider=ProxyProvider, context=context)
+
+
+def server_part_problem() -> str | None:
+    """Why the gateway cannot run in this installation, as an error message, or ``None`` if it can.
+
+    Asked before anything starts, so that a missing extra costs no trace and no server process.
+    """
+    try:
+        _server_part()
+    except ImportError:
+        return (
+            "--gateway needs FastMCP's server part, which cannot be loaded here: install the gateway "
+            "extra with pip install 'mcph[gateway]' (or run mcph with uvx --from 'mcph[gateway]' mcph ...)"
+        )
+    return None
 
 
 @dataclass(frozen=True)
@@ -227,18 +263,19 @@ async def open_gateway(
     The sessions use the older (handshake) protocol, which FastMCP's proxy needs in order to
     forward the requests that a server makes of the client.
     """
+    fastmcp = _server_part()
     pairs = [
         (
             backend,
-            ProxyClient(RecordingTransport(backend, recorder, log), mode="legacy", init_timeout=timeout),
+            fastmcp.ProxyClient(RecordingTransport(backend, recorder, log), mode="legacy", init_timeout=timeout),
         )
         for backend in backends
     ]
     await _open_sessions(stack, pairs)
     await _count_tools(pairs, namespace_tools, log)
-    gateway = FastMCP("mcph", version=__version__)
+    gateway = fastmcp.FastMCP("mcph", version=__version__)
     for backend, client in pairs:
-        provider = ProxyProvider(lambda client=client: client)
+        provider = fastmcp.ProxyProvider(lambda client=client: client)
         gateway.add_provider(provider, namespace=backend.name if namespace_tools else "")
     return gateway
 
@@ -301,10 +338,9 @@ async def serve_stdio(gateway: FastMCP, *, client_in: int = 0, client_out: int =
     leave the trace unfinished), so the messages come through the :class:`ClientEnd` that the
     relay uses, whose threads never hold the process, and FastMCP's server loop runs on them.
     """
-    from fastmcp.server.context import reset_transport, set_transport
-
+    context = _server_part().context
     codes: list[int] = []
-    token = set_transport("stdio")
+    token = context.set_transport("stdio")
     try:
         async with gateway._lifespan_manager(), ClientEnd(client_in, client_out) as (messages, out):
             to_server, server_reads = anyio.create_memory_object_stream[SessionMessage | Exception](0)
@@ -330,7 +366,7 @@ async def serve_stdio(gateway: FastMCP, *, client_in: int = 0, client_out: int =
                 finally:
                     tasks.cancel_scope.cancel()
     finally:
-        reset_transport(token)
+        context.reset_transport(token)
     return codes[0] if codes else 0
 
 

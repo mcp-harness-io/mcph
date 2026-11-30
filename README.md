@@ -9,8 +9,9 @@ MCP Harness: diagnostics, real-client proxy and LLM-as-a-judge evals for MCP ser
 ## Install
 
 ```bash
-pip install mcph    # Python 3.12+
-uvx mcph --help     # or run it without installing
+pip install mcph                # Python 3.12+
+uvx mcph --help                 # or run it without installing
+pip install 'mcph[gateway]'     # with the gateway, mcph proxy --gateway (see The gateway)
 ```
 
 ## Quick start
@@ -86,7 +87,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
-| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL. See [Recording traffic](#recording-traffic). |
+| `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
 | `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
@@ -220,10 +221,17 @@ Then give the client that URL, for example in VS Code's `.vscode/mcp.json`:
 
 ### The gateway
 
-`mcph proxy --gateway` serves **every server of `mcph.yaml` as one MCP server**: a client has a single entry in its configuration for all of them, and the trace shows what went to each. The global `-c` goes before the command:
+`mcph proxy --gateway` serves **every server of `mcph.yaml` as one MCP server**: a client has a single entry in its configuration for all of them, and the trace shows what went to each. The global `-c` goes before the command, and the gateway needs the `gateway` extra of mcph (see below), which `uvx --from 'mcph[gateway]'` brings:
 
 ```json
-{ "mcpServers": { "mcph": { "command": "mcph", "args": ["-c", "/path/to/mcph.yaml", "proxy", "--gateway"] } } }
+{
+  "mcpServers": {
+    "mcph": {
+      "command": "uvx",
+      "args": ["--from", "mcph[gateway]", "mcph", "-c", "/path/to/mcph.yaml", "proxy", "--gateway"]
+    }
+  }
+}
 ```
 
 A client that connects by URL needs `--transport http`, with `--host`, `--port`, `--path` and `--ready-file` as for [a URL](#a-url) (the gateway listens on a loopback address and is not reachable by anyone else, unless you give `--allow-remote`):
@@ -236,6 +244,7 @@ mcph proxy: the gateway serves orders (2 tools), billing (2 tools)
 mcph proxy: listening on http://127.0.0.1:8081/mcp
 ```
 
+- **It needs the `gateway` extra**, which installs FastMCP's server part (15 packages, about 7 MB, that nothing else in mcph uses): `pip install 'mcph[gateway]'`, or `uvx --from 'mcph[gateway]' mcph ...` to run it without installing. Without it `mcph proxy --gateway` says so and stops before it starts anything (exit code `2`, no trace); every other command works without it.
 - **Names get the name of their server in front**, so that two servers can both have a `get_order`: with the servers `orders` and `billing` the client sees `orders_get_order` and `billing_get_order`. The same goes for prompts (`orders_greet`); a resource gets it as the first part of its path (`data://orders/items`). A call goes to the server it belongs to, under the name that server knows. `--no-namespace-tools` leaves the names as the servers have them, to see what a client does when names collide: the first server of `mcph.yaml` wins, and mcph says which tools are hidden when it starts.
 - **One session per server for the whole run.** All the servers are started and connected when the gateway starts, in parallel, and kept: a `stdio` server is one process for as long as the gateway runs, not one for every request. If one cannot be reached the gateway stops at once, with an error that names it, instead of serving fewer tools than the client expects (exit code `1`): `Error: the server 'billing': cannot reach http://localhost:8080: ConnectError: All connection attempts failed`. Every entry is checked first, the same way as for `--server`, and an entry that cannot be used (a variable that is not set) is named before anything starts.
 - **The gateway is a server of its own towards the client**, not a pass-through: the client sees one merged list, whichever generation of the protocol it speaks, and the gateway speaks to each server as a client of the older generation (with the `initialize` handshake). Progress that a server reports is passed on to clients of both generations. The questions it asks the client in the middle of a call (elicitation, sampling, roots) are passed on to clients of the older generation only (the one with the `initialize` handshake): for a client of the newer one the call ends with an error that says so.

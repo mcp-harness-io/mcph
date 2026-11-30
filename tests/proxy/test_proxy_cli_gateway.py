@@ -130,6 +130,43 @@ def test_a_host_that_is_not_loopback_is_refused_for_the_gateway_too(tmp_path, co
     assert not (tmp_path / ".mcph").exists()
 
 
+# --- without the gateway extra -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("front", [[], ["--transport", "http", "--port", "0"]], ids=["stdio", "url"])
+def test_without_the_gateway_extra_the_command_says_what_to_install_and_starts_nothing(
+    tmp_path, config, running, monkeypatch, front
+):
+    monkeypatch.setitem(sys.modules, "fastmcp.server.providers.proxy", None)  # an install without the extra
+
+    result = invoke(config, "--gateway", *front)
+
+    assert result.exit_code == 2
+    text = plain(result.output)
+    assert "Error: --gateway needs FastMCP's server part, which cannot be loaded here" in text
+    assert "pip install 'mcph[gateway]'" in text and "uvx --from 'mcph[gateway]' mcph ..." in text
+    assert not (tmp_path / ".mcph").exists()  # no trace
+    assert running == {}  # no server was started, no port was taken
+
+
+def test_a_mistake_in_the_options_is_still_reported_first_without_the_extra(tmp_path, config, monkeypatch):
+    monkeypatch.setitem(sys.modules, "fastmcp.server.providers.proxy", None)
+
+    result = invoke(config, "--gateway", "--server", "orders")
+
+    assert result.exit_code == 2
+    assert "--gateway serves every server of mcph.yaml" in plain(result.output)
+    assert "gateway extra" not in plain(result.output)
+
+
+def test_the_help_says_that_the_gateway_needs_the_extra_in_the_description_and_in_the_option(tmp_path, config):
+    result = invoke(config, "--help")
+
+    everything = " ".join(plain(result.output).replace("│", " ").split())
+    assert "It needs the gateway extra of mcph; without it the command says how to install it." in everything
+    assert "behind one endpoint" in everything and "Needs the gateway extra of mcph." in everything
+
+
 # --- an entry that cannot be used -----------------------------------------------------------------------------
 
 
