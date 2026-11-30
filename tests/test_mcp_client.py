@@ -1,14 +1,20 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
+from fastmcp import FastMCP
 from fastmcp.client.auth.oauth import TokenStorageAdapter
+from fastmcp.client.transports import FastMCPTransport
 from mcp.shared.auth import OAuthToken
+from mcp.types import ToolAnnotations as SdkToolAnnotations
 
 from mcph import mcp_client
 from mcph.auth_probe import AuthInfo
 from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig
 from mcph.mcp_client import (
     ServerError,
+    ToolAnnotations,
+    ToolInfo,
     _auth_message,
     _read_token,
     _redact,
@@ -266,3 +272,137 @@ def test_a_missing_bearer_token_variable_does_not_ask(monkeypatch):
     assert excinfo.value.auth is None
     assert calls == []
 
+
+
+# --- what is known about each tool ---------------------------------------------------------
+
+
+def snapshot_of(server: FastMCP):
+    """The snapshot mcph takes of an in-memory server."""
+    return asyncio.run(
+        mcp_client._snapshot(
+            FastMCPTransport(server), kind="stdio", connecting="connecting", timeout=10
+        )
+    )
+
+
+def tool_of(server: FastMCP, name: str) -> ToolInfo:
+    return next(tool for tool in snapshot_of(server).tools if tool.name == name)
+
+
+@pytest.fixture
+def server() -> FastMCP:
+    return FastMCP("demo")
+
+
+def test_a_tool_carries_everything_the_server_says_about_it(server):
+    @server.tool(
+        title="Get an order",
+        annotations=SdkToolAnnotations(
+            title="Order getter",
+            readOnlyHint=True,
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=False,
+        ),
+    )
+    def get_order(order_id: int, verbose: bool = False) -> dict:
+        """Fetch an order."""
+        return {"id": order_id}
+
+    tool = tool_of(server, "get_order")
+
+    assert (tool.name, tool.title, tool.description) == ("get_order", "Get an order", "Fetch an order.")
+    assert tool.input_schema["type"] == "object"
+    assert tool.input_schema["properties"]["order_id"] == {"type": "integer"}
+    assert tool.input_schema["properties"]["verbose"]["type"] == "boolean"
+    assert tool.input_schema["required"] == ["order_id"]
+    assert tool.output_schema is not None and tool.output_schema["type"] == "object"
+    assert tool.annotations == ToolAnnotations(
+        title="Order getter",
+        read_only_hint=True,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
+    )
+
+
+def test_a_tool_without_annotations_has_annotations_that_say_nothing(server):
+    @server.tool()
+    def plain() -> str:
+        return "x"
+
+    assert tool_of(server, "plain").annotations == ToolAnnotations()
+
+
+def test_a_hint_the_server_left_out_is_none_and_not_false(server):
+    @server.tool(annotations=SdkToolAnnotations(readOnlyHint=True))
+    def lookup() -> str:
+        return "x"
+
+    annotations = tool_of(server, "lookup").annotations
+
+    assert annotations.read_only_hint is True
+    assert annotations.destructive_hint is None
+    assert annotations.idempotent_hint is None
+    assert annotations.open_world_hint is None
+    assert annotations.title is None
+
+
+def test_a_tool_without_a_description_or_an_output_schema_has_none(server):
+    @server.tool(output_schema=None)
+    def bare(name: str) -> str:
+        return name
+
+    tool = tool_of(server, "bare")
+
+    assert tool.description is None
+    assert tool.output_schema is None
+    assert tool.input_schema["properties"] == {"name": {"type": "string"}}
+
+
+def test_a_schema_is_kept_as_the_server_sent_it_including_unions_and_nesting(server):
+    @server.tool()
+    def search(query: str | int, filters: dict[str, list[str]] | None = None) -> str:
+        return "x"
+
+    properties = tool_of(server, "search").input_schema["properties"]
+
+    assert {"type": "string"} in properties["query"]["anyOf"]
+    assert {"type": "integer"} in properties["query"]["anyOf"]
+    assert any(option.get("type") == "object" for option in properties["filters"]["anyOf"])
+
+
+def test_every_tool_of_the_server_is_listed_in_order(server):
+    for name in ("first", "second", "third"):
+        server.tool(name=name)(lambda: "x")
+
+    assert [tool.name for tool in snapshot_of(server).tools] == ["first", "second", "third"]
+
+
+def test_a_tool_can_still_be_made_from_its_name_alone():
+    tool = ToolInfo("get_order")
+
+    assert tool == ToolInfo("get_order", None, None, {}, None, ToolAnnotations())
+    assert tool.input_schema == {} and tool.output_schema is None
+
+
+def test_tools_do_not_share_their_default_schema():
+    first, second = ToolInfo("a"), ToolInfo("b")
+
+    first.input_schema["x"] = 1
+
+    assert second.input_schema == {}
+
+
+def test_missing_parts_of_a_tool_from_the_client_become_the_neutral_values():
+    sdk_tool = SimpleNamespace(
+        name="t",
+        description=None,
+        title=None,
+        input_schema=None,
+        output_schema=None,
+        annotations=None,
+    )
+
+    assert mcp_client._tool_info(sdk_tool) == ToolInfo("t")

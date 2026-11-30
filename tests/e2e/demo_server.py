@@ -4,6 +4,8 @@ Its behaviour is controlled through environment variables, which the tests set
 in the ``env`` block of ``mcph.yaml`` (so that block is exercised too):
 
 E2E_TOOLS          comma-separated tool names to expose (default: get_order,list_orders)
+E2E_RICH_TOOL      if set, also expose `rich_order`: a tool with a title, annotations, arguments
+                   and an output schema
 E2E_VERSION        server version to report (default: 9.9.9)
 E2E_PID_FILE       file to write the server's process id to
 E2E_FAIL_ON_START  if set, print an error to stderr and exit before serving
@@ -86,6 +88,24 @@ def register(tool_name: str) -> None:
 
 for name in os.environ.get("E2E_TOOLS", "get_order,list_orders").split(","):
     register(name.strip())
+
+if os.environ.get("E2E_RICH_TOOL"):
+    from mcp.types import ToolAnnotations
+
+    @mcp.tool(
+        name="rich_order",
+        title="Rich order",
+        description="Fetch an order with every detail.",
+        annotations=ToolAnnotations(
+            title="Order getter",
+            readOnlyHint=True,
+            destructiveHint=False,
+            idempotentHint=True,
+            openWorldHint=False,
+        ),
+    )
+    def rich_order(order_id: int, verbose: bool = False, tags: list[str] | None = None) -> dict:
+        return {"id": order_id}
 
 if os.environ.get("E2E_TRANSPORT") == "http":
     mcp.run(
