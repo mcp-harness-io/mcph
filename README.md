@@ -34,8 +34,10 @@ servers:
     transport: stdio
     command: uv
     args: ["run", "python", "src/server.py"]
+    env_file: .env             # more variables for the server, kept out of this file
     env:
       LOG_LEVEL: WARNING
+      API_KEY: ${API_KEY}      # taken from the environment mcph runs in
   - name: docs
     transport: http
     url: http://localhost:8080/mcp
@@ -43,6 +45,8 @@ servers:
       type: bearer
       token_env: DOCS_TOKEN    # name of an environment variable holding the token
 ```
+
+A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)).
 
 Then check them:
 
@@ -322,7 +326,8 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
 - `servers`: a list of servers, each with:
   - `name`: unique; letters, digits, `_` and `-`.
   - `transport`: `stdio` or `http`.
-  - `command`, `args`, `env` (`stdio`): how to start the server.
+  - `command`, `args` (`stdio`): how to start the server.
+  - `env`, `env_file` (`stdio`, optional): the server's environment variables (see [Environment variables of a server](#environment-variables-of-a-server)).
   - `url` (`http`): the Streamable HTTP endpoint of a server you have already started, such as `http://localhost:8080/mcp`. mcph does not start it.
   - `auth` (`http`, optional), one of:
     - `type: bearer` and `token_env`, the name of an environment variable that holds a bearer token. mcph reads the token from its own environment, never from the YAML, and sends it as `Authorization: Bearer ...` to the server's URL only; it is never printed.
@@ -332,4 +337,43 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
 - `doctor`: optional settings for `mcph doctor`.
   - `rules`: how serious each rule is, as `rule id: error | warn | off` (see [Configuring rules](#configuring-rules)).
 
-`stdio` servers run from the directory containing `mcph.yaml`, with a minimal environment (`HOME`, `PATH`, ...) plus the `env` you list. Unknown keys are rejected, so typos are reported.
+`stdio` servers run from the directory containing `mcph.yaml`, with a minimal environment (`HOME`, `PATH`, ...) plus what `env_file` and `env` give them; the rest of your environment is not passed on. Unknown keys are rejected, so typos are reported.
+
+### Environment variables of a server
+
+A `stdio` server starts with a minimal environment (`HOME`, `PATH`, ...), so your shell's variables, API keys included, do not reach it by themselves. There are two ways to give it what it needs, and you can use both.
+
+**From the environment mcph runs in**, with `${NAME}` in an `env` value:
+
+```yaml
+servers:
+  - name: orders
+    transport: stdio
+    command: uv
+    args: ["run", "python", "src/server.py"]
+    env:
+      LOG_LEVEL: WARNING       # a plain value
+      API_KEY: ${API_KEY}      # the variable API_KEY of the environment mcph runs in
+      DATA_DIR: ${HOME}/data   # a variable can sit in other text
+```
+
+```console
+$ API_KEY=abc123 mcph doctor run
+```
+
+**From a dotenv file**, with `env_file`, so the secrets never touch `mcph.yaml`:
+
+```yaml
+    env_file: .env             # or a list of files: [base.env, local.env]
+```
+
+```ini
+# .env (keep it out of Git)
+API_KEY=abc123
+LOG_LEVEL=DEBUG
+```
+
+- `${NAME}` is replaced by the variable `NAME` of the environment mcph runs in. It can sit in other text (`Bearer ${TOKEN}`), `$$` is a literal `$`, and a variable that is not set is an error that names it. Values are never printed. In YAML's `{...}` style, put the value in quotes: `env: {API_KEY: "${API_KEY}"}`.
+- `env_file` is a path, or a list of paths, relative to the directory of `mcph.yaml` (`~` and absolute paths work). It uses dotenv syntax (`KEY=value`, `#` comments, quotes, `export KEY=value`) and nothing in it is expanded. It usually holds secrets, so keep it out of Git with `.gitignore`. It is read when the server starts; a file that is missing is an error for that server.
+- Where a variable is set twice, the one in the file wins over `env`, and a later file wins over an earlier one. An `env` entry that a file overrides is not evaluated, so `API_KEY: ${API_KEY}` is no error when `.env` has an `API_KEY`. It also means that a stale `.env` beats a variable you export in your shell.
+- This is for the servers in `mcph.yaml`. `mcph proxy -- <command>` passes its own environment on to the server unchanged: give that server its variables in the client's own `env` setting.

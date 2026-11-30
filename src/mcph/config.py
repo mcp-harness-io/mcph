@@ -22,6 +22,8 @@ from pydantic import (
     field_validator,
 )
 
+from mcph.environment import EnvError, check_references
+
 DEFAULT_CONFIG_NAME = "mcph.yaml"
 CONFIG_VERSION = "1"
 
@@ -64,6 +66,39 @@ class StdioServerConfig(_ServerBase):
     command: str = Field(min_length=1)
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
+    """Variables for the server. A value may hold ``${NAME}``, which takes that variable
+    from the environment mcph runs in (see :mod:`mcph.environment`)."""
+    env_file: list[str] = Field(default_factory=list)
+    """Dotenv files whose variables the server gets, relative to ``mcph.yaml``. Their
+    variables win over ``env``, and a later file over an earlier one."""
+
+    @field_validator("env")
+    @classmethod
+    def _check_env(cls, env: dict[str, str]) -> dict[str, str]:
+        for key, value in env.items():
+            try:
+                check_references(value, where=f"the value of {key}")
+            except EnvError as exc:
+                raise ValueError(str(exc)) from None
+        return env
+
+    @field_validator("env_file", mode="before")
+    @classmethod
+    def _one_env_file(cls, value: object) -> object:
+        # `env_file: .env` is a list of one file.
+        return [value] if isinstance(value, str) else value
+
+    @field_validator("env_file")
+    @classmethod
+    def _check_env_file(cls, files: list[str]) -> list[str]:
+        seen: set[str] = set()
+        for name in files:
+            if not name.strip():
+                raise ValueError("a file name must not be empty")
+            if name in seen:
+                raise ValueError(f"{name!r} is listed twice")
+            seen.add(name)
+        return files
 
 
 class BearerAuthConfig(_StrictModel):

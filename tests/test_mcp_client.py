@@ -11,7 +11,7 @@ from mcp.types import ToolAnnotations as SdkToolAnnotations
 
 from mcph import mcp_client
 from mcph.auth_probe import AuthInfo
-from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig
+from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig, StdioServerConfig
 from mcph.mcp_client import (
     ServerError,
     ToolAnnotations,
@@ -521,3 +521,77 @@ def test_missing_parts_of_a_tool_from_the_client_become_the_neutral_values():
     )
 
     assert mcp_client._tool_info(sdk_tool) == ToolInfo("t")
+
+
+# --- the environment of a stdio server -----------------------------------------------------
+
+
+def stdio_server(**fields) -> StdioServerConfig:
+    return StdioServerConfig(name="orders", transport="stdio", command="uv", **fields)
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """Stand in for starting a server; records how its transport was made."""
+    made: dict = {}
+
+    class FakeTransport:
+        def __init__(self, **kwargs):
+            made.update(kwargs)
+
+    async def fake_snapshot(transport, **kwargs):
+        made["started"] = True
+        return "a snapshot"
+
+    monkeypatch.setattr(mcp_client, "StdioTransport", FakeTransport)
+    monkeypatch.setattr(mcp_client, "_snapshot", fake_snapshot)
+    return made
+
+
+def start(server: StdioServerConfig, directory) -> object:
+    return asyncio.run(mcp_client.snapshot_stdio_server(server, cwd=directory, timeout=5))
+
+
+def test_a_server_gets_the_variables_of_its_files_and_env(tmp_path, monkeypatch, started):
+    (tmp_path / ".env").write_text("FROM_FILE=file\nSHARED=file\n")
+    monkeypatch.setenv("MCPH_TEST_SECRET", "from the shell")
+    server = stdio_server(
+        env={"LITERAL": "1", "SHARED": "env", "REFERENCE": "${MCPH_TEST_SECRET}"},
+        env_file=[".env"],
+    )
+
+    assert start(server, tmp_path) == "a snapshot"
+
+    assert started["env"] == {
+        "LITERAL": "1",
+        "REFERENCE": "from the shell",
+        "FROM_FILE": "file",
+        "SHARED": "file",
+    }
+    assert started["cwd"] == str(tmp_path)
+
+
+def test_a_server_with_nothing_configured_gets_the_default_environment(tmp_path, started):
+    start(stdio_server(), tmp_path)
+
+    assert started["env"] is None  # the SDK's minimal environment, as before
+
+
+def test_a_missing_file_is_a_server_error_and_nothing_is_started(tmp_path, started):
+    with pytest.raises(ServerError) as excinfo:
+        start(stdio_server(env_file=["missing.env"]), tmp_path)
+
+    assert excinfo.value.message == f"env_file {tmp_path / 'missing.env'} does not exist"
+    assert "started" not in started
+
+
+def test_an_unset_variable_is_a_server_error_and_nothing_is_started(tmp_path, monkeypatch, started):
+    monkeypatch.delenv("MCPH_TEST_UNSET", raising=False)
+
+    with pytest.raises(ServerError) as excinfo:
+        start(stdio_server(env={"API_KEY": "${MCPH_TEST_UNSET}"}), tmp_path)
+
+    assert excinfo.value.message == (
+        "environment variable MCPH_TEST_UNSET is not set (needed by env.API_KEY)"
+    )
+    assert "started" not in started
