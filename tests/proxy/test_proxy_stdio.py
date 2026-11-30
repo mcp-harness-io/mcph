@@ -2,12 +2,14 @@
 
 import asyncio
 import os
+import select
 import time
 
 import pytest
 from mcp.shared.message import SessionMessage
 from mcp_types import JSONRPCResponse
 
+from mcph.proxy import stdio as stdio_module
 from mcph.proxy.stdio import ClientEnd, NotJsonRpc
 from threads import wait_for_threads
 
@@ -32,6 +34,7 @@ def pipes():
             return os.read(client_reads, 65536)
 
         fd_in, fd_out = proxy_in, proxy_out
+        client_reads_fd = client_reads
 
     pipes = Pipes()
     yield pipes
@@ -170,6 +173,43 @@ def test_the_end_can_be_left_while_the_client_still_holds_its_input_open(pipes):
     run(scenario())  # returns although the client wrote nothing and closed nothing
 
     assert time.monotonic() - started < 5
+
+
+def test_leaving_the_end_waits_until_what_is_queued_has_been_written(pipes, monkeypatch):
+    """The writer is a daemon thread, which the process ends without finishing: the last answer would be lost."""
+    real = stdio_module._write_all
+
+    def slow(fd, data):
+        time.sleep(0.3)
+        real(fd, data)
+
+    monkeypatch.setattr(stdio_module, "_write_all", slow)
+
+    async def scenario():
+        async with ClientEnd(pipes.fd_in, pipes.fd_out) as (_, out):
+            await out.send(SessionMessage(JSONRPCResponse(jsonrpc="2.0", id=1, result={})))
+        # left at once, with the answer not yet written
+
+    run(scenario())
+
+    ready, _, _ = select.select([pipes.client_reads_fd], [], [], 0)  # no waiting here: it is there or it is not
+    assert ready and pipes.read() == b'{"jsonrpc":"2.0","id":1,"result":{}}\n'
+
+
+def test_leaving_the_end_does_not_wait_for_a_client_that_does_not_read(pipes, monkeypatch):
+    monkeypatch.setattr(stdio_module, "WRITE_DRAIN_SECONDS", 0.2)
+    real = stdio_module._write_all
+    monkeypatch.setattr(stdio_module, "_write_all", lambda fd, data: (time.sleep(1.5), real(fd, data)))
+
+    async def scenario():
+        async with ClientEnd(pipes.fd_in, pipes.fd_out) as (_, out):
+            await out.send(SessionMessage(JSONRPCResponse(jsonrpc="2.0", id=1, result={})))
+
+    started = time.monotonic()
+    run(scenario())
+
+    assert time.monotonic() - started < 1.2  # the bound, not the time that the write takes
+    wait_for_threads("mcph-client-")  # the writer ends by itself
 
 
 def test_a_thread_that_outlives_the_event_loop_ends_quietly(pipes):

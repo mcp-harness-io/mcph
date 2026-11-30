@@ -266,7 +266,42 @@
           "type": "string"
         },
         "upstream": {
-          "$ref": "#/$defs/Upstream"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Upstream"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "upstreams": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Upstream"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upstreams"
+        },
+        "namespace_tools": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Namespace Tools"
         },
         "redaction": {
           "title": "Redaction",
@@ -280,7 +315,6 @@
         "elapsed_ms",
         "proxy_mode",
         "mcph_version",
-        "upstream",
         "redaction"
       ],
       "title": "SessionStart",

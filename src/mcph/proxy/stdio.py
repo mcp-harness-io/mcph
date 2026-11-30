@@ -24,6 +24,10 @@ from mcph.proxy.frames import FrameSplitter
 from mcph.proxy.raw import _read, _write_all  # reading and writing that survive non-blocking descriptors
 
 
+WRITE_DRAIN_SECONDS = 2.0
+"""How long leaving the end waits for the writer to write what the client has not been given yet."""
+
+
 class NotJsonRpc(Exception):
     """A line of the client that is not a JSON-RPC message; ``text`` is what was written."""
 
@@ -58,11 +62,13 @@ class ClientEnd:
         self._out: SimpleQueue[bytes | None] = SimpleQueue()
         self._frames: asyncio.Queue[bytes | None] = asyncio.Queue()
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._writer: threading.Thread | None = None
 
     async def __aenter__(self) -> tuple[AsyncIterator[SessionMessage | Exception], _Out]:
         self._loop = asyncio.get_running_loop()
         threading.Thread(target=self._read_frames, name="mcph-client-reader", daemon=True).start()
-        threading.Thread(target=self._write_lines, name="mcph-client-writer", daemon=True).start()
+        self._writer = threading.Thread(target=self._write_lines, name="mcph-client-writer", daemon=True)
+        self._writer.start()
         return self._messages(), _Out(self._out)
 
     async def __aexit__(
@@ -71,10 +77,13 @@ class ClientEnd:
         error: BaseException | None,
         trace: TracebackType | None,
     ) -> None:
-        # The writer is told to end. The reader is left alone: it can be waiting for the
-        # client for as long as the client keeps its input open, and a daemon thread
-        # cannot hold the process.
+        # The writer is told to end, and given a moment to write what is queued: a thread
+        # that is a daemon is killed when the process ends, and the last answer must not be
+        # lost. The reader is left alone: it can be waiting for the client for as long as
+        # the client keeps its input open, and a daemon thread cannot hold the process.
         self._out.put(None)
+        if self._writer is not None:
+            self._writer.join(WRITE_DRAIN_SECONDS)
 
     async def _messages(self) -> AsyncIterator[SessionMessage | Exception]:
         while (frame := await self._frames.get()) is not None:

@@ -1,6 +1,7 @@
 """The listener: its options, its port, its safety checks, and serving (the real uvicorn, in-process)."""
 
 import asyncio
+import contextlib
 import errno
 import json
 import os
@@ -339,7 +340,7 @@ class Served:
             assert time.monotonic() < deadline, "the listener did not become ready"
             time.sleep(0.01)
 
-    def serve(self, app, then=None, *, signals: int = 1, close=None) -> int:
+    def serve(self, app, then=None, *, signals: int = 1, close=None, lifespan=None) -> int:
         """Serve ``app``; ``then(url)`` runs in a thread once it is ready, and a signal ends it."""
 
         def drive() -> None:
@@ -364,6 +365,7 @@ class Served:
             begin_shutdown=self.begin_shutdown,
             close=close or self.close,
             log=self.logs.append,
+            lifespan=lifespan,
         )
         if thread is not None:
             thread.join(15)
@@ -591,3 +593,170 @@ def test_uvicorn_is_kept_from_handling_the_signals_itself(tmp_path, monkeypatch)
         assert signal.getsignal(signal.SIGTERM) is before
 
     assert signal.getsignal(signal.SIGTERM) is before
+
+
+# --- an application with a lifespan (the gateway's) -------------------------------------------------------
+
+
+def noting(s: Served):
+    """A lifespan that notes in ``s.calls`` when it is entered and left."""
+
+    @contextlib.asynccontextmanager
+    async def lifespan():
+        s.calls.append("entered")
+        try:
+            yield
+        finally:
+            s.calls.append("left")
+
+    return lifespan
+
+
+def test_a_lifespan_is_entered_before_the_port_is_served_and_left_at_the_signal_before_the_close(
+    tmp_path, monkeypatch
+):
+    s = Served(tmp_path, monkeypatch)
+    seen = {}
+
+    def then(url):
+        seen["reply"] = httpx2.get(url, timeout=10)
+        seen["calls"] = list(s.calls)
+
+    code = s.serve(pong, then, lifespan=noting(s))
+
+    assert code == 0 and seen["reply"].status_code == 200
+    assert seen["calls"] == ["entered"]  # up before the first request, and not left while serving
+    assert s.calls == ["entered", "begin_shutdown", "left", "close"]
+    assert s.logs == [f"mcph proxy: listening on {s.bound.url}"]
+
+
+def test_the_lifespan_is_given_the_time_it_needs_to_close_what_it_opened(tmp_path, monkeypatch):
+    """Closing a session takes a while (a process is told to stop); the listener must wait for it."""
+    s = Served(tmp_path, monkeypatch)
+
+    @contextlib.asynccontextmanager
+    async def lifespan():
+        try:
+            yield
+        finally:
+            for _ in range(10):
+                await asyncio.sleep(0.03)
+            s.calls.append("closed what it opened")
+
+    code = s.serve(pong, lifespan=lifespan)
+
+    assert code == 0
+    assert s.calls == ["begin_shutdown", "closed what it opened", "close"]
+
+
+def test_the_lifespan_is_left_at_the_first_signal_so_that_a_stream_it_ends_does_not_hold_the_stop_up(
+    tmp_path, monkeypatch
+):
+    """What FastMCP does: the streams that its clients hold open end when its lifespan ends."""
+    s = Served(tmp_path, monkeypatch)
+    seen = {}
+    over = asyncio.Event()
+
+    @contextlib.asynccontextmanager
+    async def lifespan():
+        try:
+            yield
+        finally:
+            over.set()
+
+    async def stream(scope, receive, send):
+        out = Out(send)
+        await out.start(200, [("content-type", "text/event-stream")])
+        await out.body(b": open\n\n", more=True)
+        await over.wait()
+        await out.body()
+
+    def then(url):
+        with httpx2.Client(timeout=30) as client, client.stream("GET", url) as response:
+            body = response.iter_bytes()
+            seen["first"] = next(body)
+            seen["started"] = time.monotonic()
+            os.kill(os.getpid(), signal.SIGUSR1)
+            seen["rest"] = b"".join(body)
+            seen["ended"] = time.monotonic()
+
+    code = s.serve(stream, then, lifespan=lifespan)
+
+    assert code == 0
+    assert seen["first"] == b": open\n\n" and seen["rest"] == b""  # ended cleanly, not cut
+    assert seen["ended"] - seen["started"] < 3  # not the whole grace period
+
+
+class Broken:
+    """A lifespan that cannot be entered."""
+
+    async def __aenter__(self):
+        raise RuntimeError("the server is gone")
+
+    async def __aexit__(self, *exc):
+        return None
+
+
+def test_a_lifespan_that_cannot_be_entered_stops_the_listener_and_its_error_comes_after_the_clean_up(
+    tmp_path, monkeypatch
+):
+    s = Served(tmp_path, monkeypatch)
+    watchdog = threading.Timer(10, lambda: os.kill(os.getpid(), signal.SIGUSR1))  # if it wrongly goes on serving
+    watchdog.start()
+
+    try:
+        with pytest.raises(RuntimeError, match="the server is gone"):
+            s.serve(pong, lifespan=Broken, signals=0)
+    finally:
+        watchdog.cancel()
+
+    assert s.calls == ["close"]  # what the application opened is still closed
+    assert s.logs == [] and not s.ready.exists()  # nothing was served, nobody was told it was ready
+
+
+def test_a_signal_while_the_lifespan_is_still_being_entered_cancels_that_and_stops_without_serving(
+    tmp_path, monkeypatch
+):
+    s = Served(tmp_path, monkeypatch)
+
+    class Slow:
+        async def __aenter__(self):
+            s.calls.append("entering")
+            try:
+                await asyncio.sleep(20)
+            except asyncio.CancelledError:
+                s.calls.append("cancelled")
+                raise
+
+        async def __aexit__(self, *exc):
+            return None
+
+    def drive() -> None:
+        deadline = time.monotonic() + 15
+        while "entering" not in s.calls and time.monotonic() < deadline:
+            time.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGUSR1)
+
+    threading.Thread(target=drive, daemon=True).start()
+    code = serve(pong, s.bound, begin_shutdown=s.begin_shutdown, close=s.close, log=s.logs.append, lifespan=Slow)
+
+    assert code == 0 and s.logs == [] and not s.ready.exists()
+    assert s.calls == ["entering", "begin_shutdown", "cancelled", "close"]
+
+
+def test_a_lifespan_that_fails_when_it_is_left_is_reported_and_the_stop_goes_on(tmp_path, monkeypatch):
+    s = Served(tmp_path, monkeypatch)
+
+    class Stubborn:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *exc):
+            raise RuntimeError("the session did not close")
+
+    code = s.serve(pong, lifespan=Stubborn)
+
+    assert code == 0 and s.calls == ["begin_shutdown", "close"]
+    assert s.logs[-1] == (
+        "mcph proxy: closing the connections to the servers failed (RuntimeError: the session did not close)"
+    )

@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_serializer, model_validator
 
 SCHEMA_VERSION = 1
 
@@ -60,9 +60,20 @@ class SessionStart(_Event):
 
     type: Literal["session_start"] = "session_start"
     mcph_version: str
-    upstream: Upstream
+    upstream: Upstream | None = None
+    """The server that is recorded. Missing for a proxy of several servers (``upstreams``)."""
+    upstreams: list[Upstream] | None = None
+    """The servers of a proxy that has several (a gateway), in the order of ``mcph.yaml``."""
+    namespace_tools: bool | None = None
+    """For a gateway: whether the names of tools and prompts were prefixed with the server's name."""
     redaction: bool
     """Whether secrets were hidden in this trace."""
+
+    @model_validator(mode="after")
+    def _says_which_servers(self) -> SessionStart:
+        if self.upstream is None and not self.upstreams:
+            raise ValueError("a trace says which server it records: upstream, or upstreams")
+        return self
 
 
 class Message(_Event):

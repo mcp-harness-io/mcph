@@ -6,7 +6,7 @@ import json
 import os
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -108,17 +108,23 @@ class TraceWriter:
         path: Path,
         *,
         proxy_mode: ProxyMode,
-        upstream: Upstream,
+        upstream: Upstream | None = None,
+        upstreams: Sequence[Upstream] | None = None,
+        namespace_tools: bool | None = None,
         redactor: Redactor | None = None,
         session_id: str | None = None,
         clock: Callable[[], datetime] = _now,
         monotonic: Callable[[], float] = time.monotonic,
         mcph_version: str = __version__,
     ) -> None:
+        if upstream is None and not upstreams:
+            raise ValueError("a trace needs the server it records: upstream, or upstreams")
         self.path = path
         self.session_id = session_id or new_session_id(clock())
         self._proxy_mode = proxy_mode
         self._upstream = upstream
+        self._upstreams = list(upstreams) if upstreams else None
+        self._namespace_tools = namespace_tools
         self._redactor = redactor or Redactor()
         self._clock = clock
         self._monotonic = monotonic
@@ -154,7 +160,6 @@ class TraceWriter:
             raise TraceError(f"cannot create {self.path}: {exc.strerror or exc}") from exc
         self._file = os.fdopen(descriptor, "w", encoding="utf-8", newline="\n")
         self._started = self._monotonic()
-        upstream, _ = self._redactor.redact(self._upstream.model_dump(exclude_none=True))
         ts, elapsed = self._stamp((self._clock(), self._started))
         self._write(
             SessionStart(
@@ -164,10 +169,17 @@ class TraceWriter:
                 elapsed_ms=elapsed,
                 proxy_mode=self._proxy_mode,
                 mcph_version=self._mcph_version,
-                upstream=Upstream.model_validate(upstream),
+                upstream=None if self._upstream is None else self._redacted(self._upstream),
+                upstreams=None if self._upstreams is None else [self._redacted(u) for u in self._upstreams],
+                namespace_tools=self._namespace_tools,
                 redaction=self._redactor.enabled,
             )
         )
+
+    def _redacted(self, upstream: Upstream) -> Upstream:
+        """The server as the header says it: its command line or URL may hold a secret."""
+        hidden, _ = self._redactor.redact(upstream.model_dump(exclude_none=True))
+        return Upstream.model_validate(hidden)
 
     def observe(self) -> Observation:
         """Read the clocks now, for ``message(..., observed=...)``. Safe to call from any thread."""

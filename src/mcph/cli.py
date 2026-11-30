@@ -32,7 +32,7 @@ from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS
 from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
 from mcph.proxy import run_proxy
-from mcph.proxy.configured import Plan, ProxyError, plan_for
+from mcph.proxy.configured import Plan, ProxyError, plan_for, plan_for_gateway
 from mcph.proxy.listener import (
     DEFAULT_HOST,
     DEFAULT_PATH,
@@ -421,13 +421,31 @@ def proxy(
             show_default=False,
         ),
     ] = None,
+    gateway: Annotated[
+        bool,
+        typer.Option(
+            "--gateway",
+            help="Serve every server of mcph.yaml behind one endpoint: the names of tools and "
+            "prompts get the name of their server in front (orders_get_order).",
+        ),
+    ] = False,
+    namespace_tools: Annotated[
+        bool | None,
+        typer.Option(
+            "--namespace-tools/--no-namespace-tools",
+            help="With --gateway: put the server's name in front of tools and prompts (the "
+            "default), or leave the names as the servers have them, so that collisions can be "
+            "tried: the first server of mcph.yaml wins.",
+            show_default=False,
+        ),
+    ] = None,
     transport: Annotated[
         Transport,
         typer.Option(
             "--transport",
             help="How the client reaches the proxy: on the standard input and output "
             "(stdio), or by URL over Streamable HTTP (http, for a server of mcph.yaml "
-            "with transport http).",
+            "with transport http, or for the gateway).",
         ),
     ] = Transport.STDIO,
     host: Annotated[
@@ -502,6 +520,11 @@ def proxy(
     --transport http --port 8081 serves it at http://127.0.0.1:8081/mcp.
     The proxy runs until SIGINT or SIGTERM and records everything in one trace.
 
+    With --gateway the client sees every server of mcph.yaml at once, over
+    stdio or by URL: mcph -c mcph.yaml proxy --gateway. The names of tools
+    and prompts get their server's name in front. The trace holds the traffic
+    between the gateway and each server.
+
     The frames are written to a trace (see docs/trace-format.md). With
     stdio, only the server's output goes to stdout. A stdio server's stderr is
     the proxy's stderr, signals are passed on to it, and the proxy exits with
@@ -510,11 +533,20 @@ def proxy(
     if server is not None and command:
         typer.echo("Error: give either --server NAME or a command after `--`, not both", err=True)
         raise typer.Exit(2)
-    if server is None and not command:
+    if gateway and (server is not None or command):
+        typer.echo(
+            "Error: --gateway serves every server of mcph.yaml: leave out --server and the command after `--`",
+            err=True,
+        )
+        raise typer.Exit(2)
+    if namespace_tools is not None and not gateway:
+        typer.echo("Error: --namespace-tools and --no-namespace-tools only with --gateway", err=True)
+        raise typer.Exit(2)
+    if server is None and not command and not gateway:
         typer.echo(
             "Error: give the server command after `--`, for example: "
             "mcph proxy -- uv run python src/server.py, "
-            "or a server of mcph.yaml with --server NAME",
+            "or a server of mcph.yaml with --server NAME, or every server with --gateway",
             err=True,
         )
         raise typer.Exit(2)
@@ -528,7 +560,19 @@ def proxy(
         allow_remote=allow_remote,
     )
     state = ctx.ensure_object(AppState)
-    if server is not None:
+    if gateway:
+        config = _load_config_or_exit(ctx)
+        try:
+            plan = plan_for_gateway(
+                config,
+                listen=listen,
+                namespace_tools=True if namespace_tools is None else namespace_tools,
+            )
+        except ProxyError as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(1) from None
+        base = config.base_dir
+    elif server is not None:
         config = _load_config_or_exit(ctx)
         target = _find_server_or_exit(config, server)
         if listen is not None and not isinstance(target, HttpServerConfig):
@@ -560,6 +604,8 @@ def proxy(
         path_of_trace,
         proxy_mode=plan.proxy_mode,
         upstream=plan.upstream,
+        upstreams=plan.upstreams or None,
+        namespace_tools=plan.namespace_tools,
         redactor=Redactor(plan.secrets, enabled=not no_redact),
         session_id=session_id,
     )
@@ -569,7 +615,10 @@ def proxy(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(f"mcph proxy: recording to {path_of_trace}", err=True)
-    if server is not None:
+    if gateway:
+        kinds = ", ".join(f"{u.name} ({u.transport})" for u in plan.upstreams)
+        typer.echo(f"mcph proxy: starting the gateway for {kinds}", err=True)
+    elif server is not None:
         typer.echo(f"mcph proxy: proxying the server {server} ({target.transport})", err=True)
     raise typer.Exit(plan.start(trace))
 

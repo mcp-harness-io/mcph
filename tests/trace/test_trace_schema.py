@@ -136,3 +136,28 @@ def test_the_json_schema_describes_all_three_events():
 
     assert set(schema["$defs"]) == {"Message", "SessionEnd", "SessionStart", "Upstream"}
     assert schema["discriminator"]["propertyName"] == "type"
+
+
+def test_a_header_without_any_server_is_refused():
+    without = {key: value for key, value in START.items() if key != "upstream"}
+
+    with pytest.raises(ValidationError, match="upstream, or upstreams"):
+        parse_event(json.dumps(without))
+    with pytest.raises(ValidationError, match="upstream, or upstreams"):
+        parse_event(json.dumps({**without, "upstreams": []}))
+
+
+def test_a_header_of_a_gateway_has_upstreams_in_place_of_upstream():
+    without = {key: value for key, value in START.items() if key != "upstream"}
+    servers = [{"transport": "stdio", "name": "a"}, {"transport": "http", "name": "b", "url": "http://x/mcp"}]
+
+    start = parse_event(json.dumps({**without, "upstreams": servers, "namespace_tools": True}))
+
+    assert start.upstream is None and [u.name for u in start.upstreams] == ["a", "b"]
+    assert start.namespace_tools is True
+
+
+def test_the_header_of_a_single_server_is_still_valid_and_has_neither_new_field():
+    start = parse_event(json.dumps(START))
+
+    assert start.upstreams is None and start.namespace_tools is None

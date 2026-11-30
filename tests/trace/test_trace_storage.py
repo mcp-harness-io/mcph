@@ -132,6 +132,48 @@ def test_a_disabled_redactor_leaves_the_secrets_and_the_header_says_so(path, tic
     assert read_trace(path)[0].redaction is False
 
 
+def test_a_trace_needs_a_server_or_several(path):
+    with pytest.raises(ValueError, match="upstream, or upstreams"):
+        TraceWriter(path, proxy_mode="reserialized")
+    with pytest.raises(ValueError, match="upstream, or upstreams"):
+        TraceWriter(path, proxy_mode="reserialized", upstreams=[])
+
+
+def test_a_gateway_names_its_servers_instead_of_one_and_says_whether_names_were_prefixed(path, ticks):
+    servers = [Upstream(transport="stdio", name="a", command=["x"]), Upstream(transport="http", name="b", url="http://x/mcp")]
+
+    with writer(path, ticks, upstreams=servers, namespace_tools=False, proxy_mode="reserialized"):
+        pass
+
+    start = read_trace(path)[0]
+    assert start.upstream is None and start.upstreams == servers and start.namespace_tools is False
+    line = path.read_text().splitlines()[0]
+    assert '"upstream":' not in line.replace('"upstreams":', "")  # no single server in the header
+
+
+def test_a_single_server_has_no_upstreams_and_no_namespace_flag(path, ticks):
+    with writer(path, ticks):
+        pass
+
+    line = path.read_text().splitlines()[0]
+    assert '"upstreams"' not in line and '"namespace_tools"' not in line
+
+
+def test_every_server_of_a_gateway_is_redacted_too(path, ticks):
+    servers = [
+        Upstream(transport="http", url="https://example.com/mcp?key=s3cr3t-value", name="docs"),
+        Upstream(transport="stdio", name="local", command=["server", "--token", "s3cr3t-value"]),
+    ]
+
+    with writer(path, ticks, upstreams=servers, redactor=Redactor(["s3cr3t-value"])):
+        pass
+
+    start = read_trace(path)[0]
+    assert start.upstreams[0].url == "https://example.com/mcp?key=***"
+    assert start.upstreams[1].command == ["server", "--token", "***"]
+    assert "s3cr3t-value" not in path.read_text()
+
+
 def test_the_upstream_is_redacted_too(path, ticks):
     upstream = Upstream(transport="http", url="https://example.com/mcp?key=s3cr3t-value", name="docs")
 
