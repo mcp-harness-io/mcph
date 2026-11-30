@@ -25,7 +25,12 @@
 | src/mcph/rules/settings.py                                               |       15 |        0 |     100% |           |
 | src/mcph/scaffold.py                                                     |       68 |        0 |     100% |           |
 | src/mcph/token\_store.py                                                 |       85 |        0 |     100% |           |
-| **TOTAL**                                                                | **1563** |    **0** | **100%** |           |
+| src/mcph/trace/\_\_init\_\_.py                                           |        4 |        0 |     100% |           |
+| src/mcph/trace/\_\_main\_\_.py                                           |        3 |        0 |     100% |           |
+| src/mcph/trace/redact.py                                                 |       54 |        0 |     100% |           |
+| src/mcph/trace/schema.py                                                 |       68 |        0 |     100% |           |
+| src/mcph/trace/storage.py                                                |      181 |        0 |     100% |           |
+| **TOTAL**                                                                | **1873** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
