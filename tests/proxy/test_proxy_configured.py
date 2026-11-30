@@ -7,8 +7,10 @@ from mcph.environment import process_environment
 from mcph.mcp_client import ServerError
 from mcph.proxy import configured
 from mcph.proxy.configured import Plan, ProxyError, plan_for
+from mcph.proxy.listener import Bound, Listen, bind
 from mcph.proxy.log import say
 from mcph.proxy.recorder import Recorder
+from mcph.proxy.reverse import ReverseProxy
 from mcph.proxy.upstream import HttpUpstream
 from mcph.token_store import TokenStore
 from mcph.trace import TraceWriter, Upstream, is_complete, read_trace
@@ -163,3 +165,73 @@ def test_a_connection_that_cannot_be_prepared_is_a_proxy_error_with_its_message(
 
     with pytest.raises(ProxyError, match="the stored thing is unusable"):
         plan_for(http_server(), tmp_path)
+
+
+# --- an http server on a URL ------------------------------------------------------------------------------
+
+
+def free_listen(**fields) -> Listen:
+    options = {"host": "127.0.0.1", "port": 0, "path": "/mcp", "ready_file": None, "allow_remote": False}
+    return Listen(**{**options, **fields})
+
+
+def test_a_stdio_server_cannot_be_served_on_a_url(tmp_path):
+    with pytest.raises(ProxyError, match="'local' is a stdio server, and only a server with `transport: http`"):
+        plan_for(stdio_server(), tmp_path, listen=free_listen())
+
+
+def test_an_http_server_on_a_url_is_recorded_as_the_bytes_that_went_through(tmp_path, http_upstream):
+    plan = plan_for(http_server(), tmp_path, listen=free_listen())
+
+    assert plan.proxy_mode == "passthrough"
+    assert plan.upstream == Upstream(transport="http", name="docs", url="http://x/mcp")
+    assert plan.secrets == ("the-token",)
+
+
+def test_the_port_is_taken_when_the_plan_is_made_so_that_a_mistake_costs_no_trace(tmp_path, http_upstream):
+    taken = bind(free_listen())
+    taken.sock.listen()
+    try:
+        with pytest.raises(ProxyError, match="Address already in use"):
+            plan_for(http_server(), tmp_path, listen=free_listen(port=taken.port))
+    finally:
+        taken.sock.close()
+
+
+def test_serving_gives_the_listener_the_proxy_the_port_and_the_ways_to_end(tmp_path, http_upstream, trace, monkeypatch):
+    served = {}
+
+    def fake_serve(app, bound, *, begin_shutdown, close, log):
+        served.update(app=app, bound=bound, begin_shutdown=begin_shutdown, close=close, log=log)
+        app._recorder.frame("client_to_server", '{"jsonrpc":"2.0","id":1,"method":"ping"}')
+        bound.sock.close()
+        return 0
+
+    monkeypatch.setattr(configured.listener, "serve", fake_serve)
+    logs: list[str] = []
+
+    code = plan_for(http_server(), tmp_path, listen=free_listen(path="/tools/mcp"), log=logs.append).start(trace)
+
+    assert code == 0
+    app = served["app"]
+    assert isinstance(app, ReverseProxy) and isinstance(app._recorder, Recorder)
+    assert app._path == "/tools/mcp" and app._url == "http://x/mcp"
+    assert isinstance(served["bound"], Bound) and served["bound"].port != 0
+    assert served["begin_shutdown"] == app.begin_shutdown and served["close"] == app.close
+    assert served["log"] == logs.append
+    events = read_trace(trace.path)
+    assert is_complete(events) and events[-1].exit_code is None  # there is no server process
+    assert [e.method for e in events if hasattr(e, "method")] == ["ping"]  # the recorder was stopped: it is written
+
+
+def test_the_trace_is_ended_even_when_the_listener_breaks(tmp_path, http_upstream, trace, monkeypatch):
+    def broken(app, bound, **options):
+        bound.sock.close()
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(configured.listener, "serve", broken)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        plan_for(http_server(), tmp_path, listen=free_listen()).start(trace)
+
+    assert is_complete(read_trace(trace.path))

@@ -28,6 +28,7 @@ from mcph.auth_probe import refusal_info
 from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig
 from mcph.mcp_client import ServerError, _auth_message, _read_token, read_stored_token
 from mcph.oauth_refresh import RefreshError, refresh
+from mcph.proxy.asgi import request_id
 from mcph.proxy.log import say
 from mcph.token_store import TokenStore, TokenStoreError
 
@@ -163,10 +164,18 @@ class ExplainingTransport(httpx2.AsyncBaseTransport):
             self._log(message)
         body = {
             "jsonrpc": "2.0",
-            "id": None,  # the SDK transport puts the id of the request in
+            "id": _request_id(request),  # the SDK transport puts it in itself; a client of the listener does not
             "error": {"code": JSONRPC_SERVER_ERROR, "message": message},
         }
         return httpx2.Response(status, json=body, request=request)
+
+
+def _request_id(request: httpx2.Request) -> int | str | None:
+    """The JSON-RPC id of the message that a request carries, if it carries one."""
+    try:
+        return request_id(request.content)
+    except httpx2.RequestNotRead:
+        return None
 
 
 def _origin(url: httpx2.URL) -> str:
@@ -182,6 +191,8 @@ class HttpUpstream:
     """The client for the SDK's Streamable HTTP transport: authentication and answers included."""
     secrets: tuple[str, ...]
     """The tokens that go to the server, which a trace must not show."""
+    authenticated: bool = False
+    """Whether the entry has an ``auth``: mcph then sends its own token, whatever a client sends."""
 
 
 def open_http_upstream(
@@ -224,7 +235,7 @@ def open_http_upstream(
         transport=transport,
         timeout=httpx2.Timeout(timeout, read=READ_TIMEOUT_SECONDS),
     )
-    return HttpUpstream(client, tuple(secrets))
+    return HttpUpstream(client, tuple(secrets), authenticated=auth is not None)
 
 
 async def _stored_secrets(server: HttpServerConfig, store: TokenStore) -> list[str]:
