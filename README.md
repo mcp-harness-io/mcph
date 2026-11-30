@@ -34,8 +34,10 @@ servers:
     transport: stdio
     command: uv
     args: ["run", "python", "src/server.py"]
+    env_file: .env             # more variables for the server, kept out of this file
     env:
       LOG_LEVEL: WARNING
+      API_KEY: ${API_KEY}      # taken from the environment mcph runs in
   - name: docs
     transport: http
     url: http://localhost:8080/mcp
@@ -43,6 +45,8 @@ servers:
       type: bearer
       token_env: DOCS_TOKEN    # name of an environment variable holding the token
 ```
+
+A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)).
 
 Then check them:
 
@@ -337,7 +341,9 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
 
 ### Environment variables of a server
 
-A `stdio` server starts with a minimal environment, so your shell's variables, API keys included, do not reach it by themselves. Give it what it needs in `env`, in a dotenv file, or in both:
+A `stdio` server starts with a minimal environment (`HOME`, `PATH`, ...), so your shell's variables, API keys included, do not reach it by themselves. There are two ways to give it what it needs, and you can use both.
+
+**From the environment mcph runs in**, with `${NAME}` in an `env` value:
 
 ```yaml
 servers:
@@ -345,14 +351,29 @@ servers:
     transport: stdio
     command: uv
     args: ["run", "python", "src/server.py"]
-    env_file: .env             # a dotenv file, or a list of them
     env:
-      LOG_LEVEL: WARNING
-      API_KEY: ${API_KEY}      # taken from the environment mcph runs in
-      DATA_DIR: ${HOME}/data
+      LOG_LEVEL: WARNING       # a plain value
+      API_KEY: ${API_KEY}      # the variable API_KEY of the environment mcph runs in
+      DATA_DIR: ${HOME}/data   # a variable can sit in other text
 ```
 
-- `${NAME}` in an `env` value is replaced by the variable `NAME` of the environment mcph runs in. It can sit in other text (`Bearer ${TOKEN}`), `$$` is a literal `$`, and a variable that is not set is an error that names it. Values are never printed.
+```console
+$ API_KEY=abc123 mcph doctor run
+```
+
+**From a dotenv file**, with `env_file`, so the secrets never touch `mcph.yaml`:
+
+```yaml
+    env_file: .env             # or a list of files: [base.env, local.env]
+```
+
+```ini
+# .env (keep it out of Git)
+API_KEY=abc123
+LOG_LEVEL=DEBUG
+```
+
+- `${NAME}` is replaced by the variable `NAME` of the environment mcph runs in. It can sit in other text (`Bearer ${TOKEN}`), `$$` is a literal `$`, and a variable that is not set is an error that names it. Values are never printed. In YAML's `{...}` style, put the value in quotes: `env: {API_KEY: "${API_KEY}"}`.
 - `env_file` is a path, or a list of paths, relative to the directory of `mcph.yaml` (`~` and absolute paths work). It uses dotenv syntax (`KEY=value`, `#` comments, quotes, `export KEY=value`) and nothing in it is expanded. It usually holds secrets, so keep it out of Git with `.gitignore`. It is read when the server starts; a file that is missing is an error for that server.
 - Where a variable is set twice, the one in the file wins over `env`, and a later file wins over an earlier one. An `env` entry that a file overrides is not evaluated, so `API_KEY: ${API_KEY}` is no error when `.env` has an `API_KEY`. It also means that a stale `.env` beats a variable you export in your shell.
 - This is for the servers in `mcph.yaml`. `mcph proxy -- <command>` passes its own environment on to the server unchanged: give that server its variables in the client's own `env` setting.
