@@ -15,7 +15,15 @@ uvx mcph --help     # or run it without installing
 
 ## Quick start
 
-Describe your MCP servers in a `mcph.yaml` in your project: `stdio` servers that mcph starts for you, and `http` servers that are already running.
+`mcph init` writes a starter `mcph.yaml` for you:
+
+```console
+$ mcph init --server-cmd "uv run python src/server.py"
+Created /path/to/mcph.yaml
+Edit the server entries, then run `mcph doctor run`.
+```
+
+Or write it yourself. It describes your MCP servers: `stdio` servers that mcph starts for you, and `http` servers that are already running.
 
 ```yaml
 extends:
@@ -67,6 +75,7 @@ See [Configuring rules](#configuring-rules) for the details.
 
 | Command | What it does |
 |---|---|
+| `mcph init [DIRECTORY]` | Writes a starter `mcph.yaml` that extends `builtin:core` (default: the current directory, created if needed). It never overwrites an existing file. |
 | `mcph doctor run` | Starts each `stdio` server (or connects to an `http` one), completes the MCP handshake, lists its tools, checks them against the rules of the packs under `extends` and reports what each rule found. |
 | `mcph doctor rules` | Lists the rules of the packs under `extends` with their severity: the default, or the setting from `doctor.rules` in `mcph.yaml`. It starts no server. |
 | `mcph pack list` | Lists the packs under `extends` with the rules each one defines. |
@@ -77,6 +86,7 @@ See [Configuring rules](#configuring-rules) for the details.
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
+- `mcph init --template minimal|multi-server|oauth` picks the starter: one `stdio` server (the default), a `stdio` server plus an `http` server with a bearer token from an environment variable, or an `http` server that signs in with OAuth. `--server-cmd "uv run python src/server.py"` sets how the `stdio` server starts (split like a shell would). `--extend SOURCE` (repeatable) replaces the default `builtin:core`, so add `--extend builtin:core` to keep the core rules next to a pack of your own. `--force` overwrites an existing `mcph.yaml`. `init` writes `DIRECTORY/mcph.yaml`, so the global `-c` does not apply to it.
 - `-c, --config PATH` selects the config file (default `./mcph.yaml`). It goes before the command: `mcph -c other.yaml doctor run`.
 - `mcph doctor run --timeout SECONDS` limits how long each server may take to start and answer (default 30).
 - `mcph doctor run --strict` also fails on warnings, which is handy in CI.

@@ -9,6 +9,7 @@ import typer
 
 from mcph import __version__
 from mcph.config import (
+    DEFAULT_CONFIG_NAME,
     Config,
     ConfigError,
     HttpServerConfig,
@@ -29,6 +30,13 @@ from mcph.extensions import (
 from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS
 from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
+from mcph.scaffold import (
+    DEFAULT_EXTENDS,
+    ScaffoldError,
+    Template,
+    render_config,
+    write_config,
+)
 from mcph.token_store import TokenStore, TokenStoreError
 
 app = typer.Typer(
@@ -64,6 +72,64 @@ def main(
 def version() -> None:
     """Print the installed mcph version."""
     typer.echo(f"mcph {__version__}")
+
+
+@app.command()
+def init(
+    ctx: typer.Context,
+    directory: Annotated[
+        Path,
+        typer.Argument(help="The project directory (created if it does not exist)."),
+    ] = Path("."),
+    template: Annotated[
+        Template, typer.Option(help="Which starter config to write.")
+    ] = Template.MINIMAL,
+    extend: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--extend",
+            help="A pack whose rules to use: a directory or builtin:<name>. "
+            "Repeat for several (default: builtin:core).",
+            show_default=False,
+        ),
+    ] = None,
+    server_cmd: Annotated[
+        str | None,
+        typer.Option(
+            help="The command that starts your stdio server, "
+            "such as 'uv run python src/server.py'."
+        ),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="Overwrite an existing mcph.yaml.")
+    ] = False,
+) -> None:
+    """Write a starter mcph.yaml into DIRECTORY.
+
+    The file extends the core pack (builtin:core) unless you name other packs with
+    --extend. It never overwrites an existing mcph.yaml unless you pass --force.
+    Exits with 1 if nothing was written.
+    """
+    if ctx.ensure_object(AppState).config_path is not None:
+        typer.echo("Error: init writes mcph.yaml into DIRECTORY, so -c does not apply", err=True)
+        raise typer.Exit(2)
+    existed = (directory / DEFAULT_CONFIG_NAME).exists()
+    try:
+        text = render_config(
+            template, extends=extend or DEFAULT_EXTENDS, server_command=server_cmd
+        )
+        path = write_config(directory, text, force=force)
+    except ScaffoldError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{'Overwrote' if existed else 'Created'} {os.path.abspath(path)}")
+    if template is Template.OAUTH:
+        typer.echo(
+            "Edit the server entry, sign in with `mcph auth login docs`, "
+            "then run `mcph doctor run`."
+        )
+    else:
+        typer.echo("Edit the server entries, then run `mcph doctor run`.")
 
 
 # Not no_args_is_help: with click < 8.2 that exits with 0, and a CI job that still
