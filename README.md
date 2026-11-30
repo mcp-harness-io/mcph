@@ -197,8 +197,27 @@ def no_delete(context):
     ]
 ```
 
+Rules can look at the arguments and the annotations of a tool too:
+
+```python
+@doctor_rule(id="acme.say_read_only", description="Every tool says whether it is read-only.")
+def say_read_only(context):
+    for tool in context.snapshot.tools:
+        if tool.annotations.read_only_hint is None:
+            yield f"{tool.name} does not say whether it is read-only"
+
+
+@doctor_rule(id="acme.describe_parameters", description="Every parameter has a description.")
+def describe_parameters(context):
+    for tool in context.snapshot.tools:
+        for name, schema in tool.input_schema.get("properties", {}).items():
+            if not schema.get("description"):
+                yield f"{tool.name}: parameter {name!r} has no description"
+```
+
 - A rule id looks like `namespace.name` (lowercase letters, digits and `_`, and `-` in the namespace) and is unique across all packs. Two packs with the same name are an error too.
-- The function gets a context: `server` (the entry of `mcph.yaml`), `snapshot` (what the server exposes: `server_name`, `server_version`, `protocol_version`, `startup_seconds` and `tools`, each with a `name` and a `description`; `None` if mcph could not connect), `error` (why it could not), `timeout`, and a `cache` shared by the rules that check one server.
+- The function gets a context: `server` (the entry of `mcph.yaml`), `snapshot` (what the server exposes: `server_name`, `server_version`, `protocol_version`, `startup_seconds` and `tools`; `None` if mcph could not connect), `error` (why it could not), `timeout`, and a `cache` shared by the rules that check one server.
+- Each tool in `snapshot.tools` is described as the server sent it: `name`, `title` and `description` (each may be `None`), `input_schema` (the JSON Schema of the arguments, a dict), `output_schema` (a dict, or `None`) and `annotations` with `title`, `read_only_hint`, `destructive_hint`, `idempotent_hint` and `open_world_hint`, each `None` when the server did not say. Do not change what you receive: every rule of a server sees the same objects. (`ServerSnapshot` and `ToolInfo` are in `mcph.mcp_client`, if you want to build them in tests of your rules.)
 - It returns a message for each problem, at the rule's severity, or `Issue(message, severity)` objects (from `mcph.rules`) to choose the severity per problem. It may be `async`, and it may raise `SkipRule("why")` (from `mcph.rules`) when there is nothing to check.
 - `@doctor_rule` also takes `transports=["http"]` for a rule that only applies to HTTP servers (the default is both kinds), and `needs_connection=False` for a rule that is still useful when the server could not be reached (without it, such a rule is skipped, because there is no snapshot).
 - A rule that raises is reported as an error finding, and the other rules still run.

@@ -12,8 +12,9 @@ import re
 import tempfile
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from fastmcp import Client
 from fastmcp.client.transports import (
@@ -42,11 +43,36 @@ _TOKEN = re.compile(r"[\x21-\x7e]+")
 
 
 @dataclass(frozen=True)
+class ToolAnnotations:
+    """What a server says about how a tool behaves.
+
+    A field is ``None`` when the server did not say. The hints are the server's
+    own claims, not something mcph has verified.
+    """
+
+    title: str | None = None
+    read_only_hint: bool | None = None
+    destructive_hint: bool | None = None
+    idempotent_hint: bool | None = None
+    open_world_hint: bool | None = None
+
+
+@dataclass(frozen=True)
 class ToolInfo:
-    """A tool exposed by an MCP server."""
+    """A tool exposed by an MCP server, as the server described it.
+
+    The schemas are the dicts the server sent. Rules read the same objects, so
+    they must not change them.
+    """
 
     name: str
     description: str | None = None
+    title: str | None = None
+    input_schema: dict[str, Any] = field(default_factory=dict)
+    """The JSON Schema of the tool's arguments."""
+    output_schema: dict[str, Any] | None = None
+    """The JSON Schema of the tool's result, if the server declares one."""
+    annotations: ToolAnnotations = field(default_factory=ToolAnnotations)
 
 
 @dataclass(frozen=True)
@@ -273,8 +299,29 @@ async def _snapshot(
         server_version=info.version if info else None,
         protocol_version=str(protocol_version) if protocol_version else None,
         startup_seconds=startup_seconds,
-        tools=tuple(ToolInfo(tool.name, tool.description) for tool in tools),
+        tools=tuple(_tool_info(tool) for tool in tools),
         transport=kind,
+    )
+
+
+def _tool_info(tool: Any) -> ToolInfo:
+    """Turn a tool as the MCP client returns it into mcph's own type."""
+    annotations = tool.annotations
+    return ToolInfo(
+        name=tool.name,
+        description=tool.description,
+        title=tool.title,
+        input_schema=dict(tool.input_schema or {}),
+        output_schema=None if tool.output_schema is None else dict(tool.output_schema),
+        annotations=ToolAnnotations()
+        if annotations is None
+        else ToolAnnotations(
+            title=annotations.title,
+            read_only_hint=annotations.read_only_hint,
+            destructive_hint=annotations.destructive_hint,
+            idempotent_hint=annotations.idempotent_hint,
+            open_world_hint=annotations.open_world_hint,
+        ),
     )
 
 
