@@ -489,6 +489,15 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+client = [
+    { name = "beartype", marker = "python_full_version >= '3.15'" },
+    { name = "exceptiongroup" },
+    { name = "httpx2" },
+    { name = "mcp" },
+    { name = "opentelemetry-api" },
+    { name = "py-key-value-aio", extra = ["filetree", "memory"] },
+    { name = "starlette" },
+]
 server = [
     { name = "beartype", marker = "python_full_version >= '3.15'" },
     { name = "certifi" },
@@ -708,7 +717,7 @@ name = "mcph"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
-    { name = "fastmcp-slim", extra = ["server"] },
+    { name = "fastmcp-slim", extra = ["client"] },
     { name = "httpx2" },
     { name = "platformdirs" },
     { name = "py-key-value-aio", extra = ["filetree"] },
@@ -719,8 +728,14 @@ dependencies = [
     { name = "uvicorn" },
 ]
 
+[package.optional-dependencies]
+gateway = [
+    { name = "fastmcp-slim", extra = ["server"] },
+]
+
 [package.dev-dependencies]
 dev = [
+    { name = "mcph", extra = ["gateway"] },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
@@ -728,7 +743,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastmcp-slim", extras = ["server"], specifier = ">=4.2,<5" },
+    { name = "fastmcp-slim", extras = ["client"], specifier = ">=4.2,<5" },
+    { name = "fastmcp-slim", extras = ["server"], marker = "extra == 'gateway'", specifier = ">=4.2,<5" },
     { name = "httpx2", specifier = ">=2.10.0" },
     { name = "platformdirs", specifier = ">=4.0" },
     { name = "py-key-value-aio", extras = ["filetree"], specifier = ">=0.4.6,<0.6" },
@@ -738,9 +754,11 @@ requires-dist = [
     { name = "typer", specifier = ">=0.16.0" },
     { name = "uvicorn", specifier = ">=0.31.1" },
 ]
+provides-extras = ["gateway"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "mcph", extras = ["gateway"] },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-xdist", specifier = ">=3.6.0" },
