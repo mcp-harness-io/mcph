@@ -61,18 +61,19 @@ class Project:
     def http_entry(
         name: str,
         url: str,
-        token_env: str | None = None,
+        token_variable: str | None = None,
         oauth: bool | dict = False,
     ) -> dict:
         """A ``servers`` entry for an already running HTTP server.
 
-        With ``token_env`` the entry sends the bearer token from that variable;
+        With ``token_variable`` the entry sends the bearer token from that variable
+        (``token: ${NAME}``);
         with ``oauth`` it uses the token stored by ``mcph auth login`` (pass a
         dict for extra ``auth`` settings).
         """
         entry = {"name": name, "transport": "http", "url": str(url)}  # YAML wants a plain str
-        if token_env:
-            entry["auth"] = {"type": "bearer", "token_env": token_env}
+        if token_variable:
+            entry["auth"] = {"type": "bearer", "token": f"${{{token_variable}}}"}
         elif oauth:
             entry["auth"] = {"type": "oauth", **(oauth if isinstance(oauth, dict) else {})}
         return entry
