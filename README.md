@@ -23,19 +23,20 @@
 | src/mcph/oauth\_login.py                                                 |       82 |        0 |     100% |           |
 | src/mcph/oauth\_refresh.py                                               |      126 |        0 |     100% |           |
 | src/mcph/proxy/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
-| src/mcph/proxy/asgi.py                                                   |       38 |        0 |     100% |           |
+| src/mcph/proxy/asgi.py                                                   |       58 |        0 |     100% |           |
+| src/mcph/proxy/clientside.py                                             |       61 |        0 |     100% |           |
 | src/mcph/proxy/configured.py                                             |      114 |        0 |     100% |           |
 | src/mcph/proxy/events.py                                                 |       43 |        0 |     100% |           |
 | src/mcph/proxy/frames.py                                                 |       21 |        0 |     100% |           |
-| src/mcph/proxy/gateway.py                                                |      239 |        0 |     100% |           |
+| src/mcph/proxy/gateway.py                                                |      246 |        0 |     100% |           |
 | src/mcph/proxy/listener.py                                               |      228 |        0 |     100% |           |
 | src/mcph/proxy/log.py                                                    |        7 |        0 |     100% |           |
 | src/mcph/proxy/raw.py                                                    |       84 |        0 |     100% |           |
 | src/mcph/proxy/recorder.py                                               |       53 |        0 |     100% |           |
 | src/mcph/proxy/relay.py                                                  |      129 |        0 |     100% |           |
-| src/mcph/proxy/reverse.py                                                |      226 |        0 |     100% |           |
+| src/mcph/proxy/reverse.py                                                |      206 |        0 |     100% |           |
 | src/mcph/proxy/stdio.py                                                  |       73 |        0 |     100% |           |
-| src/mcph/proxy/tap.py                                                    |       33 |        0 |     100% |           |
+| src/mcph/proxy/tap.py                                                    |       39 |        0 |     100% |           |
 | src/mcph/proxy/upstream.py                                               |      143 |        0 |     100% |           |
 | src/mcph/rules/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
 | src/mcph/rules/base.py                                                   |       84 |        0 |     100% |           |
@@ -47,7 +48,7 @@
 | src/mcph/trace/redact.py                                                 |       54 |        0 |     100% |           |
 | src/mcph/trace/schema.py                                                 |       78 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
-| **TOTAL**                                                                | **3675** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **3749** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
