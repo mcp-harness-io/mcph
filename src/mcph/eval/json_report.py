@@ -76,12 +76,14 @@ class RunEntry(_Model):
 
 
 class CellEntry(_Model):
-    """One way the tasks were run: a runner, a model and a target (a cell of the matrix)."""
+    """One way the tasks of a suite were run: a runner, a model and a target (a cell of its matrix)."""
 
+    suite: str
+    """The name of the suite: every suite has runners and a matrix of its own, so a cell is told by this and its ``id``."""
     id: str
     """``runner/target``, with the model between them when the matrix chose one: ``claude/haiku/gateway``."""
     runner: str
-    """The name of the runner in ``eval.runners`` of ``mcph.yaml``."""
+    """The name of the runner in the ``runners`` of the suite in ``mcph.yaml``."""
     target: str
     """The server the agent got, or ``gateway``."""
     model: str | None = None
@@ -105,7 +107,7 @@ class TraceEntry(_Model):
     task: str | None = None
     """The task whose expectations the trace was held against, if there was one."""
     cell: str | None = None
-    """The ``id`` of the cell (in ``cells``) the run was made in, when mcph ran the agent."""
+    """The ``id`` of the cell the run was made in (in ``cells``, with the ``suite`` of this result), when mcph ran the agent."""
     passed: bool
     """No check failed."""
     counts: Counts
@@ -189,7 +191,7 @@ def _entry(result: TraceResult) -> TraceEntry:
 
 
 def _cell(cell: Cell) -> CellEntry:
-    return CellEntry(id=cell.id, runner=cell.runner, target=cell.target, model=cell.model)
+    return CellEntry(suite=cell.suite, id=cell.id, runner=cell.runner, target=cell.target, model=cell.model)
 
 
 def _run(run: RunRecord | None) -> RunEntry | None:

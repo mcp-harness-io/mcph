@@ -2,21 +2,20 @@
 
 `mcph eval` runs tasks against your MCP server with an agent and checks what happened: the session that the proxy recorded (every call, its arguments and its answer) and what the agent answered. Two kinds of files say what to do:
 
-- **Suites** say *what to check*: tasks (a prompt, and what the session has to show) and the limits of the session checks. A suite does not say how its tasks are run.
-- **The `eval:` section of `mcph.yaml`** says *how to run them*: where the suites are, which agents (**runners**) there are, which server the agent gets, and a **matrix** of runners, models and servers. The same suites can then be run with different agents, models or servers, and the results compared side by side.
+- **A suite file** says *what to check*: tasks (a prompt, and what the session has to show) and the limits of the session checks. It does not say how its tasks are run.
+- **`evals` in `mcph.yaml`** is a list of suites, as `servers` is a list of servers, and says *how to run each one*: its file, which server the agent gets (its **target**), which agents (**runners**) there are for it, and a **matrix** of runners, models and servers. Every suite has its own, so a suite can be run with different agents, models or servers, and the results compared side by side.
 
-Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [The eval section of mcph.yaml](#the-eval-section-of-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Recorded traces](#recorded-traces)
+Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [evals in mcph.yaml](#evals-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Recorded traces](#recorded-traces)
 
 ## A project
 
 ```
 my-mcp-server/
-├── mcph.yaml               # the servers, and the eval section: where the suites are, how to run them
+├── mcph.yaml                         # the servers, and the suites to run with how to run each
 ├── src/server.py
-└── evals/                  # the suites (found by default)
-    ├── orders/
-    │   └── lookup.yaml
-    └── refunds.yaml
+└── suites/
+    ├── order-tracking.yaml           # what customers ask: where is my order?
+    └── order-cancellation.yaml       # what customers ask: cancel my order
 ```
 
 `mcph.yaml`:
@@ -28,21 +27,28 @@ servers:
     command: uv
     args: ["run", "python", "src/server.py"]
 
-eval:
-  suites: evals                       # a directory (or files, or globs, or a list of them)
-  target: orders                      # what the agent gets: a server of this file, or gateway
-  runners:                            # the ways to run an agent, by name
-    sonnet: {preset: claude, model: sonnet}
-    haiku:  {preset: claude, model: haiku, max_turns: 6}
-  matrix:                             # every suite is run once for each combination of these
-    runner: [sonnet, haiku]
+evals:
+  - name: order-tracking                    # unique: letters, digits, _ and -
+    path: suites/order-tracking.yaml        # the suite file, relative to this file
+    target: orders                          # what the agent gets: a server of this file, or gateway
+    runners:                                # the ways to run an agent, by name
+      haiku: {preset: claude, model: haiku}
+
+  - name: order-cancellation
+    path: suites/order-cancellation.yaml
+    target: orders
+    runners:
+      sonnet: {preset: claude, model: sonnet}
+      haiku: {preset: claude, model: haiku}
+    matrix:                                 # every task is run once for each combination of these
+      runner: [sonnet, haiku]
 ```
 
-`evals/orders/lookup.yaml`:
+`suites/order-tracking.yaml`:
 
 ```yaml
 tasks:
-  - id: order-status
+  - id: where-is-my-order
     prompt: Where is order 1042, and has it shipped?
     expect_tools: [orders.get_order]
     forbid_tools: [orders.cancel_order]
@@ -50,50 +56,52 @@ tasks:
     answer: {contains: in transit}
 ```
 
-`evals/refunds.yaml`:
+`suites/order-cancellation.yaml`:
 
 ```yaml
 checks:
   allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
 tasks:
-  - id: cancel-shipped
+  - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
     expect_tools: [orders.cancel_order]
     answer: {contains: shipped}
 ```
 
-`mcph eval` runs the two tasks once with `sonnet` and once with `haiku`, each time against the server `orders`, and prints how each run went and a grid of the results.
+`mcph eval` runs the task of `order-tracking` with `haiku`, and the task of `order-cancellation` once with `sonnet` and once with `haiku`, each time against the server `orders`; it prints how each run went and, for the suite that was run in two cells, a grid of the results. The two suites do not share anything: they are two entries of the list, as two servers are.
+
+Runners that several suites use can be written once with a YAML anchor (`runners: &claude {...}` in the first suite and `runners: *claude` in the others), which mcph reads as plain YAML.
 
 ## Running
 
 ```console
-$ mcph eval                                  # every suite of eval.suites (evals/ by default), in every cell of the matrix
-$ mcph eval evals/orders                     # only these suites: files, or directories of them
-$ mcph eval --task order-status              # only the tasks with this id
-$ mcph eval --runner haiku                   # the runners of the matrix are replaced by these
-$ mcph eval --model sonnet,opus              # so are the models
-$ mcph eval --target orders,gateway          # and the targets
+$ mcph eval                                      # every suite of evals, each in every cell of its matrix
+$ mcph eval order-cancellation                   # only this suite (names, one or several)
+$ mcph eval --task cancel-after-shipping         # only the tasks with this id
+$ mcph eval --runner haiku                       # the runners of the matrices are replaced by these
+$ mcph eval --model sonnet,opus                  # so are the models
+$ mcph eval --target orders,gateway              # and the targets
 $ mcph eval --report .mcph/runs/today.json --junit report.xml
-$ mcph eval order-status.yaml --trace FILE   # check a recorded trace instead of running anything
+$ mcph eval order-tracking --trace FILE          # check a recorded trace instead of running anything
 ```
 
 | Option | Meaning |
 |---|---|
-| `SUITE...` | Suite files, or directories of them (searched for `*.yaml` and `*.yml`). Without any: `eval: suites:` of `mcph.yaml`, or the directory `evals` next to it. |
+| `SUITE...` | The suites to run: their names in `evals` of `mcph.yaml`, in the order given. Without any: every suite. With `--trace`: the suite whose checks the trace is held against, a name or a suite file. |
 | `--task ID` | Run only the tasks with this id (in every suite that has one). With `--trace`: the task whose expectations the trace is held against. |
-| `--runner NAMES` | Runners of `eval: runners:` (a name, a comma-separated list, or the option repeated). Replaces the runners of the matrix. |
-| `--model NAMES` | Models, for the runners that take one. Replaces the models of the matrix. |
-| `--target NAMES` | Servers of `mcph.yaml`, or `gateway`. Replaces the targets of the matrix. |
+| `--runner NAMES` | Runners of the suites (a name, a comma-separated list, or the option repeated). Replaces the runners of their matrices: every suite that is run has to have them. |
+| `--model NAMES` | Models, for the runners that take one. Replaces the models of the matrices. |
+| `--target NAMES` | Servers of `mcph.yaml`, or `gateway`. Replaces the targets of the matrices. |
 | `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. See [Recorded traces](#recorded-traces). |
 | `--report FILE`, `--junit FILE` | Also write the results as a JSON report ([run-report.md](run-report.md)) and as JUnit XML. |
 
 `-c FILE` (before the command, as for the other commands) chooses the `mcph.yaml`.
 
-**Exit codes:** `0` when no check failed (a skipped check is not a failure), `1` when one did, `2` when `mcph eval` could not run: a suite, a trace or `mcph.yaml` that cannot be read, an unknown task, runner or target, a runner that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent that breaks the sandbox, or a report that cannot be written (the results are printed first).
+**Exit codes:** `0` when no check failed (a skipped check is not a failure), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner or target, a runner that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent that breaks the sandbox, or a report that cannot be written (the results are printed first).
 
 ## The suite file
 
-A YAML file with `checks:` for the session checks and `tasks:` for what a task expects. Every key is optional, and an unknown key is an error, as in `mcph.yaml`. How the tasks are run (`runner`, `target`, `matrix`) is not part of a suite: mcph refuses those keys and says where they belong.
+A YAML file with `checks:` for the session checks and `tasks:` for what a task expects. Every key is optional, and an unknown key is an error, as in `mcph.yaml`. How the tasks are run (`runner`, `target`, `matrix`) is not part of it: mcph refuses those keys and says where they belong.
 
 ```yaml
 checks:                     # for every task of this file
@@ -101,7 +109,7 @@ checks:                     # for every task of this file
   latency_under: 2000       # milliseconds
   allow_tool_errors: [orders.cancel_order]
 tasks:
-  - id: order-status
+  - id: where-is-my-order
     prompt: Where is order 1042?
     expect_tools: [orders.get_order, orders.get_shipment]
     expect_sequence: [orders.get_order, orders.get_shipment]
@@ -155,66 +163,72 @@ They are listed only when the task asks for them.
 
 A tool is written **`server.tool`**: the name of the server in `mcph.yaml`, a dot, and the tool's own name at that server (server names have no dot, so the first dot separates them). Or just `tool`, for that tool on any server. Both take `*` and `?`. Behind the gateway the agent sees prefixed names (`orders_get_order`), but a suite always says `orders.get_order`, so the same suite works for a server and for the gateway. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool. A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
 
-## The eval section of mcph.yaml
+## evals in mcph.yaml
 
-Every key is optional, and unknown keys are errors.
+`evals` is a list; every entry is a suite and says how it is run. Only `name` and `path` are needed, and unknown keys are errors.
 
 ```yaml
-eval:
-  suites: evals                    # where the suites are
-  target: orders                   # the server the agent gets, by default
-  runners:                         # named ways to run an agent
-    sonnet: {preset: claude, model: sonnet}
-    my-agent:
-      command: [my-agent, --model, "{model}", --mcp-config, "{mcp_config}", "{prompt}"]
-      model: small
-      timeout: 300
-  runner: sonnet                   # the runner to use when nothing else says
-  matrix:
-    runner: [sonnet, my-agent]
-    target: [orders, gateway]
-    exclude: [{runner: my-agent, target: gateway}]
+evals:
+  - name: order-tracking
+    path: suites/order-tracking.yaml
+    target: orders
+    runners:
+      sonnet: {preset: claude, model: sonnet}
+      my-agent:
+        command: [my-agent, --model, "{model}", --mcp-config, "{mcp_config}", "{prompt}"]
+        model: small
+        timeout: 300
+    runner: sonnet                   # the runner to use when nothing else says
+    matrix:
+      runner: [sonnet, my-agent]
+      target: [orders, gateway]
+      exclude: [{runner: my-agent, target: gateway}]
 ```
 
 | Key | Meaning |
 |---|---|
-| `suites` | Where the suite files are: a directory, a file, a glob, or a list of them, relative to `mcph.yaml`. A directory is searched, below it too, for `*.yaml` and `*.yml` (not in hidden directories); a glob may use `**`; a file that is named outright is read whatever its suffix. A file that several of these find is read once; what a directory or a glob finds is sorted by path. A suite is named in the results by its path without the suffix, relative to the directory of `mcph.yaml`: `evals/orders/lookup`. Without `suites`: the directory `evals`, when it is there. |
+| `name` | The name of the suite: unique, letters, digits, `_` and `-`. It is what `mcph eval NAME` takes, and what the results and the traces call the suite. |
+| `path` | The suite file, with its checks and tasks, relative to `mcph.yaml` (it may be absolute). Two entries may have the same file, to run it in two ways. |
 | `target` | What the agent gets by default: a server of this file, or `gateway` (every server behind one endpoint; it needs the `gateway` extra, `mcph[gateway]`). Without it: the only server, or the gateway when there are several. A name that is not a server is an error of the file. |
-| `runners` | The ways to run an agent, by name (letters, digits, `_` and `-`). See [Runners](#runners). |
+| `runners` | The ways to run an agent for this suite, by name (letters, digits, `_` and `-`). See [Runners](#runners). |
 | `runner` | The runner of a run that nothing else chose. Without it: the only runner. With several and none named, a run without a matrix or `--runner` is refused. |
-| `matrix` | Optional. The axes of the runs, below. |
+| `matrix` | Optional. The axes of the runs of this suite, below. |
 
 ### The matrix
 
-Without a `matrix` there is one **cell**: the default runner against the default target, and every task is run once in it. A matrix has several cells, and every task of every suite is run once in each:
+Without a `matrix` there is one **cell**: the default runner against the default target, and every task of the suite is run once in it. A matrix has several cells, and every task is run once in each:
 
 | Key | Meaning |
 |---|---|
-| `runner` | Names of runners. Default: the default runner. |
+| `runner` | Names of runners of this suite. Default: the default runner. |
 | `model` | Models. They apply to the runners that take one: the `claude` preset, and a command that has `{model}`; any other runner is run once whatever the models are. Default: what the runner says. |
 | `target` | Servers, or `gateway`. Default: the default target. |
 | `exclude` | Combinations to leave out: a list of entries, each with some of `runner`, `model` and `target`. An entry matches the cells that have everything it names. |
 | `include` | Cells to add after the combinations: entries with some of the same keys; what an entry does not name is the default. `exclude` does not take them out. |
 
-- The cells are every combination of the axes, with the runner changing slowest and the target fastest; each is made once. The runs of a cell are made together, one cell after the other.
-- **`--runner`, `--model` and `--target` replace the axis of the same name** (the others stay), so `mcph eval --runner haiku` runs the matrix with one runner, and with no matrix in the file the options make one. `exclude` and `include` always apply. A runner or a target that does not exist is refused before anything is run.
-- A cell is called `runner/target`, or `runner/model/target` when the matrix chose a model other than the runner's own: `sonnet/orders`, `claude/haiku/gateway`. The results show the id, and the traces have it in their names.
-- **A matrix multiplies the runs**: tasks × cells. Before the first run mcph says how many there are and, for runners that are the `claude` preset, the most they can cost (`max_budget_usd` of every run): `mcph eval: 6 runs: 3 cells (...) x 2 tasks; the runs of claude cost at most $6.00`. Use `--task`, `--runner` and the other options to run less.
+- The cells are every combination of the axes, with the runner changing slowest and the target fastest; each is made once. The runs of a suite are made together, a cell after the other; the suites are run in the order of the list (or of the names given).
+- **`--runner`, `--model` and `--target` replace the axis of the same name** in the matrix of every suite that is run (the others stay), so `mcph eval order-cancellation --runner haiku` runs that suite with one runner, and with no matrix in the entry the options make one. `exclude` and `include` always apply. A runner or a target that does not exist is refused before anything is run, with the name of the suite that lacks it.
+- A cell is called `runner/target`, or `runner/model/target` when the matrix chose a model other than the runner's own: `sonnet/orders`, `claude/haiku/gateway`. The results show the id with the suite, and the traces have both in their names.
+- **A matrix multiplies the runs**: tasks × cells, for every suite. Before the first run mcph says how many there are and, for runners that are the `claude` preset, the most they can cost (`max_budget_usd` of every run): `mcph eval: 3 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (...) x 1 task; the runs of claude cost at most $3.00`. Use the names of suites, `--task`, `--runner` and the other options to run less.
 
 ```yaml
-# Compare three models of claude, with the server alone:
-eval:
-  runners: {claude: {preset: claude}}
-  matrix: {model: [haiku, sonnet, opus]}
+# Compare three models of claude on one suite, with the server alone:
+evals:
+  - name: order-tracking
+    path: suites/order-tracking.yaml
+    runners: {claude: {preset: claude}}
+    matrix: {model: [haiku, sonnet, opus]}
 
-# Compare two agents, and a server with the gateway:
-eval:
-  runners:
-    claude: {preset: claude, model: sonnet}
-    my-agent: {command: [my-agent, "{mcp_config}", "{prompt}"]}
-  matrix:
-    runner: [claude, my-agent]
-    target: [orders, gateway]
+# Compare two agents on one suite, and the server alone with the gateway:
+evals:
+  - name: order-cancellation
+    path: suites/order-cancellation.yaml
+    runners:
+      claude: {preset: claude, model: sonnet}
+      my-agent: {command: [my-agent, "{mcp_config}", "{prompt}"]}
+    matrix:
+      runner: [claude, my-agent]
+      target: [orders, gateway]
 ```
 
 ## Runners
@@ -262,12 +276,14 @@ A `command:` that starts `claude` without `--strict-mcp-config` is an error of `
 ### A command of your own
 
 ```yaml
-eval:
-  runners:
-    my-agent:
-      command: [python, agent.py, --model, "{model}", "{mcp_config}", "{prompt}"]
-      model: small
-      timeout: 300
+evals:
+  - name: order-tracking
+    path: suites/order-tracking.yaml
+    runners:
+      my-agent:
+        command: [python, agent.py, --model, "{model}", "{mcp_config}", "{prompt}"]
+        model: small
+        timeout: 300
 ```
 
 The program and its arguments, with these filled in for each run:
@@ -290,27 +306,27 @@ The program and its arguments, with these filled in for each run:
 
 1. It writes an MCP client configuration with **one entry**, named after the target, that starts `python -m mcph -c <your mcph.yaml> proxy --server <target> --trace-out <file>` (or `--gateway`). So the agent starts a fresh target itself, and the proxy records the session.
 2. It runs the command in an empty temporary directory, in a process group of its own, with the time limit. When the time is up, or on Ctrl-C, the whole group is stopped (asked to stop, then killed), so no server is left behind.
-3. It waits for the proxy to end its trace (up to ten seconds), and writes an empty trace if the agent never connected. The traces are `.mcph/traces/<run>-<cell>-<suite>-<task>.jsonl`, next to `mcph.yaml` and out of version control; `mcph trace show FILE` reads one.
+3. It waits for the proxy to end its trace (up to ten seconds), and writes an empty trace if the agent never connected. The traces are `.mcph/traces/<run>-<suite>-<cell>-<task>.jsonl`, next to `mcph.yaml` and out of version control; `mcph trace show FILE` reads one.
 4. It holds the trace against the checks, with the answer for `answer`.
 
 The runs are made one after the other.
 
 ## Results
 
+This is a real run, with Claude Code, on a small server with the tools `get_order` and `cancel_order`, for the `mcph.yaml` and the suites above (the checks of the first run are shown, and the second is cut):
+
 ```console
 $ mcph eval
-mcph eval: 4 runs: 2 cells (sonnet/orders, haiku/orders) x 2 tasks; the runs of claude cost at most $2.00
-mcph eval: [1/4] sonnet/orders evals/orders/lookup order-status: running claude
-mcph eval: [1/4] sonnet/orders evals/orders/lookup order-status: done in 4.5 s
-mcph eval: [2/4] sonnet/orders evals/refunds cancel-shipped: running claude
-mcph eval: [2/4] sonnet/orders evals/refunds cancel-shipped: done in 6.0 s
-mcph eval: [3/4] haiku/orders evals/orders/lookup order-status: running claude
-mcph eval: [3/4] haiku/orders evals/orders/lookup order-status: done in 4.2 s
-mcph eval: [4/4] haiku/orders evals/refunds cancel-shipped: running claude
-mcph eval: [4/4] haiku/orders evals/refunds cancel-shipped: done in 4.0 s
-Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_orders_lookup-order-status.jsonl (suite evals/orders/lookup, task order-status, cell sonnet/orders)
-  ran claude in 4.5 s, exit code 0, 2 turns, $0.0099
-  answer: Order 1042 has shipped. Its status is **in transit**, and the tracking number is **T-1042-X**. The lookup only returns status and tracking number, so I can't see its current location. To find that, e…
+mcph eval: 3 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 1 task; the runs of claude cost at most $3.00
+mcph eval: [1/3] haiku/orders order-tracking where-is-my-order: running claude
+mcph eval: [1/3] haiku/orders order-tracking where-is-my-order: done in 8.0 s
+mcph eval: [2/3] sonnet/orders order-cancellation cancel-after-shipping: running claude
+mcph eval: [2/3] sonnet/orders order-cancellation cancel-after-shipping: done in 5.7 s
+mcph eval: [3/3] haiku/orders order-cancellation cancel-after-shipping: running claude
+mcph eval: [3/3] haiku/orders order-cancellation cancel-after-shipping: done in 4.0 s
+Checks of .mcph/traces/20261201T221509Z-7b3878-order-tracking-haiku_orders-where-is-my-order.jsonl (suite order-tracking, task where-is-my-order, cell haiku/orders)
+  ran claude in 8.0 s, exit code 0, 2 turns, $0.0111
+  answer: Order 1042 is currently **in transit**. It has shipped with tracking number **T-1042-X**.
   OK     agent_finished
   OK     expect_tools
   OK     forbid_tools
@@ -327,8 +343,8 @@ Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_orders_lookup
 
 11 checks passed, 2 off.
 
-Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_refunds-cancel-shipped.jsonl (suite evals/refunds, task cancel-shipped, cell sonnet/orders)
-  ran claude in 6.0 s, exit code 0, 2 turns, $0.0125
+Checks of .mcph/traces/20261201T221509Z-7b3878-order-cancellation-sonnet_orders-cancel-after-shipping.jsonl (suite order-cancellation, task cancel-after-shipping, cell sonnet/orders)
+  ran claude in 5.7 s, exit code 0, 2 turns, $0.0158
   answer: I didn't cancel order 1042, because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it.…
   OK     agent_finished
   FAIL   expect_tools: orders.cancel_order was not called
@@ -337,33 +353,32 @@ Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_refunds-cance
 
 1 of 9 checks failed, 2 off.
 
-(the two runs of haiku follow, and then the grid)
+(the run of haiku follows, and then the grid)
 
-Results of each task in each cell:
-                                    sonnet/orders  haiku/orders
-  evals/orders/lookup order-status  OK             OK
-  evals/refunds cancel-shipped      FAIL           OK
+Results of each task of order-cancellation in each cell:
+                         sonnet/orders  haiku/orders
+  cancel-after-shipping  FAIL           OK
 
-1 of 4 traces failed.
+1 of 3 traces failed.
 ```
 
-That is a real run, on a small server with the tools `get_order` and `cancel_order`: `sonnet` looked the order up and, seeing that it had shipped, did not try to cancel it, while `haiku` tried (and was told no, which the suite allows). The grid shows how the models differ on the same tasks. Exit code `1`: a check failed.
+`sonnet` looked the order up and, seeing that it had shipped, did not try to cancel it; `haiku` tried, and was told no, which the suite allows. The grid shows how the models differ on the same task. Exit code `1`: a check failed. In the report both agents had only the server under test (`run.agent.mcp_servers` is `["orders"]` for every run).
 
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
-- For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. The grid comes when there are several cells.
-- `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
+- For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. There is a grid for each suite that was run in several cells.
+- `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
 
 ## Recorded traces
 
-`mcph eval --trace FILE` holds a recorded [trace](trace-format.md) against the checks and runs nothing. The trace can be one of a real session, from any client, or one that a script recorded. With a suite file (exactly one) it uses the suite's limits and the task that `--task ID` names, or the only one the suite has; without one only the session checks run. The checks that need what a recording does not have are skipped: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed. Several `--trace FILE` are checked against the same checks, and `--runner`, `--model` and `--target` are not allowed with `--trace`.
+`mcph eval --trace FILE` holds a recorded [trace](trace-format.md) against the checks and runs nothing. The trace can be one of a real session, from any client, or one that a script recorded. Give the suite whose limits and task it is held against: its name in `evals` of `mcph.yaml`, or a suite file (which needs no `mcph.yaml`); the task is the one that `--task ID` names, or the only one the suite has. Without a suite only the session checks run. The checks that need what a recording does not have are skipped: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed. Several `--trace FILE` are checked against the same checks, and `--runner`, `--model` and `--target` are not allowed with `--trace`.
 
 ```console
-$ mcph eval evals/orders/lookup.yaml --trace .mcph/traces/20261201T145830Z-c55da7.jsonl --task order-status
-Checks of .mcph/traces/20261201T145830Z-c55da7.jsonl (task order-status)
+$ mcph eval order-tracking --trace .mcph/traces/20261201T145830Z-c55da7.jsonl
+Checks of .mcph/traces/20261201T145830Z-c55da7.jsonl (task where-is-my-order)
   OK     expect_tools
-  FAIL   forbid_tools: seq 11  demo.refund_order {"order_id":1042}: this tool must not be called
-  FAIL   max_tool_calls: 4 tool calls, at most 3 allowed
+  FAIL   forbid_tools: seq 11  orders.cancel_order {"order_id":1042}: this tool must not be called
+  FAIL   max_tool_calls: 5 tool calls, at most 4 allowed
   ...
 
-4 of 10 checks failed, 2 off.
+2 of 10 checks failed, 2 off.
 ```

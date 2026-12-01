@@ -1,7 +1,7 @@
-"""A cell: one way to run the suites, which is a runner, a model and a target.
+"""A cell: one way to run a suite, which is a runner, a model and a target.
 
-A matrix (``eval.matrix`` in ``mcph.yaml``) makes several cells, and every suite is run once in each.
-Without a matrix there is one cell.
+The matrix of a suite (``matrix`` of an entry of ``evals`` in ``mcph.yaml``) makes several cells, and
+every task of the suite is run once in each. Without a matrix there is one cell.
 """
 
 from __future__ import annotations
@@ -16,8 +16,10 @@ from mcph.eval.runner import Runner
 class Cell:
     """The runner, the model and the target of a run."""
 
+    suite: str
+    """The name of the suite whose cell it is (its ``name`` in ``evals``): suites have runners of their own."""
     runner: str
-    """The name of the runner, in ``eval.runners``."""
+    """The name of the runner, in the ``runners`` of the suite."""
     target: str
     """The server the agent gets, or ``gateway``."""
     model: str | None
@@ -25,7 +27,7 @@ class Cell:
     (the agent's own choice)."""
     id: str
     """``runner/target``, with the model between them when the matrix chose one: ``sonnet/orders``,
-    ``claude/haiku/gateway``."""
+    ``claude/haiku/gateway``. It is the name of the cell within its suite."""
     settings: Runner = field(compare=False, repr=False)
     """The runner as the mcph.yaml defines it."""
 

@@ -17,10 +17,10 @@ _MAX_PROBLEMS = 10
 
 
 def format_results(results: Sequence[TraceResult]) -> str:
-    """The text for the traces that were checked: one block each, a grid when the runs were made in
+    """The text for the traces that were checked: one block each, a grid for each suite that was run in
     several cells, and a last line when there are several traces."""
     text = "\n\n".join(_block(result) for result in results)
-    if grid := _grid(results):
+    for grid in _grids(results):
         text += "\n\n" + grid
     if len(results) > 1:
         failed = sum(1 for result in results if result.failed)
@@ -38,22 +38,25 @@ def _title(result: TraceResult) -> str:
     return f"Checks of {result.path}" + (f" ({', '.join(details)})" if details else "")
 
 
-def _grid(results: Sequence[TraceResult]) -> str | None:
-    """Which task passed in which cell, side by side. Only when there are several cells to compare."""
+def _grids(results: Sequence[TraceResult]) -> list[str]:
+    """Which task passed in which cell, side by side: one grid for each suite that was run in several cells."""
     runs = [(result, result.cell) for result in results if result.cell is not None]
-    cells = list(dict.fromkeys(cell.id for _, cell in runs))
-    if len(cells) < 2:
-        return None
-    verdicts = {(result.suite, result.task, cell.id): "FAIL" if result.failed else "OK" for result, cell in runs}
-    rows = list(dict.fromkeys((result.suite, result.task) for result, _ in runs))
-    labels = [f"{suite} {task}" for suite, task in rows]
-    width = max(len(label) for label in labels)
-    widths = [max(len(cell), 4) for cell in cells]
-    lines = ["Results of each task in each cell:", _row("", [(cell, w) for cell, w in zip(cells, widths, strict=True)], width)]
-    for (suite, task), label in zip(rows, labels, strict=True):
-        marks = [(verdicts[(suite, task, cell)], w) for cell, w in zip(cells, widths, strict=True)]
-        lines.append(_row(label, marks, width))
-    return "\n".join(lines)
+    grids = []
+    for suite in dict.fromkeys(cell.suite for _, cell in runs):
+        mine = [(result, cell) for result, cell in runs if cell.suite == suite]
+        cells = list(dict.fromkeys(cell.id for _, cell in mine))
+        if len(cells) < 2:
+            continue
+        tasks = list(dict.fromkeys(result.task or "" for result, _ in mine))
+        verdicts = {(result.task or "", cell.id): "FAIL" if result.failed else "OK" for result, cell in mine}
+        width = max(len(task) for task in tasks)
+        widths = [max(len(cell), 4) for cell in cells]
+        lines = [f"Results of each task of {suite} in each cell:", _row("", [(cell, w) for cell, w in zip(cells, widths, strict=True)], width)]
+        for task in tasks:
+            marks = [(verdicts[(task, cell)], w) for cell, w in zip(cells, widths, strict=True)]
+            lines.append(_row(task, marks, width))
+        grids.append("\n".join(lines))
+    return grids
 
 
 def _row(label: str, columns: list[tuple[str, int]], width: int) -> str:

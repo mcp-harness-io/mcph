@@ -1,8 +1,12 @@
 {
   "$defs": {
     "CellEntry": {
-      "description": "One way the tasks were run: a runner, a model and a target (a cell of the matrix).",
+      "description": "One way the tasks of a suite were run: a runner, a model and a target (a cell of its matrix).",
       "properties": {
+        "suite": {
+          "title": "Suite",
+          "type": "string"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -29,6 +33,7 @@
         }
       },
       "required": [
+        "suite",
         "id",
         "runner",
         "target"

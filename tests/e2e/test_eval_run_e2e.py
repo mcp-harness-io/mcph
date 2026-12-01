@@ -1,4 +1,4 @@
-"""End-to-end tests: ``mcph eval`` runs the tasks of suites with an agent, in the cells of a matrix.
+"""End-to-end tests: ``mcph eval`` runs the suites of ``evals`` with an agent, in the cells of their matrices.
 
 The agent is a real process that connects to a real server (the demo server) through the MCP
 configuration that mcph writes, so the proxy, the trace, the process group and the checks all work
@@ -6,7 +6,7 @@ as they do in life. One agent is a small program of this directory (``fake_agent
 stand-in for ``claude`` (``fake_claude.py``) that writes what the real one writes, so that the sandbox
 of ``preset: claude`` is tested without the real program, its login, or its cost.
 
-How the tasks are run is the ``eval:`` section of ``mcph.yaml``; the suites say only what to check.
+How a suite is run is its entry in ``evals`` of ``mcph.yaml``; the suite file says only what to check.
 """
 
 import json
@@ -29,13 +29,16 @@ FAKE_AGENT = HERE / "fake_agent.py"
 FAKE_CLAUDE = HERE / "fake_claude.py"
 PROGRAM = Path(sys.executable).name
 """What the report calls the agent: the name of the interpreter that runs the small one (``python``, ``python3``...)."""
+SUITE = "order-tracking"
+"""The name of the suite that most of the tests run."""
 
 
-def write_suite(project, name: str = "suite.yaml", **suite) -> str:
-    path = project.root / name
+def write_suite(project, name: str = SUITE, **suite) -> str:
+    """Write the file of a suite, ``suites/<name>.yaml``, and give its name (the entry is up to ``configure``)."""
+    path = project.root / "suites" / f"{name}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(suite))
-    return str(path)
+    return name
 
 
 def agent(*extra: str, timeout: float = 90) -> dict:
@@ -43,9 +46,14 @@ def agent(*extra: str, timeout: float = 90) -> dict:
     return {"command": [sys.executable, str(FAKE_AGENT), "{mcp_config}", *extra], "timeout": timeout}
 
 
-def configure(project, *, runners: dict, servers: list | None = None, **options) -> None:
-    """Write ``mcph.yaml``: the demo server (as ``orders``, unless there are others) and an ``eval`` section."""
-    project.write_config(*(servers or [project.demo_server("orders")]), eval={"runners": runners, **options})
+def entry(runners: dict, name: str = SUITE, **options) -> dict:
+    """The entry of a suite in ``evals``: its name, the path of its file, and how it is run."""
+    return {"name": name, "path": f"suites/{name}.yaml", "runners": runners, **options}
+
+
+def configure(project, *, runners: dict, servers: list | None = None, name: str = SUITE, **options) -> None:
+    """Write ``mcph.yaml``: the demo server (as ``orders``, unless there are others) and one suite."""
+    project.write_config(*(servers or [project.demo_server("orders")]), evals=[entry(runners, name, **options)])
 
 
 def two_servers(project) -> list:
@@ -98,15 +106,15 @@ def test_a_task_is_run_with_an_agent_that_uses_the_server_and_its_session_is_che
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 0, result.output
-    assert "mcph eval: 1 run: 1 cell (agent/orders) x 1 task" in result.output
-    assert f"mcph eval: [1/1] agent/orders suite lookup: running {PROGRAM}" in result.output
-    assert "mcph eval: [1/1] agent/orders suite lookup: done in " in result.output
-    assert "(suite suite, task lookup, cell agent/orders)" in result.output
+    assert "mcph eval: 1 run: order-tracking: 1 cell (agent/orders) x 1 task" in result.output
+    assert f"mcph eval: [1/1] agent/orders order-tracking lookup: running {PROGRAM}" in result.output
+    assert "mcph eval: [1/1] agent/orders order-tracking lookup: done in " in result.output
+    assert "(suite order-tracking, task lookup, cell agent/orders)" in result.output
     for line in ("OK     agent_finished", "OK     expect_tools", "OK     forbid_tools", "OK     max_tool_calls", "OK     answer"):
         assert line in result.output
     assert "  answer: answer: used get_order, list_orders of 2 tools" in result.output
     assert result.output.rstrip().endswith("passed, 2 off.")
-    assert "Results of each task in each cell" not in result.output  # one cell: nothing to compare
+    assert "Results of each task" not in result.output  # one cell: nothing to compare
 
 
 def test_the_session_is_recorded_in_a_trace_next_to_mcph_yaml_that_is_kept_out_of_version_control(project):
@@ -116,7 +124,7 @@ def test_the_session_is_recorded_in_a_trace_next_to_mcph_yaml_that_is_kept_out_o
     result = project.mcph("eval", suite)
 
     (trace,) = traces(project)
-    assert trace.name.endswith("-agent_orders-suite-lookup-1042.jsonl")
+    assert trace.name.endswith("-order-tracking-agent_orders-lookup-1042.jsonl")
     events = read_trace(trace)
     assert is_complete(events) and check_trace(events) == []
     methods = [e.method for e in events if getattr(e, "method", None)]
@@ -136,7 +144,7 @@ def test_every_task_gets_its_own_session_and_the_tasks_run_one_after_the_other(p
 
     assert result.exit_code == 1  # `second` expects a tool that the agent did not call
     assert [t.name.rsplit("-", 1)[-1] for t in traces(project)] == ["first.jsonl", "second.jsonl", "third.jsonl"]
-    assert result.output.index("suite first: running") < result.output.index("suite second: running") < result.output.index("suite third: running")
+    assert result.output.index("order-tracking first: running") < result.output.index("order-tracking second: running") < result.output.index("order-tracking third: running")
     assert "FAIL   expect_tools: list_orders was not called" in result.output
     assert result.output.rstrip().endswith("1 of 3 traces failed.")
 
@@ -149,7 +157,7 @@ def test_one_task_can_be_run_by_its_id(project):
 
     assert result.exit_code == 0, result.output
     assert [t.name.rsplit("-", 1)[-1] for t in traces(project)] == ["second.jsonl"]
-    assert "suite first" not in result.output
+    assert "order-tracking first" not in result.output
 
 
 def test_the_agent_runs_in_an_empty_directory_and_the_prompt_is_for_the_command(project):
@@ -234,19 +242,22 @@ def test_a_matrix_of_runners_runs_every_task_in_every_cell_and_the_text_compares
     result, report = report_of(project, suite)
 
     assert result.exit_code == 1  # `lazy` did not call get_order
-    assert "mcph eval: 2 runs: 2 cells (direct/orders, lazy/orders) x 1 task" in result.output
-    assert "(suite suite, task lookup, cell direct/orders)" in result.output
-    assert "(suite suite, task lookup, cell lazy/orders)" in result.output
-    grid = result.output.split("Results of each task in each cell:")[1]
+    assert "mcph eval: 2 runs: order-tracking: 2 cells (direct/orders, lazy/orders) x 1 task" in result.output
+    assert "(suite order-tracking, task lookup, cell direct/orders)" in result.output
+    assert "(suite order-tracking, task lookup, cell lazy/orders)" in result.output
+    grid = result.output.split("Results of each task of order-tracking in each cell:")[1]
     assert "direct/orders  lazy/orders" in grid
-    assert re.search(r"suite lookup\s+OK\s+FAIL", grid)
+    assert re.search(r"lookup\s+OK\s+FAIL", grid)
     assert result.output.rstrip().endswith("1 of 2 traces failed.")
-    assert sorted(t.name.split("-", 2)[-1] for t in traces(project)) == ["direct_orders-suite-lookup.jsonl", "lazy_orders-suite-lookup.jsonl"]
+    assert sorted(t.name.split("-", 2)[-1] for t in traces(project)) == [
+        "order-tracking-direct_orders-lookup.jsonl",
+        "order-tracking-lazy_orders-lookup.jsonl",
+    ]
     assert [c["id"] for c in report["cells"]] == ["direct/orders", "lazy/orders"]
-    assert report["cells"][0] == {"id": "direct/orders", "runner": "direct", "target": "orders"}
+    assert report["cells"][0] == {"suite": "order-tracking", "id": "direct/orders", "runner": "direct", "target": "orders"}
     assert [(r["cell"], r["suite"], r["task"], r["passed"]) for r in report["results"]] == [
-        ("direct/orders", "suite", "lookup", True),
-        ("lazy/orders", "suite", "lookup", False),
+        ("direct/orders", "order-tracking", "lookup", True),
+        ("lazy/orders", "order-tracking", "lookup", False),
     ]
 
 
@@ -305,7 +316,7 @@ def test_the_flags_choose_the_runners_and_the_targets_instead_of_the_matrix(proj
     result = project.mcph("eval", suite, "--runner", "b", "--target", "orders")
 
     assert result.exit_code == 0, result.output
-    assert "mcph eval: 1 run: 1 cell (b/orders) x 1 task" in result.output
+    assert "mcph eval: 1 run: order-tracking: 1 cell (b/orders) x 1 task" in result.output
 
 
 def test_a_combination_that_the_matrix_excludes_is_not_run(project):
@@ -320,9 +331,9 @@ def test_a_combination_that_the_matrix_excludes_is_not_run(project):
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 0, result.output
-    assert "3 runs: 3 cells (a/orders, a/gateway, b/orders) x 1 task" in result.output
-    grid = result.output.split("Results of each task in each cell:")[1]
-    assert re.search(r"suite lookup\s+OK\s+OK\s+OK", grid)
+    assert "3 runs: order-tracking: 3 cells (a/orders, a/gateway, b/orders) x 1 task" in result.output
+    grid = result.output.split("Results of each task of order-tracking in each cell:")[1]
+    assert re.search(r"lookup\s+OK\s+OK\s+OK", grid)
 
 
 def test_the_junit_xml_of_a_matrix_says_which_cell_each_suite_is(project):
@@ -337,50 +348,113 @@ def test_the_junit_xml_of_a_matrix_says_which_cell_each_suite_is(project):
     suites = ET.parse(junit).getroot().findall("testsuite")
     properties = [{p.get("name"): p.get("value") for p in s.iter("property")} for s in suites]
     assert [(p["suite"], p["task"], p["cell"], p["runner"], p["model"], p["target"]) for p in properties] == [
-        ("suite", "lookup", "agent/small/orders", "agent", "small", "orders"),
-        ("suite", "lookup", "agent/large/orders", "agent", "large", "orders"),
+        ("order-tracking", "lookup", "agent/small/orders", "agent", "small", "orders"),
+        ("order-tracking", "lookup", "agent/large/orders", "agent", "large", "orders"),
     ]
 
 
-# --- where the suites are ------------------------------------------------------------------------------------------------------------
+# --- several suites, each with its own target, runners and matrix --------------------------------------------------------------------------
 
 
-def test_without_a_suite_the_suites_of_the_evals_directory_are_run_and_a_task_is_named_with_its_suite(project):
-    configure(project, runners={"agent": agent("--call", "get_order")})
-    write_suite(project, "evals/orders/lookup.yaml", tasks=[task("t", expect_tools=["orders.get_order"])])
-    write_suite(project, "evals/refunds.yaml", tasks=[task("t")])
+def suites_of_two_businesses(project, **tracking) -> None:
+    """``order-tracking`` (a matrix of two runners, against ``orders``) and ``invoicing`` (one runner, against ``billing``)."""
+    project.write_config(
+        *two_servers(project),
+        evals=[
+            entry(
+                {"direct": agent("--call", "get_order"), "lazy": agent("--call", "list_orders")},
+                "order-tracking",
+                target="orders",
+                matrix={"runner": ["direct", "lazy"]},
+                **tracking,
+            ),
+            entry({"payments": agent("--call", "pay")}, "invoicing", target="billing"),
+        ],
+    )
+    write_suite(project, "order-tracking", tasks=[task("lookup", expect_tools=["orders.get_order"])])
+    write_suite(project, "invoicing", tasks=[task("pay-an-invoice", prompt="Pay invoice 7.", expect_tools=["billing.pay"])])
+
+
+def test_every_suite_is_run_with_its_own_target_runners_and_matrix_and_has_its_own_grid(project):
+    suites_of_two_businesses(project)
+
+    result, report = report_of(project)
+
+    assert result.exit_code == 1  # `lazy` did not call get_order
+    assert "mcph eval: 3 runs: order-tracking: 2 cells (direct/orders, lazy/orders) x 1 task; invoicing: 1 cell (payments/billing) x 1 task" in result.output
+    assert result.output.count("Results of each task of ") == 1 and "Results of each task of order-tracking in each cell:" in result.output
+    assert [(r["suite"], r["cell"], r["task"], r["passed"]) for r in report["results"]] == [
+        ("order-tracking", "direct/orders", "lookup", True),
+        ("order-tracking", "lazy/orders", "lookup", False),
+        ("invoicing", "payments/billing", "pay-an-invoice", True),
+    ]
+    assert [(c["suite"], c["id"], c["target"]) for c in report["cells"]] == [
+        ("order-tracking", "direct/orders", "orders"),
+        ("order-tracking", "lazy/orders", "orders"),
+        ("invoicing", "payments/billing", "billing"),
+    ]
+    assert [t.name.split("-", 2)[-1] for t in traces(project)] == [
+        "invoicing-payments_billing-pay-an-invoice.jsonl",
+        "order-tracking-direct_orders-lookup.jsonl",
+        "order-tracking-lazy_orders-lookup.jsonl",
+    ]
+
+
+def test_a_suite_can_be_run_alone_by_its_name_and_the_others_are_not_run(project):
+    suites_of_two_businesses(project)
+
+    result, report = report_of(project, "invoicing")
+
+    assert result.exit_code == 0, result.output
+    assert [r["suite"] for r in report["results"]] == ["invoicing"] and len(traces(project)) == 1
+    assert "order-tracking" not in result.output
+
+
+def test_the_suites_are_run_in_the_order_they_are_named(project):
+    suites_of_two_businesses(project)
+
+    _, report = report_of(project, "invoicing", "order-tracking")
+
+    assert [r["suite"] for r in report["results"]] == ["invoicing", "order-tracking", "order-tracking"]
+
+
+def test_the_same_file_can_be_run_in_two_ways_as_two_suites(project):
+    project.write_config(
+        *two_servers(project),
+        evals=[
+            entry({"agent": agent("--call-like", "get_order")}, "order-tracking-direct", target="orders"),
+            entry({"agent": agent("--call-like", "get_order")}, "order-tracking-gateway", target="gateway"),
+        ],
+    )
+    for name in ("order-tracking-direct", "order-tracking-gateway"):
+        write_suite(project, name, tasks=[task(expect_tools=["orders.get_order"])])
 
     result, report = report_of(project)
 
     assert result.exit_code == 0, result.output
-    assert "mcph eval: 2 runs: 1 cell (agent/orders) x 2 tasks" in result.output
-    assert [(r["suite"], r["task"]) for r in report["results"]] == [("evals/orders/lookup", "t"), ("evals/refunds", "t")]
-    assert [t.name.split("-", 2)[-1] for t in traces(project)] == [  # the same task id in two suites: two traces
-        "agent_orders-evals_orders_lookup-t.jsonl",
-        "agent_orders-evals_refunds-t.jsonl",
+    assert [(r["suite"], r["cell"]) for r in report["results"]] == [
+        ("order-tracking-direct", "agent/orders"),
+        ("order-tracking-gateway", "agent/gateway"),
     ]
 
 
-def test_the_suites_that_mcph_yaml_names_are_run_relative_to_it(project):
-    configure(project, runners={"agent": agent("--call", "get_order")}, suites=["checks/*.yaml", "single.yaml"])
-    write_suite(project, "checks/one.yaml", tasks=[task("a")])
-    write_suite(project, "checks/two.yml", tasks=[task("b")])  # a glob of *.yaml does not find a .yml
-    write_suite(project, "single.yaml", tasks=[task("c")])
+def test_the_flags_apply_to_the_matrix_of_every_suite_that_is_run(project):
+    suites_of_two_businesses(project)
 
-    _, report = report_of(project)
-
-    assert [(r["suite"], r["task"]) for r in report["results"]] == [("checks/one", "a"), ("single", "c")]
-
-
-def test_a_directory_that_is_given_is_searched_for_suites(project):
-    configure(project, runners={"agent": agent("--call", "get_order")})
-    write_suite(project, "elsewhere/deep/one.yaml", tasks=[task("a")])
-    write_suite(project, "elsewhere/.hidden/skipped.yaml", tasks=[task("b")])
-
-    result, report = report_of(project, str(project.root / "elsewhere"))
+    result = project.mcph("eval", "order-tracking", "--runner", "direct")
 
     assert result.exit_code == 0, result.output
-    assert [(r["suite"], r["task"]) for r in report["results"]] == [("elsewhere/deep/one", "a")]
+    assert "mcph eval: 1 run: order-tracking: 1 cell (direct/orders) x 1 task" in result.output
+
+
+def test_a_runner_that_one_of_the_suites_has_not_is_refused_naming_that_suite(project):
+    suites_of_two_businesses(project)
+
+    result = project.mcph("eval", "--runner", "direct")
+
+    assert result.exit_code == 2
+    assert "'direct' is not a runner of the suite 'invoicing' (known: payments)" in result.output
+    assert traces(project) == []
 
 
 # --- the files ------------------------------------------------------------------------------------------------------------
@@ -472,13 +546,23 @@ def test_a_program_that_the_agent_leaves_behind_is_stopped_after_it(project, tmp
 # --- what cannot start --------------------------------------------------------------------------------------------------------
 
 
-def test_without_a_runner_in_mcph_yaml_nothing_can_run(project):
+def test_without_evals_in_mcph_yaml_nothing_can_run(project):
     project.write_config(project.demo_server("orders"))
+
+    result = project.mcph("eval")
+
+    assert result.exit_code == 2
+    assert "there are no evals in mcph.yaml: add `evals:` with a suite" in result.output
+    assert traces(project) == []
+
+
+def test_a_suite_without_a_runner_cannot_run(project):
+    project.write_config(project.demo_server("orders"), evals=[entry({})])
 
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "there is no runner to run an agent with" in result.output
+    assert "the suite 'order-tracking' has no runner to run an agent with: add `runners:` to it in mcph.yaml" in result.output
     assert traces(project) == []
 
 
@@ -489,7 +573,7 @@ def test_several_runners_and_none_that_is_the_default_cannot_run_without_a_choic
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "there are several runners and none is the default" in result.output
+    assert "the suite 'order-tracking' has several runners and none is the default" in result.output
     assert traces(project) == []
 
 
@@ -511,7 +595,7 @@ def test_a_runner_or_a_target_that_does_not_exist_is_refused_before_anything_is_
     unknown_target = project.mcph("eval", suite, "--target", "billing")
 
     assert unknown_runner.exit_code == 2
-    assert "'ghost' is not a runner of eval.runners in mcph.yaml (known: agent)" in unknown_runner.output
+    assert "'ghost' is not a runner of the suite 'order-tracking' (known: agent)" in unknown_runner.output
     assert unknown_target.exit_code == 2
     assert "the target 'billing' is not a server of mcph.yaml (known: orders, and gateway" in unknown_target.output
     assert traces(project) == []
@@ -523,7 +607,7 @@ def test_a_target_that_mcph_yaml_names_but_does_not_have_is_an_error_of_the_file
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "eval: the target 'billing' is not a server of this file (known: orders, and gateway for all of them)" in result.output
+    assert "evals: the target 'billing' of the suite 'order-tracking' is not a server of this file (known: orders, and gateway for all of them)" in result.output
 
 
 def test_a_task_without_a_prompt_cannot_be_run(project):
@@ -533,7 +617,7 @@ def test_a_task_without_a_prompt_cannot_be_run(project):
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "there is nothing to ask the agent: the task suite:b has no `prompt`" in result.output
+    assert "there is nothing to ask the agent: the task order-tracking:b has no `prompt`" in result.output
     assert traces(project) == []  # nothing was run
 
 
@@ -542,7 +626,7 @@ def test_suites_without_tasks_have_nothing_to_run(project):
 
     result = project.mcph("eval", write_suite(project))
 
-    assert result.exit_code == 2 and "the suites have no tasks to run" in result.output
+    assert result.exit_code == 2 and "order-tracking has no tasks to run" in result.output
 
 
 def test_a_task_that_no_suite_has_is_refused(project):
@@ -552,7 +636,7 @@ def test_a_task_that_no_suite_has_is_refused(project):
     result = project.mcph("eval", suite, "--task", "b")
 
     assert result.exit_code == 2
-    assert "the suites have no task 'b' (known: a)" in result.output
+    assert "order-tracking has no task 'b' (known: a)" in result.output
 
 
 def test_a_command_that_is_not_there_is_refused_before_anything_is_run(project):
@@ -577,13 +661,25 @@ def test_a_model_that_a_command_wants_and_nothing_gives_is_refused_before_anythi
     assert traces(project) == []
 
 
-def test_there_are_no_suites_to_run_when_none_is_given_or_named_and_there_is_no_evals_directory(project):
+def test_a_suite_whose_file_is_not_there_is_refused_with_the_path_it_was_looked_for_at(project):
     configure(project, runners={"agent": agent()})
 
     result = project.mcph("eval")
 
     assert result.exit_code == 2
-    assert "there are no suites to run" in result.output and "no `evals` directory" in result.output
+    assert f"Suite file not found: {project.root / 'suites' / 'order-tracking.yaml'}" in result.output
+    assert traces(project) == []
+
+
+def test_a_suite_that_is_not_in_mcph_yaml_is_refused_with_the_ones_that_are(project):
+    configure(project, runners={"agent": agent()})
+    write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval", "invoicing")
+
+    assert result.exit_code == 2
+    assert "no suite named 'invoicing' in evals of mcph.yaml (known: order-tracking)" in result.output
+    assert traces(project) == []
 
 
 def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(project):
@@ -593,7 +689,7 @@ def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(projec
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "runner: not part of a suite" in result.output and "`eval:` section of mcph.yaml" in result.output
+    assert "runner: not part of a suite" in result.output and "the entry of the suite in `evals:` of mcph.yaml" in result.output
 
 
 def test_a_command_that_never_uses_the_configuration_is_an_error_of_mcph_yaml(project):
@@ -602,7 +698,7 @@ def test_a_command_that_never_uses_the_configuration_is_an_error_of_mcph_yaml(pr
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "eval.runners.agent: the `command` never uses {mcp_config}" in result.output
+    assert "evals[0].runners.agent: the `command` never uses {mcp_config}" in result.output
 
 
 def test_a_claude_command_without_strict_mcp_config_is_an_error_of_mcph_yaml(project):
@@ -679,7 +775,7 @@ def test_claude_is_run_in_the_sandbox_with_the_prompt_on_its_input_in_an_empty_d
     assert Path(log["cwd"]).name.startswith("mcph-eval-") and not Path(log["cwd"]).exists()  # an empty directory, removed after
     assert "ran claude in " in result.output and ", 3 turns, $0.0123" in result.output
     assert "  answer: Order 1042 is in transit." in result.output
-    assert "mcph eval: 1 run: 1 cell (claude/orders) x 1 task; the runs of claude cost at most $0.50" in result.output
+    assert "mcph eval: 1 run: order-tracking: 1 cell (claude/orders) x 1 task; the runs of claude cost at most $0.50" in result.output
 
 
 def test_a_matrix_of_models_runs_claude_with_each_of_them(project, fake_claude, monkeypatch):
@@ -689,7 +785,7 @@ def test_a_matrix_of_models_runs_claude_with_each_of_them(project, fake_claude, 
     result, report = report_of(project, suite, "--model", "haiku,sonnet")
 
     assert result.exit_code == 0, result.output
-    assert "2 runs: 2 cells (claude/orders, claude/sonnet/orders) x 1 task; the runs of claude cost at most $1.00" in result.output
+    assert "2 runs: order-tracking: 2 cells (claude/orders, claude/sonnet/orders) x 1 task; the runs of claude cost at most $1.00" in result.output
     commands = [r["run"]["command"] for r in report["results"]]
     assert [c[c.index("--model") + 1] for c in commands] == ["haiku", "sonnet"]
     assert [c["model"] for c in report["cells"]] == ["haiku", "sonnet"]  # haiku is the model of the runner: it is not in the id

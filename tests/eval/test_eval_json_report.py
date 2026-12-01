@@ -353,23 +353,32 @@ def test_the_schema_has_the_run_of_a_trace():
 
 
 def test_a_run_says_which_suite_and_which_cell_it_was_and_the_report_lists_the_cells_once():
-    one, two = cell("sonnet"), cell("haiku", model="small")
+    one, two = cell("sonnet", suite="order-tracking"), cell("haiku", model="small", suite="order-tracking")
 
     report = written(
-        result(passed("a"), suite="evals/orders", task="t1", run=record(), cell=one),
-        result(passed("a"), suite="evals/orders", task="t2", run=record(), cell=one),
-        result(failed("a", "x"), suite="evals/orders", task="t1", run=record(), cell=two),
+        result(passed("a"), suite="order-tracking", task="t1", run=record(), cell=one),
+        result(passed("a"), suite="order-tracking", task="t2", run=record(), cell=one),
+        result(failed("a", "x"), suite="order-tracking", task="t1", run=record(), cell=two),
     )
 
     assert report["cells"] == [
-        {"id": "sonnet/orders", "runner": "sonnet", "target": "orders"},
-        {"id": "haiku/small/orders", "runner": "haiku", "target": "orders", "model": "small"},
+        {"suite": "order-tracking", "id": "sonnet/orders", "runner": "sonnet", "target": "orders"},
+        {"suite": "order-tracking", "id": "haiku/small/orders", "runner": "haiku", "target": "orders", "model": "small"},
     ]
     assert [(e["suite"], e["task"], e["cell"]) for e in report["results"]] == [
-        ("evals/orders", "t1", "sonnet/orders"),
-        ("evals/orders", "t2", "sonnet/orders"),
-        ("evals/orders", "t1", "haiku/small/orders"),
+        ("order-tracking", "t1", "sonnet/orders"),
+        ("order-tracking", "t2", "sonnet/orders"),
+        ("order-tracking", "t1", "haiku/small/orders"),
     ]
+
+
+def test_suites_have_runners_of_their_own_so_the_same_cell_id_of_two_suites_is_two_cells():
+    report = written(
+        result(passed("a"), suite="order-tracking", task="t", run=record(), cell=cell("sonnet", suite="order-tracking")),
+        result(passed("a"), suite="returns", task="t", run=record(), cell=cell("sonnet", suite="returns")),
+    )
+
+    assert [(c["suite"], c["id"]) for c in report["cells"]] == [("order-tracking", "sonnet/orders"), ("returns", "sonnet/orders")]
 
 
 def test_a_recorded_trace_has_no_cell_and_the_report_has_no_cells():
@@ -381,13 +390,14 @@ def test_a_recorded_trace_has_no_cell_and_the_report_has_no_cells():
 
 def test_the_cells_and_the_suite_of_a_run_read_back_into_what_they_were():
     built = build_run_report(
-        [result(passed("a"), suite="s", task="t", run=record(), cell=cell("c", model="m", target="gateway"))], now=NOW
+        [result(passed("a"), suite="s", task="t", run=record(), cell=cell("c", model="m", target="gateway", suite="s"))], now=NOW
     )
 
     read = RunReport.model_validate_json(format_run_report(built))
 
     assert read == built
-    assert read.cells[0].id == "c/m/gateway" and read.cells[0].model == "m" and read.results[0].cell == "c/m/gateway"
+    assert (read.cells[0].suite, read.cells[0].id, read.cells[0].model) == ("s", "c/m/gateway", "m")
+    assert read.results[0].cell == "c/m/gateway"
 
 
 def test_a_reader_ignores_what_it_does_not_know_of_a_cell():
@@ -400,6 +410,6 @@ def test_a_reader_ignores_what_it_does_not_know_of_a_cell():
 def test_the_schema_has_the_cells_and_the_suite_and_the_cell_of_a_trace():
     schema = report_json_schema()
 
-    assert set(schema["$defs"]["CellEntry"]["required"]) == {"id", "runner", "target"}
+    assert set(schema["$defs"]["CellEntry"]["required"]) == {"suite", "id", "runner", "target"}
     assert {"suite", "cell"} <= set(schema["$defs"]["TraceEntry"]["properties"])
     assert "cells" in schema["properties"] and "suite" not in schema["properties"]

@@ -1,14 +1,14 @@
 """``mcph eval``: run tasks against a server with an agent, and hold what a trace says against checks.
 
-``suite`` reads the YAML files that say which checks to apply and what a task expects (``load_suites``
-finds them in a directory), ``checks`` has the checks and runs them on what ``mcph.trace.analyze`` made
-of a trace, ``run`` does it for traces on disk, and ``report`` writes the result as text.
+``suite`` reads the YAML files that say which checks to apply and what a task expects, ``checks`` has the
+checks and runs them on what ``mcph.trace.analyze`` made of a trace, ``run`` does it for traces on disk,
+and ``report`` writes the result as text.
 
-How the tasks are run is the ``eval:`` section of ``mcph.yaml``: ``config`` (the runners, the matrix, and
-the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent). ``live`` runs the
-tasks of the suites in every cell (``agent`` runs the command, ``claude`` is the sandboxed ``claude -p``).
-``json_report`` and ``junit`` write the results as files (``output``), the first so that it can be read
-back (``docs/run-report.md``). ``docs/eval-suites.md`` describes it all.
+How the tasks are run is the entry of each suite in ``evals`` of ``mcph.yaml``: ``config`` (the runners,
+the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
+``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
+the sandboxed ``claude -p``). ``json_report`` and ``junit`` write the results as files (``output``), the
+first so that it can be read back (``docs/run-report.md``). ``docs/eval-suites.md`` describes it all.
 """
 
 from mcph.eval.checks import (
@@ -50,7 +50,6 @@ from mcph.eval.suite import (
     SuiteFile,
     Task,
     load_suite,
-    load_suites,
 )
 
 __all__ = [
@@ -85,7 +84,6 @@ __all__ = [
     "format_run_report",
     "format_results",
     "load_suite",
-    "load_suites",
     "matches",
     "report_json_schema",
     "run_checks",

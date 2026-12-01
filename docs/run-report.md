@@ -30,9 +30,9 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `session_id` | string | The session id of the trace (see the [trace format](trace-format.md)). |
 | `started` | string | When the session of the trace started (UTC, as `created`). |
 | `duration_ms` | number | How long the session lasted. |
-| `suite` | string | The suite whose checks the trace was held against. For a run, the path of its file without the suffix, relative to the directory of `mcph.yaml` when it is inside it (`evals/orders`); for a recorded trace, the path as it was given. Missing when the trace was held against none. |
+| `suite` | string | The suite whose checks the trace was held against. For a run, its `name` in `evals` of `mcph.yaml`; for a recorded trace, the name or the path of the suite file as it was given. Missing when the trace was held against none. |
 | `task` | string | The task whose expectations the trace was held against. Missing when there was none. |
-| `cell` | string | The `id` of the cell (see `cells`) that the run was made in. Missing for a recorded trace. |
+| `cell` | string | The `id` of the cell that the run was made in (see `cells`; with the `suite` of this result it tells the cell). Missing for a recorded trace. |
 | `passed` | boolean | No check of this trace failed. |
 | `counts` | object | How many checks ended each way: `passed`, `failed`, `skipped`, `off`. |
 | `settings` | object | What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found. |
@@ -41,12 +41,13 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 
 ### A cell
 
-A cell is one way of running the suites: a runner, a model and a target (see [Evaluating a server](eval-suites.md)). Every task of every suite is run once in each cell.
+A cell is one way of running a suite: a runner, a model and a target (see [Evaluating a server](eval-suites.md)). Every task of a suite is run once in each cell of its matrix. Every suite has runners and a matrix of its own, so two suites may have a cell with the same `id` that is not the same cell.
 
 | Field | Type | Meaning |
 |---|---|---|
+| `suite` | string | The name of the suite whose cell it is. |
 | `id` | string | `runner/target`, with the model between them when the matrix chose one: `sonnet/orders`, `claude/haiku/gateway`. The `cell` of a result refers to it. |
-| `runner` | string | The name of the runner in `eval.runners` of `mcph.yaml`. |
+| `runner` | string | The name of the runner in the `runners` of the suite in `mcph.yaml`. |
 | `target` | string | The server the agent got, or `gateway`. |
 | `model` | string | The model the agent was asked to use: the one the matrix chose, else the one the runner has. Missing when none was asked for (the agent's own choice). |
 
@@ -110,7 +111,7 @@ A trace held against one task, shortened to four of its checks:
       "session_id": "20261130T101503Z-3f9a1c",
       "started": "2026-11-30T10:15:03.422Z",
       "duration_ms": 150.0,
-      "suite": "evals/orders.yaml",
+      "suite": "suites/order-tracking.yaml",
       "passed": false,
       "counts": {
         "passed": 1,
@@ -158,17 +159,17 @@ A trace held against one task, shortened to four of its checks:
 }
 ```
 
-A run that mcph made, in the second of two cells, shortened to what tells the cells apart:
+Runs that mcph made, of a suite with two cells, shortened to what tells the cells apart:
 
 ```json
 {
   "cells": [
-    {"id": "sonnet/orders", "runner": "sonnet", "target": "orders", "model": "sonnet"},
-    {"id": "haiku/orders", "runner": "haiku", "target": "orders", "model": "haiku"}
+    {"suite": "order-cancellation", "id": "sonnet/orders", "runner": "sonnet", "target": "orders", "model": "sonnet"},
+    {"suite": "order-cancellation", "id": "haiku/orders", "runner": "haiku", "target": "orders", "model": "haiku"}
   ],
   "results": [
-    {"suite": "evals/orders", "task": "order-status", "cell": "sonnet/orders", "passed": true},
-    {"suite": "evals/orders", "task": "order-status", "cell": "haiku/orders", "passed": false}
+    {"suite": "order-cancellation", "task": "cancel-after-shipping", "cell": "sonnet/orders", "passed": false},
+    {"suite": "order-cancellation", "task": "cancel-after-shipping", "cell": "haiku/orders", "passed": true}
   ]
 }
 ```

@@ -1,12 +1,10 @@
 """The suite file: what it may say, and what it is made of when it says nothing."""
 
-import re
 import textwrap
-from pathlib import Path
 
 import pytest
 
-from mcph.eval import DEFAULT_MAX_REPEATS, CheckSettings, EvalError, Suite, load_suite, load_suites
+from mcph.eval import DEFAULT_MAX_REPEATS, CheckSettings, EvalError, Suite, load_suite
 
 
 def suite_file(tmp_path, text: str):
@@ -356,7 +354,7 @@ def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(tmp_pa
     message = problem_with(tmp_path, f"{key}: {{}}\ntasks: []\n")
 
     assert f"{key}: not part of a suite, which says what to check" in message
-    assert "`eval:` section of mcph.yaml" in message and "docs/eval-suites.md" in message
+    assert "the entry of the suite in `evals:` of mcph.yaml" in message and "docs/eval-suites.md" in message
 
 
 def test_every_key_that_is_misplaced_is_named(tmp_path):
@@ -374,133 +372,3 @@ def test_a_task_has_a_prompt_that_is_not_empty(tmp_path):
 def test_the_agent_finishing_is_a_check_that_is_on_unless_it_is_switched_off(tmp_path):
     assert CheckSettings().agent_finished is True
     assert loaded(tmp_path, "checks: {agent_finished: false}\n").checks.agent_finished is False
-
-
-# --- where the suites are ---------------------------------------------------------------------------------------------------------------------
-
-
-def make(tmp_path, name: str, text: str = "tasks: [{id: a}]\n") -> Path:
-    path = tmp_path / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    return path
-
-
-def names(found) -> list[str]:
-    return [suite.name for suite in found]
-
-
-def test_a_file_is_a_suite_and_is_named_by_its_path_without_the_suffix(tmp_path):
-    make(tmp_path, "evals/orders.yaml", "tasks: [{id: a}, {id: b}]\n")
-
-    (found,) = load_suites(["evals/orders.yaml"], base=tmp_path)
-
-    assert found.name == "evals/orders" and found.path == tmp_path / "evals" / "orders.yaml"
-    assert [task.id for task in found.suite.tasks] == ["a", "b"]
-
-
-def test_a_file_that_is_named_outright_is_read_whatever_its_suffix(tmp_path):
-    make(tmp_path, "suite.txt")
-
-    assert names(load_suites(["suite.txt"], base=tmp_path)) == ["suite"]
-
-
-def test_an_absolute_path_is_taken_as_it_is_and_named_relative_to_the_base_when_it_is_inside_it(tmp_path):
-    project = tmp_path / "project"
-    inside = make(project, "evals/a.yaml")
-    outside = make(tmp_path / "elsewhere", "b.yaml")
-
-    found = load_suites([str(inside), str(outside)], base=project)
-
-    assert names(found) == ["evals/a", str(outside.with_suffix(""))]
-
-
-def test_a_directory_is_searched_for_suites_below_it_in_the_order_of_their_names(tmp_path):
-    make(tmp_path, "evals/b.yaml")
-    make(tmp_path, "evals/a/deep.yml")
-    make(tmp_path, "evals/a.yaml")
-    make(tmp_path, "evals/notes.txt", "not a suite")
-    make(tmp_path, "evals/.hidden/x.yaml")
-    make(tmp_path, "evals/a/.also/y.yaml")
-
-    assert names(load_suites(["evals"], base=tmp_path)) == ["evals/a", "evals/a/deep", "evals/b"]
-
-
-def test_a_glob_finds_the_files_that_match_and_only_suites_by_suffix(tmp_path):
-    make(tmp_path, "checks/one.yaml")
-    make(tmp_path, "checks/two.yml")
-    make(tmp_path, "checks/skip.txt", "x")
-    make(tmp_path, "checks/deep/three.yaml")
-
-    assert names(load_suites(["checks/*.y*ml"], base=tmp_path)) == ["checks/one", "checks/two"]
-    assert names(load_suites(["checks/**/*.yaml"], base=tmp_path)) == ["checks/deep/three", "checks/one"]
-
-
-def test_a_directory_that_is_named_like_a_suite_is_not_one(tmp_path):
-    make(tmp_path, "evals/real.yaml")
-    (tmp_path / "evals" / "folder.yaml").mkdir()
-    make(tmp_path, "evals/folder.yaml/inside.yaml")
-
-    assert names(load_suites(["evals"], base=tmp_path)) == ["evals/folder.yaml/inside", "evals/real"]
-
-
-def test_a_glob_may_use_a_question_mark_and_a_set_of_characters(tmp_path):
-    for name in ("one", "two", "ten", "tea"):
-        make(tmp_path, f"checks/{name}.yaml")
-
-    assert names(load_suites(["checks/t?o.yaml"], base=tmp_path)) == ["checks/two"]
-    assert names(load_suites(["checks/t[wy]o.yaml"], base=tmp_path)) == ["checks/two"]  # a set, and nothing else that makes it a glob
-    assert names(load_suites(["checks/[ot]*.yaml"], base=tmp_path)) == ["checks/one", "checks/tea", "checks/ten", "checks/two"]
-
-
-def test_a_glob_finds_only_files_that_are_suites_by_their_suffix_and_no_directories(tmp_path):
-    make(tmp_path, "checks/one.yaml")
-    make(tmp_path, "checks/notes.txt", "x")
-    (tmp_path / "checks" / "folder.yaml").mkdir()
-
-    assert names(load_suites(["checks/*"], base=tmp_path)) == ["checks/one"]
-    assert names(load_suites(["checks/*.yaml"], base=tmp_path)) == ["checks/one"]
-
-
-def test_a_path_that_reaches_the_base_another_way_is_named_relative_to_it_all_the_same(tmp_path):
-    real = tmp_path / "real"
-    make(real, "evals/a.yaml")
-    link = tmp_path / "link"
-    link.symlink_to(real)
-
-    assert names(load_suites([str(real / "evals" / "a.yaml")], base=link)) == ["evals/a"]
-
-
-def test_a_file_that_is_named_twice_is_read_once_in_the_order_it_was_first_named(tmp_path):
-    make(tmp_path, "evals/a.yaml")
-    make(tmp_path, "evals/b.yaml")
-
-    found = load_suites(["evals/b.yaml", "evals", "evals/a.yaml"], base=tmp_path)
-
-    assert names(found) == ["evals/b", "evals/a"]
-
-
-def test_a_path_that_is_not_there_is_an_error_that_says_where_it_looked(tmp_path):
-    with pytest.raises(EvalError, match=f"Suite file or directory not found: {tmp_path / 'nope.yaml'}"):
-        load_suites(["nope.yaml"], base=tmp_path)
-
-
-@pytest.mark.parametrize("pattern", ["empty", "nothing/*.yaml"])
-def test_a_directory_or_a_glob_without_a_suite_in_it_is_an_error(tmp_path, pattern):
-    (tmp_path / "empty").mkdir()
-    (tmp_path / "nothing").mkdir()
-
-    with pytest.raises(EvalError, match=f"No suite files \\(\\*.yaml\\) in {re.escape(pattern)}"):
-        load_suites([pattern], base=tmp_path)
-
-
-def test_a_file_that_is_not_a_suite_is_an_error_that_names_it(tmp_path):
-    make(tmp_path, "evals/ok.yaml")
-    bad = make(tmp_path, "evals/bad.yaml", "tasks: 5\n")
-
-    with pytest.raises(EvalError, match=f"Invalid suite {re.escape(str(bad))}"):
-        load_suites(["evals"], base=tmp_path)
-
-
-def test_no_pattern_is_no_suite(tmp_path):
-    assert load_suites([], base=tmp_path) == []

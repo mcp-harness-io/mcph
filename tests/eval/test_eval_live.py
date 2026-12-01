@@ -11,36 +11,38 @@ import pytest
 import yaml
 
 from mcph.config import Config, load_config
-from mcph.eval import EvalError, Suite, SuiteFile, Task
+from mcph.eval import EvalError, Suite, Task
 from mcph.eval import live
 from mcph.eval.agent import Finished, TextOutput
 from mcph.eval.claude import ClaudeOutput
-from mcph.eval.live import Target, fill, plan_run, suite_patterns, target_of
+from mcph.eval.live import Target, chosen_suites, fill, plan_run, target_of
 from mcph.trace import TraceWriter, Upstream, analyze, check_trace, is_complete, read_trace
 
 COMMAND = {"command": ["agent", "{mcp_config}"]}
+FILE_KEYS = ("checks", "tasks")
 
 
-def config_of(tmp_path, *names: str, **section) -> Config:
-    """``mcph.yaml`` with these servers (``orders`` when none) and ``section`` as its ``eval`` section."""
+def config_of(tmp_path, *names: str, **suites: dict) -> Config:
+    """``mcph.yaml`` with these servers (``orders`` when none), and the suites that are given by name: each is
+    the settings of its entry in ``evals``, and its ``checks`` and ``tasks`` are written to its suite file."""
     data: dict = {"servers": [{"name": name, "transport": "stdio", "command": "x"} for name in names or ("orders",)]}
-    if section:
-        data["eval"] = section
+    entries = []
+    for name, fields in suites.items():
+        (tmp_path / f"{name}.yaml").write_text(yaml.safe_dump({key: value for key, value in fields.items() if key in FILE_KEYS}))
+        entries.append({"name": name, "path": f"{name}.yaml", **{key: value for key, value in fields.items() if key not in FILE_KEYS}})
+    if entries:
+        data["evals"] = entries
     path = tmp_path / "mcph.yaml"
     path.write_text(yaml.safe_dump(data))
     return load_config(path)
 
 
-def cells_of(config: Config, **flags):
-    return config.eval.plan_cells([server.name for server in config.servers], **flags)
-
-
-def suite_file(name: str = "s", **fields) -> SuiteFile:
-    return SuiteFile(name, Path(f"{name}.yaml"), Suite.model_validate(fields))
-
-
 def tasks(*ids: str) -> list[dict]:
     return [{"id": task_id, "prompt": f"prompt of {task_id}"} for task_id in ids]
+
+
+def plan_of(config: Config, *names: str, **flags):
+    return plan_run(config, chosen_suites(config, names), **flags)
 
 
 @pytest.fixture
@@ -136,166 +138,243 @@ def test_an_empty_argument_stays_empty():
     assert fill("", VALUES) == ""
 
 
-# --- where the suites are ---------------------------------------------------------------------------------------------------------------
+# --- which suites ---------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_suites_that_are_given_are_where_they_are_looked_for_whatever_mcph_yaml_says(tmp_path):
-    config = config_of(tmp_path, runners={"a": COMMAND}, suites=["elsewhere"])
+def test_every_suite_is_run_when_none_is_named(tmp_path):
+    config = config_of(tmp_path, one={"runners": {"a": COMMAND}}, two={"runners": {"a": COMMAND}})
 
-    patterns = suite_patterns(config, [Path("one.yaml"), Path("dir/two.yaml")])
-
-    assert patterns == [str(Path.cwd() / "one.yaml"), str(Path.cwd() / "dir" / "two.yaml")]
+    assert [suite.name for suite in chosen_suites(config, [])] == ["one", "two"]
 
 
-def test_without_suites_that_are_given_the_ones_of_mcph_yaml_are_looked_for(tmp_path):
-    config = config_of(tmp_path, runners={"a": COMMAND}, suites=["checks/*.yaml", "single.yaml"])
+def test_the_suites_that_are_named_are_run_in_the_order_they_are_named_and_once(tmp_path):
+    config = config_of(tmp_path, one={}, two={}, three={})
 
-    assert suite_patterns(config, []) == ["checks/*.yaml", "single.yaml"]
-
-
-def test_without_either_the_evals_directory_next_to_mcph_yaml_is_the_place(tmp_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
-    (tmp_path / "evals").mkdir()
-
-    assert suite_patterns(config, []) == ["evals"]
+    assert [suite.name for suite in chosen_suites(config, ["three", "one", "three"])] == ["three", "one"]
 
 
-def test_without_any_of_them_there_is_no_suite_and_the_error_says_where_to_put_one(tmp_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
+def test_a_name_that_is_not_a_suite_is_an_error_that_lists_the_ones_there_are(tmp_path):
+    config = config_of(tmp_path, one={}, two={})
 
-    with pytest.raises(EvalError, match="there are no suites to run: give suite files or a directory of them.*`eval: suites:`.*no `evals` directory"):
-        suite_patterns(config, [])
+    with pytest.raises(EvalError, match=r"no suite named 'three', 'four' in evals of mcph.yaml \(known: one, two\)"):
+        chosen_suites(config, ["one", "three", "four", "three"])
+
+
+def test_without_suites_in_mcph_yaml_there_is_nothing_to_run_and_the_error_says_how_to_add_one(tmp_path):
+    config = config_of(tmp_path)
+
+    for names in ([], ["one"]):
+        with pytest.raises(EvalError, match="there are no evals in mcph.yaml: add `evals:` with a suite.*or check a recorded trace with --trace FILE"):
+            chosen_suites(config, names)
 
 
 # --- what is to be run ----------------------------------------------------------------------------------------------------------------
 
 
-def test_every_task_of_every_suite_is_run_in_every_cell_and_the_runs_of_a_cell_come_together(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND, "b": COMMAND}, matrix={"runner": ["a", "b"]})
-    suites = [suite_file("one", tasks=tasks("x", "y")), suite_file("two", tasks=tasks("x"))]
+def test_every_task_of_every_suite_is_run_in_every_cell_of_its_own_matrix_and_the_runs_of_a_cell_come_together(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND, "b": COMMAND}, "matrix": {"runner": ["a", "b"]}, "tasks": tasks("x", "y")},
+        two={"runners": {"c": COMMAND}, "tasks": tasks("x")},
+    )
 
-    plan = plan_run(config, suites, cells_of(config))
+    plan = plan_of(config)
 
-    assert [(run.cell.id, run.suite.name, run.task.id) for run in plan.runs] == [
-        ("a/orders", "one", "x"),
-        ("a/orders", "one", "y"),
-        ("a/orders", "two", "x"),
-        ("b/orders", "one", "x"),
-        ("b/orders", "one", "y"),
-        ("b/orders", "two", "x"),
+    assert [(run.suite.name, run.cell.id, run.task.id) for run in plan.runs] == [
+        ("one", "a/orders", "x"),
+        ("one", "a/orders", "y"),
+        ("one", "b/orders", "x"),
+        ("one", "b/orders", "y"),
+        ("two", "c/orders", "x"),
     ]
-    assert [cell.id for cell in plan.cells] == ["a/orders", "b/orders"]
+    assert all(run.cell.suite == run.suite.name for run in plan.runs)
+
+
+def test_the_suite_file_is_read_from_the_path_of_its_entry_relative_to_mcph_yaml(tmp_path, agent_on_path):
+    config = config_of(tmp_path, one={"runners": {"a": COMMAND}, "tasks": tasks("x")})
+    (tmp_path / "suites").mkdir()
+    (tmp_path / "one.yaml").rename(tmp_path / "suites" / "tracking.yaml")
+    config.evals[0].path = "suites/tracking.yaml"
+
+    (run,) = plan_of(config).runs
+
+    assert run.suite.path == tmp_path / "suites" / "tracking.yaml" and run.suite.name == "one"
+
+
+def test_the_path_of_a_suite_may_be_absolute(tmp_path, agent_on_path):
+    config = config_of(tmp_path, one={"runners": {"a": COMMAND}, "tasks": tasks("x")})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "one.yaml").rename(elsewhere / "file.yaml")
+    config.evals[0].path = str(elsewhere / "file.yaml")
+
+    assert plan_of(config).runs[0].suite.path == elsewhere / "file.yaml"
+
+
+def test_a_suite_file_that_is_not_there_is_an_error_that_says_where_it_looked(tmp_path, agent_on_path):
+    config = config_of(tmp_path, one={"runners": {"a": COMMAND}})
+    (tmp_path / "one.yaml").unlink()
+
+    with pytest.raises(EvalError, match=f"Suite file not found: {tmp_path / 'one.yaml'}"):
+        plan_of(config)
 
 
 def test_one_task_can_be_named_and_it_is_run_in_every_suite_that_has_it(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
-    suites = [suite_file("one", tasks=tasks("x", "y")), suite_file("two", tasks=tasks("y"))]
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "tasks": tasks("x", "y")},
+        two={"runners": {"a": COMMAND}, "tasks": tasks("y")},
+        three={"runners": {"a": COMMAND}, "tasks": tasks("x")},
+    )
 
-    plan = plan_run(config, suites, cells_of(config), "y")
+    plan = plan_of(config, task_id="y")
 
     assert [(run.suite.name, run.task.id) for run in plan.runs] == [("one", "y"), ("two", "y")]
 
 
+def test_a_suite_that_has_not_the_task_that_is_named_is_left_out_and_its_runner_is_not_asked_for(tmp_path, monkeypatch):
+    monkeypatch.setattr(live.shutil, "which", lambda name: None if name == "ghost-agent" else f"/usr/bin/{name}")
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "tasks": tasks("x")},
+        two={"runners": {"g": {"command": ["ghost-agent", "{mcp_config}"]}}, "tasks": tasks("y")},
+    )
+
+    plan = plan_of(config, task_id="x")
+
+    assert [run.suite.name for run in plan.runs] == ["one"] and plan.describe().startswith("1 run: one: ")
+
+
+def test_the_flags_apply_to_the_matrix_of_every_suite_that_is_run(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND, "b": COMMAND}, "matrix": {"runner": ["a", "b"]}, "tasks": tasks("x")},
+        two={"runners": {"b": COMMAND, "c": COMMAND}, "matrix": {"runner": ["b", "c"]}, "tasks": tasks("x")},
+    )
+
+    plan = plan_of(config, runners=["b"])
+
+    assert [(run.suite.name, run.cell.id) for run in plan.runs] == [("one", "b/orders"), ("two", "b/orders")]
+
+
+def test_a_runner_that_a_suite_has_not_is_an_error_that_names_the_suite(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "tasks": tasks("x")},
+        two={"runners": {"b": COMMAND}, "tasks": tasks("x")},
+    )
+
+    with pytest.raises(EvalError, match=r"'a' is not a runner of the suite 'two' \(known: b\)"):
+        plan_of(config, runners=["a"])
+
+
 def test_the_command_of_a_run_has_its_placeholders_still_in_it(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
 
-    plan = plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
-
-    assert plan.runs[0].command == ("agent", "{mcp_config}")
+    assert plan_of(config).runs[0].command == ("agent", "{mcp_config}")
 
 
 def test_the_command_of_the_claude_preset_is_the_sandboxed_one_with_the_model_of_the_cell(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"c": {"preset": "claude", "model": "haiku"}})
+    config = config_of(tmp_path, s={"runners": {"c": {"preset": "claude", "model": "haiku"}}, "tasks": tasks("x")})
 
-    plan = plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config, models=["opus"]))
+    command = plan_of(config, models=["opus"]).runs[0].command
 
-    command = plan.runs[0].command
     assert command[:2] == ("claude", "-p") and "--strict-mcp-config" in command and "--restricted" in command
     assert command[command.index("--model") + 1] == "opus"
 
 
 def test_a_task_that_no_suite_has_cannot_be_run_and_the_error_lists_the_tasks(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("b", "a")})
 
-    with pytest.raises(EvalError, match=r"the suites have no task 'c' \(known: a, b\)"):
-        plan_run(config, [suite_file("one", tasks=tasks("b", "a"))], cells_of(config), "c")
+    with pytest.raises(EvalError, match=r"s has no task 'c' \(known: a, b\)"):
+        plan_of(config, task_id="c")
 
 
 def test_the_tasks_that_are_known_are_listed_in_order(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
-    suite = suite_file("one", tasks=tasks("pear", "fig", "apple", "plum", "cherry", "banana"))
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("pear", "fig", "apple", "plum", "cherry", "banana")})
 
     with pytest.raises(EvalError, match=r"\(known: apple, banana, cherry, fig, pear, plum\)"):
-        plan_run(config, [suite], cells_of(config), "kiwi")
+        plan_of(config, task_id="kiwi")
 
 
-def test_suites_without_tasks_have_nothing_to_run(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
+def test_suites_without_tasks_have_nothing_to_run_and_the_error_names_them(tmp_path, agent_on_path):
+    config = config_of(tmp_path, one={"runners": {"a": COMMAND}}, two={"runners": {"a": COMMAND}})
 
-    with pytest.raises(EvalError, match="the suites have no tasks to run"):
-        plan_run(config, [suite_file("one"), suite_file("two")], cells_of(config))
+    with pytest.raises(EvalError, match="one, two have no tasks to run"):
+        plan_of(config)
+    with pytest.raises(EvalError, match="^one has no tasks to run"):
+        plan_of(config, "one")
 
 
 def test_a_task_that_is_named_in_suites_without_tasks_is_an_error_that_says_so(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}})
 
-    with pytest.raises(EvalError, match=r"the suites have no task 'a' \(known: they have none\)"):
-        plan_run(config, [suite_file("one")], cells_of(config), "a")
+    with pytest.raises(EvalError, match=r"s has no task 'a' \(known: none\)"):
+        plan_of(config, task_id="a")
 
 
 def test_every_task_has_to_have_a_prompt_and_the_ones_that_have_none_are_named_with_their_suite(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
-    suites = [suite_file("one", tasks=[*tasks("a"), {"id": "b"}]), suite_file("two", tasks=[{"id": "c"}])]
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "tasks": [*tasks("a"), {"id": "b"}]},
+        two={"runners": {"a": COMMAND}, "tasks": [{"id": "c"}]},
+    )
 
     with pytest.raises(EvalError, match="the task one:b, two:c has no `prompt`"):
-        plan_run(config, suites, cells_of(config))
+        plan_of(config)
 
 
 def test_a_task_that_is_named_has_to_have_a_prompt_but_the_others_need_not(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
-    suite = suite_file(tasks=[*tasks("a"), {"id": "b"}])
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": [*tasks("a"), {"id": "b"}]})
 
-    assert [run.task.id for run in plan_run(config, [suite], cells_of(config), "a").runs] == ["a"]
+    assert [run.task.id for run in plan_of(config, task_id="a").runs] == ["a"]
     with pytest.raises(EvalError, match="task s:b has no `prompt`"):
-        plan_run(config, [suite], cells_of(config), "b")
+        plan_of(config, task_id="b")
 
 
 def test_a_command_that_is_not_there_is_an_error_that_names_it_and_its_runner(tmp_path, monkeypatch):
     monkeypatch.setattr(live.shutil, "which", lambda name: None)
-    config = config_of(tmp_path, runners={"a": COMMAND})
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
 
     with pytest.raises(EvalError, match="the command 'agent' of the runner 'a' was not found: is it installed, and on the PATH"):
-        plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
+        plan_of(config)
 
 
 def test_the_preset_needs_claude_on_the_path(tmp_path, monkeypatch):
     monkeypatch.setattr(live.shutil, "which", lambda name: None)
-    config = config_of(tmp_path, runners={"c": {"preset": "claude"}})
+    config = config_of(tmp_path, s={"runners": {"c": {"preset": "claude"}}, "tasks": tasks("x")})
 
     with pytest.raises(EvalError, match="the command 'claude' of the runner 'c' was not found"):
-        plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
+        plan_of(config)
 
 
 def test_a_command_that_wants_a_model_that_nothing_gives_is_an_error_that_says_what_to_do(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": {"command": ["agent", "--model", "{model}", "{mcp_config}"]}})
+    runner = {"command": ["agent", "--model", "{model}", "{mcp_config}"]}
+    config = config_of(tmp_path, s={"runners": {"a": runner}, "tasks": tasks("x")})
 
     with pytest.raises(EvalError, match=r"the runner 'a' has \{model\} in its command, and no model is set for a/orders: give the runner a `model:`, or choose models with --model"):
-        plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
+        plan_of(config)
 
 
 def test_a_command_that_wants_a_model_is_fine_when_the_runner_or_the_matrix_gives_one(tmp_path, agent_on_path):
     runner = {"command": ["agent", "--model", "{model}", "{mcp_config}"]}
-    own = config_of(tmp_path, runners={"a": {**runner, "model": "m"}})
-    chosen = config_of(tmp_path, runners={"a": runner})
+    own = config_of(tmp_path, s={"runners": {"a": {**runner, "model": "m"}}, "tasks": tasks("x")})
+    chosen = config_of(tmp_path, s={"runners": {"a": runner}, "tasks": tasks("x")})
 
-    assert plan_run(own, [suite_file(tasks=tasks("x"))], cells_of(own)).runs[0].cell.model == "m"
-    assert plan_run(chosen, [suite_file(tasks=tasks("x"))], cells_of(chosen, models=["n"])).runs[0].cell.model == "n"
+    assert plan_of(own).runs[0].cell.model == "m"
+    assert plan_of(chosen, models=["n"]).runs[0].cell.model == "n"
 
 
-def test_the_target_of_every_cell_is_made_ready_once(tmp_path, agent_on_path):
-    config = config_of(tmp_path, "orders", "billing", runners={"a": COMMAND, "b": COMMAND}, matrix={"runner": ["a", "b"], "target": ["orders", "billing"]})
+def test_the_target_of_every_cell_is_made_ready_once_whatever_suite_it_is_of(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        "orders",
+        "billing",
+        one={"runners": {"a": COMMAND}, "matrix": {"target": ["orders", "billing"]}, "tasks": tasks("x")},
+        two={"runners": {"a": COMMAND}, "target": "billing", "tasks": tasks("x")},
+    )
 
-    plan = plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
+    plan = plan_of(config)
 
     assert list(plan.targets) == ["orders", "billing"]
     assert plan.targets["billing"].entry == "billing"
@@ -303,36 +382,33 @@ def test_the_target_of_every_cell_is_made_ready_once(tmp_path, agent_on_path):
 
 def test_a_target_that_cannot_be_had_stops_the_plan_before_anything_is_run(tmp_path, agent_on_path, monkeypatch):
     monkeypatch.setattr(live, "server_part_problem", lambda: "install the gateway extra")
-    config = config_of(tmp_path, runners={"a": COMMAND}, target="gateway")
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "target": "gateway", "tasks": tasks("x")})
 
     with pytest.raises(EvalError, match="the target is the gateway, and install the gateway extra"):
-        plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
+        plan_of(config)
 
 
-def test_what_is_about_to_happen_is_said_in_one_line(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND, "b": COMMAND}, matrix={"runner": ["a", "b"]})
-    suites = [suite_file("one", tasks=tasks("x", "y")), suite_file("two", tasks=tasks("x"))]
+def test_what_is_about_to_happen_is_said_in_one_line_with_a_part_for_each_suite(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND, "b": COMMAND}, "matrix": {"runner": ["a", "b"]}, "tasks": tasks("x", "y")},
+        two={"runners": {"c": COMMAND}, "tasks": tasks("x")},
+    )
 
-    plan = plan_run(config, suites, cells_of(config))
-
-    assert plan.describe() == "6 runs: 2 cells (a/orders, b/orders) x 3 tasks"
+    assert plan_of(config).describe() == "5 runs: one: 2 cells (a/orders, b/orders) x 2 tasks; two: 1 cell (c/orders) x 1 task"
 
 
 def test_one_run_is_one_run_and_the_description_is_not_plural(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
 
-    plan = plan_run(config, [suite_file(tasks=tasks("x"))], cells_of(config))
-
-    assert plan.describe() == "1 run: 1 cell (a/orders) x 1 task"
+    assert plan_of(config).describe() == "1 run: s: 1 cell (a/orders) x 1 task"
 
 
 def test_the_most_that_the_runs_of_claude_can_cost_is_said_before_they_are_run(tmp_path, agent_on_path):
     runners = {"c": {"preset": "claude", "max_budget_usd": 0.5}, "a": COMMAND, "d": {"preset": "claude", "max_budget_usd": 2}}
-    config = config_of(tmp_path, runners=runners, matrix={"runner": ["c", "a", "d"]})
+    config = config_of(tmp_path, s={"runners": runners, "matrix": {"runner": ["c", "a", "d"]}, "tasks": tasks("x", "y")})
 
-    plan = plan_run(config, [suite_file(tasks=tasks("x", "y"))], cells_of(config))
-
-    assert plan.describe().endswith("; the runs of claude cost at most $5.00")  # (0.5 + 2) for each of 2 tasks; the command has no limit
+    assert plan_of(config).describe().endswith("; the runs of claude cost at most $5.00")  # (0.5 + 2) for each of 2 tasks; the command has no limit
 
 
 # --- the configuration for the agent -------------------------------------------------------------------------------------------------
@@ -532,19 +608,14 @@ def test_the_settings_of_the_task_apply_to_a_run_as_they_do_to_a_trace():
 
 
 def test_a_plan_has_the_tasks_as_they_were_in_the_suite(tmp_path, agent_on_path):
-    config = config_of(tmp_path, runners={"a": COMMAND})
-    task = Task(id="a", prompt="x")
-    suite = SuiteFile("s", Path("s.yaml"), Suite(tasks=[task]))
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": [{"id": "a", "prompt": "x", "max_tool_calls": 3}]})
 
-    assert [run.task for run in plan_run(config, [suite], cells_of(config)).runs] == [task]
+    (run,) = plan_of(config).runs
+
+    assert run.task == Task(id="a", prompt="x", max_tool_calls=3)
 
 
 # --- one run, with the agent stubbed ----------------------------------------------------------------------------------------------------
-
-
-def test_the_name_of_a_suite_is_part_of_a_file_name_with_what_is_not_safe_replaced():
-    assert live._slug("evals/orders/lookup") == "evals_orders_lookup"
-    assert live._slug("a b//c.d-e_f") == "a_b_c.d-e_f"
 
 
 class Stub:
@@ -580,9 +651,8 @@ def one_run(tmp_path, monkeypatch, runner: dict, task: dict | None = None, patie
     monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
     if patience is not None:
         monkeypatch.setattr(live, "TRACE_PATIENCE", patience)
-    config = config_of(tmp_path, runners={"a": runner})
-    suite = suite_file("s", tasks=[task or {"id": "t", "prompt": "Where is it?"}], **suite_fields)
-    plan = plan_run(config, [suite], cells_of(config))
+    config = config_of(tmp_path, s={"runners": {"a": runner}, "tasks": [task or {"id": "t", "prompt": "Where is it?"}], **suite_fields})
+    plan = plan_of(config)
     trace = tmp_path / "traces" / "t.jsonl"
     return lambda: asyncio.run(live._run_task(config, plan.runs[0], plan.targets["orders"], trace))
 

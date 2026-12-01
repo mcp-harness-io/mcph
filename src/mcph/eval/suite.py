@@ -6,24 +6,23 @@ A suite is a YAML file; every key is optional::
       no_repeats: 5
       latency_under: 2000   # milliseconds
     tasks:
-      - id: order-status
+      - id: where-is-my-order
         prompt: Where is order 1042?
         expect_tools: [orders.get_order]
         forbid_tools: [orders.cancel_order]
         max_tool_calls: 4
 
 How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
-suite can be run in several ways: that is the ``eval:`` section of ``mcph.yaml`` (``mcph.eval.config``).
+suite can be run in several ways: it is the entry of the suite in ``evals`` of ``mcph.yaml``
+(``mcph.eval.config``).
 
 Unknown keys are errors, as in ``mcph.yaml``.
 """
 
 from __future__ import annotations
 
-import glob
 import os
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -181,7 +180,7 @@ class Suite(_Strict):
             if misplaced := [key for key in ("runner", "runners", "target", "matrix") if key in data]:
                 raise ValueError(
                     f"{', '.join(misplaced)}: not part of a suite, which says what to check: how the tasks "
-                    "are run is the `eval:` section of mcph.yaml (see docs/eval-suites.md)"
+                    "are run is in the entry of the suite in `evals:` of mcph.yaml (see docs/eval-suites.md)"
                 )
         return data
 
@@ -249,64 +248,14 @@ def load_suite(path: str | os.PathLike[str]) -> Suite:
         raise EvalError(_validation_detail(suite_path, exc)) from exc
 
 
-YAML_SUFFIXES = (".yaml", ".yml")
-
-
 @dataclass(frozen=True)
 class SuiteFile:
-    """A suite that was read from a file."""
+    """A suite that was read from its file."""
 
     name: str
-    """What the results call it: the path without the suffix, relative to the directory of ``mcph.yaml``
-    when it is inside it (``evals/orders``)."""
+    """What the results call it: the ``name`` of its entry in ``evals`` of ``mcph.yaml``."""
     path: Path
     suite: Suite
-
-
-def load_suites(patterns: Iterable[str | os.PathLike[str]], *, base: Path) -> list[SuiteFile]:
-    """Read the suites that ``patterns`` name: files, directories (every ``*.yaml`` in them and below,
-    hidden directories left out) and globs, relative to ``base``. A file is read once, in the order
-    it was first named (what a directory or a glob has, by name).
-
-    Raises :class:`EvalError` when a path is not there, names no file, or a file is not a valid suite.
-    """
-    paths: dict[Path, None] = {}
-    for pattern in patterns:
-        for path in _expand(os.fspath(pattern), base):
-            paths[path] = None  # a key keeps the place where it first was
-    return [SuiteFile(_suite_name(path, base), path, load_suite(path)) for path in paths]
-
-
-def _expand(pattern: str, base: Path) -> list[Path]:
-    path = Path(pattern) if Path(pattern).is_absolute() else base / pattern
-    if path.is_dir():
-        found = [
-            file
-            for file in path.rglob("*")
-            if file.is_file() and file.suffix in YAML_SUFFIXES and not _hidden(file.relative_to(path))
-        ]
-    elif any(character in pattern for character in "*?["):
-        matched = (Path(name) for name in glob.glob(str(path), recursive=True))
-        found = [file for file in matched if file.is_file() and file.suffix in YAML_SUFFIXES]
-    elif path.is_file():
-        return [path]  # a file that is named outright is read, whatever its suffix
-    else:
-        raise EvalError(f"Suite file or directory not found: {path}")
-    if not found:
-        raise EvalError(f"No suite files (*.yaml) in {pattern}")
-    return sorted(found, key=lambda file: file.as_posix())
-
-
-def _hidden(relative: Path) -> bool:
-    return any(part.startswith(".") for part in relative.parts)
-
-
-def _suite_name(path: Path, base: Path) -> str:
-    try:
-        path = path.resolve().relative_to(base.resolve())
-    except ValueError:
-        pass
-    return path.with_suffix("").as_posix()
 
 
 def _yaml_detail(exc: yaml.YAMLError) -> str:

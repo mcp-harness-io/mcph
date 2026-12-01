@@ -1,4 +1,4 @@
-"""The ``eval:`` section of ``mcph.yaml``: what it may say, and the cells that a matrix makes of it."""
+"""The ``evals`` section of ``mcph.yaml``: what a suite may say, and the cells that its matrix makes."""
 
 import textwrap
 
@@ -7,31 +7,33 @@ import pytest
 from mcph.config import ConfigError, load_config
 from mcph.eval import EvalError, Runner
 from mcph.eval.cell import Cell
-from mcph.eval.config import EvalConfig
+from mcph.eval.config import SuiteConfig
 
 SERVERS = "servers:\n  - {name: orders, transport: stdio, command: x}\n  - {name: billing, transport: stdio, command: x}\n"
 COMMAND = {"command": ["agent", "--model", "{model}", "{mcp_config}"]}
 PLAIN = {"command": ["agent", "{mcp_config}"]}
 
 
-def config_file(tmp_path, eval_text: str, servers: str = SERVERS):
+def config_file(tmp_path, suite_text: str, servers: str = SERVERS):
+    """``mcph.yaml`` with one suite, called s, whose file is s.yaml: ``suite_text`` is the rest of its entry."""
     path = tmp_path / "mcph.yaml"
-    path.write_text(servers + "eval:\n" + textwrap.indent(textwrap.dedent(eval_text), "  "))
+    path.write_text(servers + "evals:\n  - name: s\n    path: s.yaml\n" + textwrap.indent(textwrap.dedent(suite_text), "    "))
     return path
 
 
-def loaded(tmp_path, eval_text: str, **kwargs):
-    return load_config(config_file(tmp_path, eval_text, **kwargs))
+def loaded(tmp_path, suite_text: str, **kwargs):
+    return load_config(config_file(tmp_path, suite_text, **kwargs))
 
 
-def problem_with(tmp_path, eval_text: str, **kwargs) -> str:
+def problem_with(tmp_path, suite_text: str, **kwargs) -> str:
     with pytest.raises(ConfigError) as caught:
-        load_config(config_file(tmp_path, eval_text, **kwargs))
+        load_config(config_file(tmp_path, suite_text, **kwargs))
     return str(caught.value)
 
 
-def section(**fields) -> EvalConfig:
-    return EvalConfig.model_validate(fields)
+def section(**fields) -> SuiteConfig:
+    """The suite called s, with these settings."""
+    return SuiteConfig.model_validate({"name": "s", "path": "s.yaml", **fields})
 
 
 def ids(cells: list[Cell]) -> list[str]:
@@ -44,21 +46,17 @@ SERVER_NAMES = ["orders", "billing"]
 # --- what a file says -------------------------------------------------------------------------------------------------------------------
 
 
-def test_a_file_without_an_eval_section_has_an_empty_one(tmp_path):
+def test_a_file_without_evals_has_none(tmp_path):
     path = tmp_path / "mcph.yaml"
     path.write_text(SERVERS)
 
-    config = load_config(path)
-
-    assert config.eval == EvalConfig()
-    assert (config.eval.suites, config.eval.runners, config.eval.runner, config.eval.target, config.eval.matrix) == ([], {}, None, None, None)
+    assert load_config(path).evals == []
 
 
-def test_a_whole_section_is_read(tmp_path):
+def test_a_whole_suite_is_read(tmp_path):
     config = loaded(
         tmp_path,
         """
-        suites: evals
         target: orders
         runners:
           sonnet: {preset: claude, model: sonnet}
@@ -73,35 +71,111 @@ def test_a_whole_section_is_read(tmp_path):
         """,
     )
 
-    eval_section = config.eval
-    assert eval_section.suites == ["evals"] and eval_section.target == "orders" and eval_section.runner == "sonnet"
-    assert eval_section.runners["sonnet"] == Runner(preset="claude", model="sonnet")
-    assert eval_section.runners["my-agent"].timeout == 30.0
-    matrix = eval_section.matrix
+    (suite,) = config.evals
+    assert (suite.name, suite.path, suite.target, suite.runner) == ("s", "s.yaml", "orders", "sonnet")
+    assert suite.runners["sonnet"] == Runner(preset="claude", model="sonnet")
+    assert suite.runners["my-agent"].timeout == 30.0
+    matrix = suite.matrix
     assert (matrix.runner, matrix.model, matrix.target) == (["sonnet", "my-agent"], ["a", "b"], ["orders", "gateway"])
     assert (matrix.exclude[0].runner, matrix.exclude[0].target, matrix.exclude[0].model) == ("my-agent", "gateway", None)
     assert matrix.include[0].target == "billing"
 
 
-def test_suites_are_one_path_or_a_list_of_them(tmp_path):
-    assert loaded(tmp_path, "suites: evals\n").eval.suites == ["evals"]
-    assert loaded(tmp_path, "suites: [evals, 'more/*.yaml']\n").eval.suites == ["evals", "more/*.yaml"]
+def test_a_suite_needs_only_a_name_and_a_path(tmp_path):
+    (suite,) = loaded(tmp_path, "").evals
+
+    assert (suite.name, suite.path) == ("s", "s.yaml")
+    assert (suite.target, suite.runners, suite.runner, suite.matrix) == (None, {}, None, None)
 
 
-def test_a_path_of_suites_is_not_empty(tmp_path):
-    assert "eval.suites: a path of suites must not be empty" in problem_with(tmp_path, "suites: ['evals', ' ']\n")
+def test_every_suite_has_its_own_target_runners_and_matrix(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + """evals:
+  - name: order-tracking
+    path: suites/order-tracking.yaml
+    target: orders
+    runners: {sonnet: {preset: claude, model: sonnet}}
+  - name: invoicing
+    path: suites/invoicing.yaml
+    target: billing
+    runners: {sonnet: {preset: claude, model: haiku}, agent: {command: [agent, "{mcp_config}"]}}
+    matrix: {runner: [sonnet, agent]}
+"""
+    )
+
+    tracking, invoicing = load_config(path).evals
+
+    assert (tracking.target, invoicing.target) == ("orders", "billing")
+    assert tracking.runners["sonnet"].model == "sonnet" and invoicing.runners["sonnet"].model == "haiku"
+    assert tracking.matrix is None and invoicing.matrix.runner == ["sonnet", "agent"]
+
+
+def test_a_suite_has_to_have_a_name_and_a_path(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "evals:\n  - target: orders\n")
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert "evals[0].name: Field required" in str(caught.value)
+    assert "evals[0].path: Field required" in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["a b", "a.b", "-a", "a/b", "_a", ""])
+def test_the_name_of_a_suite_is_a_name(tmp_path, name):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + f"evals:\n  - name: '{name}'\n    path: s.yaml\n")
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert "evals[0].name: the name must start with a letter or digit and have only letters, digits, '_' and '-'" in str(caught.value)
+
+
+def test_a_name_that_is_a_name_is_a_suite(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "evals:\n  - {name: order-tracking_2, path: a.yaml}\n  - {name: 1st, path: b.yaml}\n")
+
+    assert [suite.name for suite in load_config(path).evals] == ["order-tracking_2", "1st"]
+
+
+def test_two_suites_cannot_have_the_same_name(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "evals:\n  - {name: a, path: a.yaml}\n  - {name: b, path: b.yaml}\n  - {name: a, path: c.yaml}\n")
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert "evals: duplicate suite name 'a'" in str(caught.value)
+
+
+def test_two_suites_may_have_the_same_file(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "evals:\n  - {name: direct, path: s.yaml, target: orders}\n  - {name: behind-gateway, path: s.yaml, target: gateway}\n")
+
+    assert [suite.path for suite in load_config(path).evals] == ["s.yaml", "s.yaml"]
+
+
+def test_the_path_of_a_suite_is_not_empty(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    for value in ("''", "' '"):
+        path.write_text(SERVERS + f"evals:\n  - {{name: a, path: {value}}}\n")
+        with pytest.raises(ConfigError) as caught:
+            load_config(path)
+        assert "evals[0].path" in str(caught.value)
+    assert "evals[0].path: the path of the suite file must not be empty" in str(caught.value)
 
 
 def test_a_key_that_is_not_known_is_an_error_that_says_where(tmp_path):
-    assert "eval.model: Extra inputs are not permitted" in problem_with(tmp_path, "model: x\n")
-    assert "eval.matrix.models: Extra inputs are not permitted" in problem_with(tmp_path, "matrix: {models: [a]}\n")
-    assert "eval.runners.a.tools: Extra inputs are not permitted" in problem_with(tmp_path, "runners: {a: {preset: claude, tools: all}}\n")
+    assert "evals[0].model: Extra inputs are not permitted" in problem_with(tmp_path, "model: x\n")
+    assert "evals[0].suites: Extra inputs are not permitted" in problem_with(tmp_path, "suites: x\n")
+    assert "evals[0].matrix.models: Extra inputs are not permitted" in problem_with(tmp_path, "matrix: {models: [a]}\n")
+    assert "evals[0].runners.a.tools: Extra inputs are not permitted" in problem_with(tmp_path, "runners: {a: {preset: claude, tools: all}}\n")
 
 
 def test_a_runner_that_is_wrong_is_an_error_with_its_name_in_the_place(tmp_path):
     message = problem_with(tmp_path, "runners:\n  agent: {command: [x, '{prompt}']}\n")
 
-    assert "eval.runners.agent: the `command` never uses {mcp_config}" in message
+    assert "evals[0].runners.agent: the `command` never uses {mcp_config}" in message
 
 
 @pytest.mark.parametrize("name", ["a b", "a.b", "-a", "a/b"])
@@ -113,25 +187,25 @@ def test_the_name_of_a_runner_is_a_name(tmp_path, name):
 
 @pytest.mark.parametrize("name", ["a", "claude-haiku", "my_agent_2", "1st"])
 def test_a_name_that_is_a_name_is_a_runner(tmp_path, name):
-    assert name in loaded(tmp_path, f"runners: {{{name}: {{preset: claude}}}}\n").eval.runners
+    assert name in loaded(tmp_path, f"runners: {{{name}: {{preset: claude}}}}\n").evals[0].runners
 
 
 def test_the_default_runner_has_to_be_a_runner(tmp_path):
     message = problem_with(tmp_path, "runners: {a: {preset: claude}}\nrunner: b\n")
 
-    assert "eval.runner: 'b' is not a runner of eval.runners (known: a)" in message
+    assert "evals[0]: runner: 'b' is not a runner of this suite (known: a)" in message
 
 
 def test_a_runner_with_no_runners_says_that_none_are_defined(tmp_path):
-    assert "eval.runner: 'a' is not a runner of eval.runners (known: none are defined)" in problem_with(tmp_path, "runner: a\n")
+    assert "evals[0]: runner: 'a' is not a runner of this suite (known: none are defined)" in problem_with(tmp_path, "runner: a\n")
 
 
 def test_every_runner_the_matrix_names_has_to_be_a_runner(tmp_path):
     base = "runners: {a: {preset: claude}}\n"
 
-    assert "eval.matrix.runner: 'b' is not a runner" in problem_with(tmp_path, base + "matrix: {runner: [a, b]}\n")
-    assert "eval.matrix.exclude[1].runner: 'b' is not a runner" in problem_with(tmp_path, base + "matrix: {exclude: [{runner: a}, {runner: b}]}\n")
-    assert "eval.matrix.include[0].runner: 'b' is not a runner" in problem_with(tmp_path, base + "matrix: {include: [{runner: b}]}\n")
+    assert "matrix.runner: 'b' is not a runner" in problem_with(tmp_path, base + "matrix: {runner: [a, b]}\n")
+    assert "matrix.exclude[1].runner: 'b' is not a runner" in problem_with(tmp_path, base + "matrix: {exclude: [{runner: a}, {runner: b}]}\n")
+    assert "matrix.include[0].runner: 'b' is not a runner" in problem_with(tmp_path, base + "matrix: {include: [{runner: b}]}\n")
 
 
 def test_an_entry_of_exclude_or_include_that_names_nothing_is_an_error(tmp_path):
@@ -164,24 +238,27 @@ def test_a_target_is_a_name(tmp_path, target):
 
 def test_a_target_has_to_be_a_server_of_the_file_or_the_gateway(tmp_path):
     for text in ("target: shipping\n", "matrix: {target: [orders, shipping]}\n", "matrix: {exclude: [{target: shipping}]}\n", "matrix: {include: [{target: shipping}]}\n"):
-        assert "eval: the target 'shipping' is not a server of this file (known: orders, billing, and gateway for all of them)" in problem_with(tmp_path, text)
+        assert (
+            "evals: the target 'shipping' of the suite 's' is not a server of this file "
+            "(known: orders, billing, and gateway for all of them)"
+        ) in problem_with(tmp_path, text)
 
 
 def test_the_gateway_is_a_target_whatever_the_servers_are_called(tmp_path):
-    config = loaded(tmp_path, "target: gateway\nmatrix: {target: [gateway, orders]}\n")
+    (suite,) = loaded(tmp_path, "target: gateway\nmatrix: {target: [gateway, orders]}\n").evals
 
-    assert config.eval.target == "gateway" and config.eval.matrix.target == ["gateway", "orders"]
+    assert suite.target == "gateway" and suite.matrix.target == ["gateway", "orders"]
 
 
-def test_the_targets_that_a_section_names_are_all_listed():
-    section_ = section(
+def test_the_targets_that_a_suite_names_are_all_listed():
+    suite = section(
         target="a",
         runners={"r": PLAIN},
         matrix={"target": ["b", "c"], "exclude": [{"target": "d"}, {"runner": "r"}], "include": [{"target": "e"}]},
     )
 
-    assert section_.target_names() == ["a", "b", "c", "d", "e"]
-    assert EvalConfig().target_names() == []
+    assert suite.target_names() == ["a", "b", "c", "d", "e"]
+    assert section().target_names() == []
 
 
 # --- the runner that is used when nothing says ------------------------------------------------------------------------------------------
@@ -196,12 +273,12 @@ def test_the_runner_that_is_named_is_the_default_even_when_there_are_several():
 
 
 def test_without_runners_there_is_no_default_and_the_error_says_how_to_add_one():
-    with pytest.raises(EvalError, match="there is no runner to run an agent with: add `eval: runners:` to mcph.yaml.*preset: claude"):
-        EvalConfig().default_runner()
+    with pytest.raises(EvalError, match="the suite 's' has no runner to run an agent with: add `runners:` to it in mcph.yaml.*preset: claude"):
+        section().default_runner()
 
 
 def test_several_runners_and_none_named_is_no_default_and_the_error_says_what_to_do():
-    with pytest.raises(EvalError, match="there are several runners and none is the default: name one in `eval: runner:`, choose with --runner, or define a `matrix`"):
+    with pytest.raises(EvalError, match="the suite 's' has several runners and none is the default: name one in `runner:`, choose with --runner, or define a `matrix`"):
         section(runners={"a": PLAIN, "b": PLAIN}).default_runner()
 
 
@@ -211,7 +288,7 @@ def test_several_runners_and_none_named_is_no_default_and_the_error_says_what_to
 def test_without_a_matrix_there_is_one_cell_with_the_default_runner_and_target():
     (cell,) = section(runners={"a": PLAIN}).plan_cells(["orders"])
 
-    assert (cell.id, cell.runner, cell.target, cell.model) == ("a/orders", "a", "orders", None)
+    assert (cell.suite, cell.id, cell.runner, cell.target, cell.model) == ("s", "a/orders", "a", "orders", None)
     assert cell.settings == Runner.model_validate(PLAIN)
 
 
@@ -264,13 +341,13 @@ def test_the_command_line_makes_a_matrix_when_the_file_has_none():
 
 
 def test_a_runner_that_is_chosen_has_to_exist():
-    with pytest.raises(EvalError, match=r"'ghost' is not a runner of eval.runners in mcph.yaml \(known: a, b\)"):
+    with pytest.raises(EvalError, match=r"'ghost' is not a runner of the suite 's' \(known: a, b\)"):
         section(runners={"a": PLAIN, "b": PLAIN}).plan_cells(["orders"], runners=["a", "ghost"])
 
 
 def test_no_runners_at_all_is_said_so_when_one_is_chosen():
-    with pytest.raises(EvalError, match=r"'a' is not a runner of eval.runners in mcph.yaml \(known: none are defined\)"):
-        EvalConfig().plan_cells(["orders"], runners=["a"])
+    with pytest.raises(EvalError, match=r"'a' is not a runner of the suite 's' \(known: none are defined\)"):
+        section().plan_cells(["orders"], runners=["a"])
 
 
 def test_a_target_that_is_chosen_has_to_be_a_server_or_the_gateway():
@@ -342,7 +419,7 @@ def test_what_exclude_leaves_out_is_not_brought_back_by_the_same_cell_twice_but_
 def test_a_matrix_that_leaves_no_cell_is_an_error():
     config = section(runners={"a": PLAIN}, matrix={"exclude": [{"runner": "a"}]})
 
-    with pytest.raises(EvalError, match="the matrix leaves no cell to run: `exclude` takes out every combination"):
+    with pytest.raises(EvalError, match="the matrix of the suite 's' leaves no cell to run: `exclude` takes out every combination"):
         config.plan_cells(["orders"])
 
 
@@ -395,3 +472,15 @@ def test_cells_are_equal_when_what_they_are_is_equal_whatever_the_settings_and_c
 
     assert one == two and {one: 1}[two] == 1
     assert "settings" not in repr(one)
+
+
+def test_the_cells_of_two_suites_are_not_the_same_even_when_their_runners_have_the_same_name():
+    tracking = SuiteConfig.model_validate({"name": "order-tracking", "path": "a.yaml", "runners": {"sonnet": {"preset": "claude", "model": "sonnet"}}})
+    invoicing = SuiteConfig.model_validate({"name": "invoicing", "path": "b.yaml", "runners": {"sonnet": {"preset": "claude", "model": "haiku"}}})
+
+    (one,) = tracking.plan_cells(["orders"])
+    (other,) = invoicing.plan_cells(["orders"])
+
+    assert (one.suite, other.suite) == ("order-tracking", "invoicing") and one.id == other.id == "sonnet/orders"
+    assert one != other and (one.model, other.model) == ("sonnet", "haiku")
+    assert len({one, other}) == 2

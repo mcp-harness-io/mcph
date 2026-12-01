@@ -27,9 +27,16 @@ def eval_(*args: str, config: str | None = None):
 
 
 def config_file(tmp_path, text: str = "") -> str:
+    """``mcph.yaml`` with a server, and what else ``text`` says (the ``evals``, say)."""
     path = tmp_path / "mcph.yaml"
     path.write_text("servers:\n  - {name: orders, transport: stdio, command: x}\n" + text)
     return str(path)
+
+
+def evals_file(tmp_path, suite_text: str = "tasks: [{id: a}, {id: b}]\n", entry: str = "") -> str:
+    """``mcph.yaml`` with a suite called order-tracking, whose file is suite.yaml, and its entry as given."""
+    suite_file(tmp_path, suite_text)
+    return config_file(tmp_path, f"evals:\n  - {{name: order-tracking, path: suite.yaml{entry}}}\n")
 
 
 # --- checking ----------------------------------------------------------------------------------------------------------------
@@ -125,18 +132,26 @@ def test_without_a_suite_or_a_trace_it_runs_what_mcph_yaml_says_and_that_needs_t
     assert result.output.startswith("Error: Config file not found: ")
 
 
-def test_without_a_suite_or_a_trace_there_is_nothing_to_run_when_mcph_yaml_says_nothing_either(tmp_path):
+def test_without_evals_in_mcph_yaml_there_is_nothing_to_run_and_it_says_how_to_add_one(tmp_path):
     result = eval_(config=config_file(tmp_path))
 
     assert result.exit_code == 2
-    assert result.output.startswith("Error: there are no suites to run: give suite files or a directory of them")
+    assert result.output.startswith("Error: there are no evals in mcph.yaml: add `evals:` with a suite")
+    assert "or check a recorded trace with --trace FILE" in result.output
 
 
-def test_without_a_runner_in_mcph_yaml_a_suite_cannot_run_anything_and_says_how_to_add_one(tmp_path):
-    result = eval_(suite_file(tmp_path, "tasks: [{id: a, prompt: hi}]\n"), config=config_file(tmp_path))
+def test_a_suite_that_is_not_in_mcph_yaml_is_named_in_the_error_with_the_ones_that_are(tmp_path):
+    result = eval_("invoicing", config=evals_file(tmp_path))
 
     assert result.exit_code == 2
-    assert result.output.startswith("Error: there is no runner to run an agent with: add `eval: runners:` to mcph.yaml")
+    assert result.output == "Error: no suite named 'invoicing' in evals of mcph.yaml (known: order-tracking)\n"
+
+
+def test_a_suite_without_a_runner_cannot_run_anything_and_says_how_to_add_one(tmp_path):
+    result = eval_(config=evals_file(tmp_path, "tasks: [{id: a, prompt: hi}]\n"))
+
+    assert result.exit_code == 2
+    assert result.output.startswith("Error: the suite 'order-tracking' has no runner to run an agent with: add `runners:` to it in mcph.yaml")
 
 
 def test_the_choice_of_runners_models_and_targets_is_only_for_running_tasks():
@@ -146,24 +161,22 @@ def test_the_choice_of_runners_models_and_targets_is_only_for_running_tasks():
     assert result.output == "Error: --runner, --model, --target: only for running the tasks, not for checking a trace\n"
 
 
-def test_a_trace_is_held_against_one_suite_file(tmp_path):
+def test_a_trace_is_held_against_one_suite(tmp_path):
     first = suite_file(tmp_path, "tasks: [{id: a}]\n")
     second = tmp_path / "second.yaml"
     second.write_text("tasks: [{id: b}]\n")
 
-    several = eval_(first, str(second), "--trace", GATEWAY)
-    directory = eval_(str(tmp_path), "--trace", GATEWAY)
+    result = eval_(first, str(second), "--trace", GATEWAY)
 
-    for result in (several, directory):
-        assert result.exit_code == 2
-        assert result.output == "Error: a trace is held against one suite file: give one file\n"
+    assert result.exit_code == 2
+    assert result.output == "Error: a trace is held against one suite: give one name or one file\n"
 
 
 def test_a_task_without_a_suite_is_an_error():
     result = eval_("--trace", GATEWAY, "--task", "x")
 
     assert result.exit_code == 2
-    assert result.output == "Error: --task names a task of a suite file: give the suite\n"
+    assert result.output == "Error: --task names a task of a suite: give the suite\n"
 
 
 def test_a_suite_that_is_not_valid_is_an_error_that_says_where(tmp_path):
@@ -226,13 +239,47 @@ def test_a_trace_that_does_not_exist_is_a_usage_error(tmp_path, monkeypatch):
     assert "does not exist" in result.output
 
 
-def test_a_suite_that_does_not_exist_is_a_usage_error(tmp_path, monkeypatch):
+def test_a_suite_file_that_does_not_exist_is_an_error_when_there_is_no_mcph_yaml_to_look_for_a_name_in(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     result = eval_("missing.yaml", "--trace", GATEWAY)
 
     assert result.exit_code == 2
-    assert "does not exist" in result.output
+    assert result.output == "Error: Suite file not found: missing.yaml\n"
+
+
+def test_a_trace_can_be_held_against_a_suite_of_mcph_yaml_by_its_name(tmp_path):
+    config = evals_file(tmp_path, "tasks: [{id: order, expect_tools: [get_order]}]\n")
+
+    result = eval_("order-tracking", "--trace", BASIC, config=config)
+
+    assert result.exit_code == 1
+    assert result.output.startswith(f"Checks of {BASIC} (task order)\n  OK     expect_tools")
+
+
+def test_the_suite_of_a_name_is_in_the_report_by_its_name_and_a_file_by_the_path_as_it_was_given(tmp_path):
+    config = evals_file(tmp_path)
+    by_name, by_file = tmp_path / "by-name.json", tmp_path / "by-file.json"
+
+    eval_("order-tracking", "--task", "a", "--trace", BASIC, "--report", str(by_name), config=config)
+    eval_(str(tmp_path / "suite.yaml"), "--task", "a", "--trace", BASIC, "--report", str(by_file))
+
+    assert json.loads(by_name.read_text())["results"][0]["suite"] == "order-tracking"
+    assert json.loads(by_file.read_text())["results"][0]["suite"] == str(tmp_path / "suite.yaml")
+
+
+def test_a_name_that_is_not_a_suite_and_not_a_file_is_an_error_that_lists_the_suites(tmp_path):
+    result = eval_("invoicing", "--trace", BASIC, config=evals_file(tmp_path))
+
+    assert result.exit_code == 2
+    assert result.output == "Error: 'invoicing' is not a suite file, and not the name of a suite in evals of mcph.yaml (known: order-tracking)\n"
+
+
+def test_a_name_that_is_not_a_suite_in_a_file_without_suites_says_that_none_are_known(tmp_path):
+    result = eval_("invoicing", "--trace", BASIC, config=config_file(tmp_path))
+
+    assert result.exit_code == 2
+    assert "(known: none)" in result.output
 
 
 # --- the files ---------------------------------------------------------------------------------------------------------------
@@ -364,11 +411,10 @@ def test_the_plan_and_the_progress_go_to_the_standard_error_and_the_results_to_t
 
     from mcph import cli
 
-    config = config_file(tmp_path, "eval: {runners: {a: {command: [agent, '{mcp_config}']}}}\n")
-    suite = suite_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    config = evals_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
     echoed: list[tuple[str, bool]] = []
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
-    monkeypatch.setattr(cli, "plan_run", lambda *args: SimpleNamespace(describe=lambda: "2 runs: so many"))
+    monkeypatch.setattr(cli, "plan_run", lambda *args, **options: SimpleNamespace(describe=lambda: "2 runs: so many"))
 
     def run_plan(config, plan, progress):
         progress("[1/2] a/orders s t: running agent")
@@ -376,9 +422,30 @@ def test_the_plan_and_the_progress_go_to_the_standard_error_and_the_results_to_t
 
     monkeypatch.setattr(cli, "run_plan", run_plan)
 
-    result = eval_(suite, config=config)
+    result = eval_(config=config)
 
     assert result.exit_code == 0
     assert ("mcph eval: 2 runs: so many", True) in echoed
     assert ("mcph eval: [1/2] a/orders s t: running agent", True) in echoed
     assert not [message for message, err in echoed if not err and message.startswith("mcph eval:")]
+
+
+def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mcph import cli
+
+    config = evals_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    planned = {}
+
+    def plan_run(config, suites, **options):
+        planned.update(suites=[suite.name for suite in suites], **options)
+        return SimpleNamespace(describe=lambda: "no runs")
+
+    monkeypatch.setattr(cli, "plan_run", plan_run)
+    monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
+
+    result = eval_("order-tracking", "--runner", "a,b", "--runner", "c", "--model", "m", "--target", "orders", "--task", "t", config=config)
+
+    assert result.exit_code == 0
+    assert planned == {"suites": ["order-tracking"], "runners": ["a", "b", "c"], "models": ["m"], "targets": ["orders"], "task_id": "t"}

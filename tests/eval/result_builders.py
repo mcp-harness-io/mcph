@@ -38,10 +38,10 @@ def record(**fields) -> RunRecord:
     return RunRecord(**{**values, **fields})
 
 
-def cell(runner: str = "agent", target: str = "orders", model: str | None = None) -> Cell:
-    """A cell of a matrix; the model is in its id the way a matrix puts it there."""
+def cell(runner: str = "agent", target: str = "orders", model: str | None = None, suite: str = "s") -> Cell:
+    """A cell of the matrix of a suite; the model is in its id the way a matrix puts it there."""
     parts = [runner, *([model] if model else []), target]
-    return Cell(runner, target, model, "/".join(parts), Runner(command=["agent", "{mcp_config}"]))
+    return Cell(suite, runner, target, model, "/".join(parts), Runner(command=["agent", "{mcp_config}"]))
 
 
 def result(

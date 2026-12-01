@@ -1,21 +1,22 @@
-"""The ``eval:`` section of ``mcph.yaml``: where the suites are, how an agent is run, and the matrix.
+"""The ``evals:`` section of ``mcph.yaml``: the suites, and for each one how it is run.
 
-::
+It is a list, as ``servers`` is, and every suite has its own target, runners and matrix::
 
-    eval:
-      suites: evals                 # a directory, a file, a glob, or a list of them
-      target: orders                # what the agent gets: a server of this file, or `gateway`
-      runners:                      # named ways to run an agent (see mcph.eval.runner)
-        sonnet: {preset: claude, model: sonnet}
-        haiku:  {preset: claude, model: haiku}
-      runner: sonnet                # the default runner
-      matrix:                       # run every suite for each combination of these
-        runner: [sonnet, haiku]
-        target: [orders, gateway]
-        exclude: [{runner: haiku, target: gateway}]
+    evals:
+      - name: order-tracking                  # unique: letters, digits, _ and -
+        path: suites/order-tracking.yaml      # the suite file: its checks and tasks, relative to this file
+        target: orders                        # what the agent gets: a server of this file, or `gateway`
+        runners:                              # named ways to run an agent (see mcph.eval.runner)
+          sonnet: {preset: claude, model: sonnet}
+          haiku: {preset: claude, model: haiku}
+        runner: sonnet                        # the default runner
+        matrix:                               # every task is run once for each combination of these
+          runner: [sonnet, haiku]
+          target: [orders, gateway]
+          exclude: [{runner: haiku, target: gateway}]
 
-Every key is optional. Without a ``matrix`` there is one run of each task, with the default runner and
-the default target.
+Only ``name`` and ``path`` are needed. Without a ``matrix`` there is one run of each task, with the
+default runner against the default target.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from itertools import product
-from typing import Annotated, Any
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -59,7 +60,7 @@ class CellSpec(_Strict):
 
 
 class Matrix(_Strict):
-    """The axes: every suite is run for each combination, except what ``exclude`` leaves out."""
+    """The axes: every task is run for each combination, except what ``exclude`` leaves out."""
 
     runner: list[str] = Field(default_factory=list)
     """Names of runners (default: the default runner)."""
@@ -81,12 +82,12 @@ class Matrix(_Strict):
         return values
 
 
-class EvalConfig(_Strict):
-    """Settings of ``mcph eval``."""
+class SuiteConfig(_Strict):
+    """One suite of ``evals:``: its file, and how it is run."""
 
-    suites: list[str] = Field(default_factory=list)
-    """Where the suite files are: directories (searched for ``*.yaml``), files, or globs, relative to
-    ``mcph.yaml``. Without it: ``evals``, when that directory is there."""
+    name: str
+    path: str = Field(min_length=1)
+    """The suite file, with its checks and tasks: relative to ``mcph.yaml``."""
     target: Target | None = None
     """What the agent gets by default: a server, or ``gateway``. Without it: the only server, or the
     gateway when there are several."""
@@ -95,17 +96,19 @@ class EvalConfig(_Strict):
     """The runner to use when neither a matrix nor ``--runner`` says. Without it: the only runner."""
     matrix: Matrix | None = None
 
-    @field_validator("suites", mode="before")
+    @field_validator("name")
     @classmethod
-    def _one_or_several(cls, value: Any) -> Any:
-        return [value] if isinstance(value, str) else value
+    def _check_name(cls, value: str) -> str:
+        if not _NAME.fullmatch(value):
+            raise ValueError(f"the name {_NAME_RULE}")
+        return value
 
-    @field_validator("suites")
+    @field_validator("path")
     @classmethod
-    def _not_empty(cls, values: list[str]) -> list[str]:
-        if any(not value.strip() for value in values):
-            raise ValueError("a path of suites must not be empty")
-        return values
+    def _check_path(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("the path of the suite file must not be empty")
+        return value
 
     @field_validator("runners")
     @classmethod
@@ -116,25 +119,25 @@ class EvalConfig(_Strict):
         return runners
 
     @model_validator(mode="after")
-    def _names_of_runners_are_runners(self) -> EvalConfig:
-        named: list[tuple[str, str | None]] = [("eval.runner", self.runner)]
+    def _names_of_runners_are_runners(self) -> SuiteConfig:
+        named: list[tuple[str, str | None]] = [("runner", self.runner)]
         if self.matrix is not None:
-            named += [("eval.matrix.runner", name) for name in self.matrix.runner]
+            named += [("matrix.runner", name) for name in self.matrix.runner]
             for kind in ("exclude", "include"):
                 for number, spec in enumerate(getattr(self.matrix, kind)):
-                    named.append((f"eval.matrix.{kind}[{number}].runner", spec.runner))
+                    named.append((f"matrix.{kind}[{number}].runner", spec.runner))
         for where, name in named:
             if name is None:
                 continue
             if name not in self.runners:
                 known = ", ".join(self.runners) or "none are defined"
-                raise ValueError(f"{where}: {name!r} is not a runner of eval.runners (known: {known})")
+                raise ValueError(f"{where}: {name!r} is not a runner of this suite (known: {known})")
         return self
 
     # --- what to run -------------------------------------------------------------------------------------
 
     def target_names(self) -> list[str]:
-        """Every target this section names: for the file to check them against its servers."""
+        """Every target this suite names: for the file to check them against its servers."""
         names = [self.target] if self.target else []
         if self.matrix is not None:
             names += self.matrix.target
@@ -149,11 +152,11 @@ class EvalConfig(_Strict):
             return next(iter(self.runners))
         if not self.runners:
             raise EvalError(
-                "there is no runner to run an agent with: add `eval: runners:` to mcph.yaml, "
+                f"the suite {self.name!r} has no runner to run an agent with: add `runners:` to it in mcph.yaml, "
                 "for example `runners: {claude: {preset: claude}}`"
             )
         raise EvalError(
-            "there are several runners and none is the default: name one in `eval: runner:`, "
+            f"the suite {self.name!r} has several runners and none is the default: name one in `runner:`, "
             "choose with --runner, or define a `matrix`"
         )
 
@@ -179,7 +182,7 @@ class EvalConfig(_Strict):
         for name in runner_axis:
             if name not in self.runners:
                 known = ", ".join(self.runners) or "none are defined"
-                raise EvalError(f"{name!r} is not a runner of eval.runners in mcph.yaml (known: {known})")
+                raise EvalError(f"{name!r} is not a runner of the suite {self.name!r} (known: {known})")
         for name in target_axis:
             _check_target(name, servers)
 
@@ -193,14 +196,14 @@ class EvalConfig(_Strict):
             cell = self._cell(runner, spec.model, spec.target or default_target)
             cells.setdefault(cell.id, cell)
         if not cells:
-            raise EvalError("the matrix leaves no cell to run: `exclude` takes out every combination")
+            raise EvalError(f"the matrix of the suite {self.name!r} leaves no cell to run: `exclude` takes out every combination")
         return list(cells.values())
 
     def _cell(self, runner: str, model: str | None, target: str) -> Cell:
         settings = self.runners[runner]
         chosen = model if settings.takes_a_model and model != settings.model else None  # a model it cannot take is no axis
         parts = [runner, *([chosen] if chosen else []), target]
-        return Cell(runner, target, chosen or settings.model, "/".join(parts), settings)
+        return Cell(self.name, runner, target, chosen or settings.model, "/".join(parts), settings)
 
 
 def _check_target(name: str, servers: Sequence[str]) -> None:

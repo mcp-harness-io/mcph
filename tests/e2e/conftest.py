@@ -84,11 +84,11 @@ class Project:
         *servers: dict,
         rules: dict[str, str] | None = None,
         extends: Sequence[str] | None = ("builtin:core",),
-        eval: dict | None = None,
+        evals: list[dict] | None = None,
     ) -> Path:
         """Write ``mcph.yaml``.
 
-        ``rules`` becomes its ``doctor.rules`` section, ``eval`` its ``eval`` section. ``extends``
+        ``rules`` becomes its ``doctor.rules`` section, ``evals`` its list of suites. ``extends``
         lists the packs whose rules are used (by default the rules that ship with mcph).
         """
         config: dict = {"servers": list(servers)}
@@ -96,8 +96,8 @@ class Project:
             config["extends"] = list(extends)
         if rules is not None:
             config["doctor"] = {"rules": rules}
-        if eval is not None:
-            config["eval"] = eval
+        if evals is not None:
+            config["evals"] = evals
         self.config_path.write_text(yaml.safe_dump(config))
         return self.config_path
 
