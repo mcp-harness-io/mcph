@@ -102,8 +102,20 @@ Only JSON-RPC frames are. The server's stderr, HTTP headers and anything outside
 - Ignore fields you do not know.
 - Refuse a `schema_version` you do not know.
 - A trace should start with `session_start`, have consecutive `seq` numbers and one `session_id`, and `elapsed_ms` should not decrease. A trace without `session_end` is incomplete but valid.
+- To read what a client did, read the client's side: the frames without a `server`. Pair a request with its answer by the id, in the same conversation (same `server`, opposite `direction`).
+- Who the client and the server are depends on the revision of the protocol. Until 2025-11-25 the client says it in `initialize` (`params.clientInfo`, and `protocolVersion`), and the server in the answer (`result.serverInfo`). The newer revision has no `initialize` (a client starts with `server/discover`, or with any request): the client puts `io.modelcontextprotocol/clientInfo` and `io.modelcontextprotocol/protocolVersion` in the `_meta` of its requests, and the server puts `io.modelcontextprotocol/serverInfo` in the `_meta` of its answers. A reader that wants to tell clients apart or to know which server it is reading should look in both places.
 
 `mcph.trace` has a reader (`read_trace`) that reports the file and line of a bad event, and `check_trace` for the structure rules above.
+
+### Which server and tool a call was for
+
+A tool is written `server.tool`: the name of the server (as in `mcph.yaml`, letters, digits, `_` and `-`, so the first dot separates the two) and the tool's own name at that server. A reader finds it like this:
+
+- In the trace of **one server** a call is for that server: `upstream.name`, if the trace has one (`mcph proxy --server NAME` records it, `mcph proxy -- COMMAND` does not), and the tool is the name the client used.
+- In the trace of a **gateway** the client uses the names that the gateway gives. The tools that each server has are in its own conversation, in the answers to `tools/list` of the frames with that `server`. With `namespace_tools: true` the name is `<server>_<tool>`, so a reader makes the prefixed name of every tool of every server and looks the client's name up. A name that no server announced (a call to a tool that is not there) is traced by its prefix, taking the longest server name that fits. A name that two servers could own belongs to none of them: `a` with the tool `b_x` and `a_b` with the tool `x` are both `a_b_x`.
+- With `namespace_tools: false` the names are the servers' own, and when two servers have the same tool the first server of `upstreams` is the one the gateway uses.
+
+`mcph.trace.analyze` does all of this for a whole trace: the tools the client was offered, every tool call with its server, tool, arguments, answer and timing, how it ended (ok, a tool error with `isError`, a JSON-RPC error, or no answer), and the error answers and the requests without an answer that are not tool calls. `mcph trace show FILE` prints it.
 
 ## Versioning
 

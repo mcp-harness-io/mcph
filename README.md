@@ -89,6 +89,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph auth login`, `status`, `logout` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. |
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
+| `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
 | `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
@@ -258,6 +259,35 @@ mcph proxy: listening on http://127.0.0.1:8081/mcp
 - It goes to `.mcph/traces/<session>.jsonl` in the directory where the client starts the proxy, or next to the `mcph.yaml` selected with `-c` (for `--server`, always next to it). `--trace-out FILE` picks the file instead. An existing file is never overwritten.
 - Secrets such as tokens, passwords and `Authorization` values are hidden unless you pass `--no-redact`, and so is every token that mcph itself sends to an `http` server. A trace still holds the arguments and results of tool calls, which can be sensitive: treat it like a log. `.mcph/` gets a `.gitignore` so that it is not committed by accident.
 - The [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) describes the events: every frame with its time, and for a response how long the server took. A trace of the gateway names its servers (`upstreams`) and says which server a frame was with (`server`), or, without one, that it was the client's.
+
+### Reading a trace
+
+`mcph trace show FILE` prints what a trace says, so that you do not have to read the JSON lines:
+
+```console
+$ mcph trace show .mcph/traces/20261130T101503Z-3f9a1c.jsonl
+Trace 20261130T101503Z-3f9a1c (.mcph/traces/20261130T101503Z-3f9a1c.jsonl)
+  recorded by mcph 0.3.0 (reserialized); complete: 23 messages in 240 ms
+  gateway of 2 servers, tool names prefixed with the server
+    orders   uv run python orders.py (stdio, calls itself orders 1.0)
+    billing  https://billing.example/mcp (http, calls itself billing 1.0)
+  client: demo-client 1.0, MCP 2025-06-18
+  messages: 7 between the client and the gateway, 7 with orders, 9 with billing
+
+Tools offered to the client (3): orders_get_order, billing_get_order, billing_pay
+Requests of the client: initialize 1, tools/list 1, tools/call 1
+
+Tool calls (1: 1 ok):
+  seq 20  billing.pay {"amount":5}  (called as billing_pay)
+          ok, 30 ms, 79 B: paid 5
+
+Problems: none
+```
+
+- It shows the session (how it ended, the servers, the client), the tools the client was offered, every tool call, and what went wrong: error answers to other requests, requests that were never answered, frames that are not JSON-RPC.
+- **A tool is named `server.tool`**: the name of the server in `mcph.yaml`, a dot, and the tool's own name at that server. Behind a gateway the client uses the prefixed name (`billing_pay`); mcph works out the server and the tool (`billing.pay`) from the tool lists of the servers in the same trace, and shows the name the client used next to it. For a trace of one server, the server is the name that the trace records (`--server NAME`), if it has one.
+- **A call ends in one of four ways:** *ok*; *tool error* (the result says `isError`); *protocol error* (a JSON-RPC error, such as an unknown tool or arguments the server refused); *unanswered*. A call to a tool that the client had not been offered says so.
+- It exits with `0` when it could read the trace (the problems it lists do not change that), and with `1` when it could not: the file is not a trace, or is of a version of the format that this mcph does not know.
 
 ## Rules and packs
 
