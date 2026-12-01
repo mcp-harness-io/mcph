@@ -522,7 +522,9 @@ def mock_transport(monkeypatch):
 
 
 def prepare(server, store, **options):
-    return open_http_upstream(server, store, timeout=7, log=options.pop("log", lambda message: None))
+    return open_http_upstream(
+        server, store, timeout=7, log=options.pop("log", lambda message: None), base_dir=options.pop("base_dir", None)
+    )
 
 
 def test_a_server_without_auth_is_reached_without_a_token(tmp_path, mock_transport):
@@ -563,6 +565,25 @@ def test_a_bearer_token_comes_from_the_variable_and_is_a_secret_of_the_trace(tmp
 
     assert mock_transport.tokens == ["Bearer abc.def-123"]
     assert upstream.secrets == ("abc.def-123",)
+
+
+def test_a_bearer_token_may_come_from_the_env_file_of_the_server_in_the_directory_of_the_config(
+    tmp_path, mock_transport, monkeypatch
+):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".env").write_text("DOCS_TOKEN=from-file\n")
+    monkeypatch.delenv("DOCS_TOKEN", raising=False)
+    monkeypatch.chdir(tmp_path)  # not where the config is
+    server = HttpServerConfig(
+        name="docs", transport="http", url=URL, auth=BearerAuthConfig(type="bearer", token="${DOCS_TOKEN}"), env_file=[".env"]
+    )
+
+    upstream = prepare(server, TokenStore(tmp_path / "state"), base_dir=project)
+    asyncio.run(post(upstream.client))
+
+    assert mock_transport.tokens == ["Bearer from-file"]
+    assert upstream.secrets == ("from-file",)  # a secret of the trace, wherever it came from
 
 
 def test_a_bearer_token_that_cannot_be_had_is_an_error_before_anything_starts(tmp_path, monkeypatch):

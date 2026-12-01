@@ -82,7 +82,7 @@ def plan_for(
             )
         return _plan_stdio(server, base_dir, log)
     assert isinstance(server, HttpServerConfig)
-    return _plan_http(server, store or TokenStore(), timeout, log, listen)
+    return _plan_http(server, base_dir, store or TokenStore(), timeout, log, listen)
 
 
 def _plan_stdio(server: StdioServerConfig, base_dir: Path, log: Callable[[str], None]) -> Plan:
@@ -101,13 +101,14 @@ def _plan_stdio(server: StdioServerConfig, base_dir: Path, log: Callable[[str], 
 
 def _plan_http(
     server: HttpServerConfig,
+    base_dir: Path,
     store: TokenStore,
     timeout: float,
     log: Callable[[str], None],
     listen: Listen | None,
 ) -> Plan:
     try:
-        upstream = open_http_upstream(server, store, timeout=timeout, log=log)
+        upstream = open_http_upstream(server, store, timeout=timeout, log=log, base_dir=base_dir)
     except ServerError as exc:
         raise ProxyError(exc.message) from exc
     if listen is not None:
@@ -234,7 +235,7 @@ def _backend(
         )
     assert isinstance(server, HttpServerConfig)
     try:
-        upstream = open_http_upstream(server, store, timeout=timeout, log=log)
+        upstream = open_http_upstream(server, store, timeout=timeout, log=log, base_dir=base_dir)
     except ServerError as exc:
         raise ProxyError(f"the server {server.name!r}: {exc.message}") from exc
     return Backend(

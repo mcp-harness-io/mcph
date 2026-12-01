@@ -45,8 +45,8 @@ def test_a_reference_takes_a_variable_from_the_environment_mcph_runs_in(project,
     assert "tool 'viaShell' is not snake_case" in result.output
 
 
-def test_a_variable_in_the_file_wins_over_env(project):
-    (project.root / ".env").write_text("E2E_TOOLS=fromFile\n")
+def test_an_env_entry_wins_over_the_same_variable_in_the_file(project):
+    (project.root / ".env").write_text("E2E_TOOLS=fromFile\nE2E_VERSION=1.1.1\n")
     project.write_config(
         entry(env_file=".env", env={"E2E_TOOLS": "fromEnv", "E2E_VERSION": "7.7.7"})
     )
@@ -54,20 +54,55 @@ def test_a_variable_in_the_file_wins_over_env(project):
     result = project.doctor()
 
     assert result.exit_code == 0, result.output
+    assert "tool 'fromEnv' is not snake_case" in result.output
+    assert "fromFile" not in result.output
+    assert "e2e-server 7.7.7" in result.output
+
+
+def test_a_variable_that_only_the_file_has_is_still_passed_on(project):
+    (project.root / ".env").write_text("E2E_TOOLS=fromFile\n")
+    project.write_config(entry(env_file=".env", env={"E2E_VERSION": "7.7.7"}))
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
     assert "tool 'fromFile' is not snake_case" in result.output
-    assert "fromEnv" not in result.output
-    assert "e2e-server 7.7.7" in result.output  # what the file does not set stays from env
+    assert "e2e-server 7.7.7" in result.output
 
 
-def test_an_env_entry_that_the_file_overrides_is_not_evaluated(project, monkeypatch):
+def test_a_reference_that_only_the_file_can_satisfy_is_taken_from_the_file(project, monkeypatch):
+    monkeypatch.delenv("MCPH_E2E_TOOL", raising=False)
+    (project.root / ".env").write_text("MCPH_E2E_TOOL=fromReference\n")
+    project.write_config(entry(env_file=".env", env={"E2E_TOOLS": "${MCPH_E2E_TOOL}"}))
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
+    assert "tool 'fromReference' is not snake_case" in result.output
+
+
+def test_the_environment_wins_over_the_file_for_a_reference(project, monkeypatch):
+    """As the shell wins over ``.env`` in Docker Compose: a stale file does not beat what you exported."""
+    monkeypatch.setenv("MCPH_E2E_TOOL", "fromShell")
+    (project.root / ".env").write_text("MCPH_E2E_TOOL=fromStaleFile\n")
+    project.write_config(entry(env_file=".env", env={"E2E_TOOLS": "${MCPH_E2E_TOOL}"}))
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
+    assert "tool 'fromShell' is not snake_case" in result.output
+    assert "fromStaleFile" not in result.output
+
+
+def test_an_env_entry_is_evaluated_even_when_the_file_has_that_variable(project, monkeypatch):
     monkeypatch.delenv("MCPH_E2E_NOT_SET", raising=False)
     (project.root / ".env").write_text("E2E_TOOLS=from_file\n")
     project.write_config(entry(env_file=".env", env={"E2E_TOOLS": "${MCPH_E2E_NOT_SET}"}))
 
     result = project.doctor()
 
-    assert result.exit_code == 0, result.output
-    assert "MCPH_E2E_NOT_SET" not in result.output
+    assert result.exit_code == 1, result.output
+    assert "environment variable MCPH_E2E_NOT_SET is not set, nor in .env (needed by env.E2E_TOOLS)" in result.output
 
 
 def test_a_later_file_wins_over_an_earlier_one(project):

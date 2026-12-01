@@ -47,8 +47,8 @@ def http_upstream(monkeypatch):
     """Stand in for the connection to an http server; records what it was asked for."""
     asked = []
 
-    def fake_open(server, store, *, timeout, log):
-        asked.append({"server": server.name, "store": store, "timeout": timeout, "log": log})
+    def fake_open(server, store, *, timeout, log, base_dir=None):
+        asked.append({"server": server.name, "store": store, "timeout": timeout, "log": log, "base_dir": base_dir})
         return HttpUpstream(client=f"client of {server.name}", secrets=("the-token",))  # type: ignore[arg-type]
 
     monkeypatch.setattr(configured, "open_http_upstream", fake_open)
@@ -106,7 +106,7 @@ def test_the_secrets_of_every_http_server_are_for_the_trace(tmp_path, monkeypatc
     monkeypatch.setattr(
         configured,
         "open_http_upstream",
-        lambda server, store, *, timeout, log: HttpUpstream(client=None, secrets=(f"token-of-{server.name}",)),  # type: ignore[arg-type]
+        lambda server, store, *, timeout, log, base_dir=None: HttpUpstream(client=None, secrets=(f"token-of-{server.name}",)),  # type: ignore[arg-type]
     )
 
     assert plan_for_gateway(config).secrets == ("token-of-billing", "token-of-docs")
@@ -121,6 +121,7 @@ def test_the_connection_to_an_http_server_is_prepared_with_the_store_the_timeout
 
     [asked] = http_upstream  # only the http server needs a connection prepared
     assert asked["server"] == "billing" and asked["store"] is store
+    assert asked["base_dir"] == config.base_dir  # for the env_file of the server
     assert asked["timeout"] == 9 and asked["log"] == logs.append
 
 
@@ -295,7 +296,7 @@ def test_an_entry_that_cannot_be_used_is_a_proxy_error_that_names_the_server(tmp
 
 
 def test_a_connection_that_cannot_be_prepared_is_a_proxy_error_with_its_message_and_the_server(config, monkeypatch):
-    def refuse(server, store, *, timeout, log):
+    def refuse(server, store, *, timeout, log, base_dir=None):
         raise ServerError("the stored thing is unusable")
 
     monkeypatch.setattr(configured, "open_http_upstream", refuse)

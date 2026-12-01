@@ -27,13 +27,13 @@ from mcph.token_store import StoredToken, TokenStore
 
 
 def http_server(
-    variable: str | None = "DOCS_TOKEN", *, token: str | None = None
+    variable: str | None = "DOCS_TOKEN", *, token: str | None = None, env_file: list[str] | None = None
 ) -> HttpServerConfig:
     """An http server whose bearer token is ``${variable}``, or ``token`` if that is given."""
     auth = None
     if variable or token:
         auth = BearerAuthConfig(type="bearer", token=token or f"${{{variable}}}")
-    return HttpServerConfig(name="docs", transport="http", url="http://x/mcp", auth=auth)
+    return HttpServerConfig(name="docs", transport="http", url="http://x/mcp", auth=auth, env_file=env_file or [])
 
 
 # --- reading the token -------------------------------------------------------------------
@@ -55,6 +55,79 @@ def test_whitespace_around_the_token_is_dropped(monkeypatch):
     monkeypatch.setenv("DOCS_TOKEN", "  abc123\n")
 
     assert _read_token(http_server()) == "abc123"
+
+
+def test_the_token_may_come_from_the_env_file_of_the_server_when_the_environment_does_not_have_it(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv("DOCS_TOKEN", raising=False)
+    (tmp_path / ".env").write_text("DOCS_TOKEN=from-file\n")
+
+    assert _read_token(http_server(env_file=[".env"]), tmp_path) == "from-file"
+
+
+def test_the_environment_wins_over_the_env_file_for_the_token(tmp_path, monkeypatch):
+    """As the shell wins over ``.env`` for ``${...}`` in Docker Compose: a stale file cannot hide a new token."""
+    monkeypatch.setenv("DOCS_TOKEN", "from-the-shell")
+    (tmp_path / ".env").write_text("DOCS_TOKEN=stale\n")
+
+    assert _read_token(http_server(env_file=[".env"]), tmp_path) == "from-the-shell"
+
+
+def test_a_token_can_be_put_together_from_the_environment_and_the_env_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("TOKEN_PREFIX", "pre")
+    monkeypatch.delenv("TOKEN_SECRET", raising=False)
+    (tmp_path / ".env").write_text("TOKEN_SECRET=sec\nTOKEN_PREFIX=ignored\n")
+
+    server = http_server(token="${TOKEN_PREFIX}-${TOKEN_SECRET}", env_file=[".env"])
+
+    assert _read_token(server, tmp_path) == "pre-sec"
+
+
+def test_the_env_file_of_a_server_is_relative_to_the_directory_of_the_config_not_to_where_mcph_runs(
+    tmp_path, monkeypatch
+):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".env").write_text("DOCS_TOKEN=here\n")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.delenv("DOCS_TOKEN", raising=False)
+
+    assert _read_token(http_server(env_file=[".env"]), project) == "here"
+
+
+def test_without_a_directory_the_env_file_is_relative_to_the_current_one(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("DOCS_TOKEN=cwd\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DOCS_TOKEN", raising=False)
+
+    assert _read_token(http_server(env_file=[".env"])) == "cwd"
+
+
+def test_a_token_that_is_nowhere_says_which_files_were_looked_in(tmp_path, monkeypatch):
+    monkeypatch.delenv("DOCS_TOKEN", raising=False)
+    (tmp_path / ".env").write_text("OTHER=1\n")
+
+    with pytest.raises(ServerError) as excinfo:
+        _read_token(http_server(env_file=[".env"]), tmp_path)
+
+    assert excinfo.value.message == (
+        "environment variable DOCS_TOKEN is not set, nor in .env (needed by auth.token)"
+    )
+
+
+def test_a_missing_env_file_is_a_server_error_with_its_full_path(tmp_path):
+    with pytest.raises(ServerError) as excinfo:
+        _read_token(http_server(env_file=["missing.env"]), tmp_path)
+
+    assert excinfo.value.message == f"env_file {tmp_path / 'missing.env'} does not exist"
+
+
+def test_an_env_file_is_not_read_when_the_server_has_no_bearer_token(tmp_path):
+    # (the config refuses the combination; a server that has no token never reads a file)
+    assert _read_token(http_server(variable=None), tmp_path) is None
 
 
 def test_a_missing_variable_is_reported_by_name(monkeypatch):
@@ -610,7 +683,7 @@ def test_a_server_gets_the_variables_of_its_files_and_env(tmp_path, monkeypatch,
         "LITERAL": "1",
         "REFERENCE": "from the shell",
         "FROM_FILE": "file",
-        "SHARED": "file",
+        "SHARED": "env",  # the env entry wins over the same variable in the file
     }
     assert started["cwd"] == str(tmp_path)
 

@@ -60,28 +60,14 @@ class _ServerBase(_StrictModel):
         return value
 
 
-class StdioServerConfig(_ServerBase):
-    """A server that mcph starts as a subprocess and talks to over stdio."""
+class _WithEnvFile(_ServerBase):
+    """What a ``stdio`` and an ``http`` server have in common: dotenv files for their variables."""
 
-    transport: Literal["stdio"]
-    command: str = Field(min_length=1)
-    args: list[str] = Field(default_factory=list)
-    env: dict[str, str] = Field(default_factory=dict)
-    """Variables for the server. A value may hold ``${NAME}``, which takes that variable
-    from the environment mcph runs in (see :mod:`mcph.environment`)."""
     env_file: list[str] = Field(default_factory=list)
-    """Dotenv files whose variables the server gets, relative to ``mcph.yaml``. Their
-    variables win over ``env``, and a later file over an earlier one."""
-
-    @field_validator("env")
-    @classmethod
-    def _check_env(cls, env: dict[str, str]) -> dict[str, str]:
-        for key, value in env.items():
-            try:
-                check_references(value, where=f"the value of {key}")
-            except EnvError as exc:
-                raise ValueError(str(exc)) from None
-        return env
+    """Dotenv files, relative to ``mcph.yaml``. A ``stdio`` server gets their variables; for an
+    ``http`` server they are the variables that the ``${...}`` of its bearer token may use. A
+    ``${NAME}`` takes the environment mcph runs in first, and the files after it (as in Docker
+    Compose); a later file wins over an earlier one."""
 
     @field_validator("env_file", mode="before")
     @classmethod
@@ -100,6 +86,28 @@ class StdioServerConfig(_ServerBase):
                 raise ValueError(f"{name!r} is listed twice")
             seen.add(name)
         return files
+
+
+class StdioServerConfig(_WithEnvFile):
+    """A server that mcph starts as a subprocess and talks to over stdio."""
+
+    transport: Literal["stdio"]
+    command: str = Field(min_length=1)
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    """Variables for the server, which win over those of ``env_file``. A value may hold
+    ``${NAME}``, which takes that variable from the environment mcph runs in and, if that
+    does not have it, from the files (see :mod:`mcph.environment`)."""
+
+    @field_validator("env")
+    @classmethod
+    def _check_env(cls, env: dict[str, str]) -> dict[str, str]:
+        for key, value in env.items():
+            try:
+                check_references(value, where=f"the value of {key}")
+            except EnvError as exc:
+                raise ValueError(str(exc)) from None
+        return env
 
 
 class BearerAuthConfig(_StrictModel):
@@ -167,12 +175,21 @@ AuthConfig = Annotated[
 ]
 
 
-class HttpServerConfig(_ServerBase):
+class HttpServerConfig(_WithEnvFile):
     """A server that is already running and speaks Streamable HTTP."""
 
     transport: Literal["http"]
     url: str
     auth: AuthConfig | None = None
+
+    @model_validator(mode="after")
+    def _env_file_is_for_a_bearer_token(self) -> HttpServerConfig:
+        if self.env_file and not isinstance(self.auth, BearerAuthConfig):
+            raise ValueError(
+                "env_file holds the variables of a bearer token: use it with "
+                "`auth: {type: bearer, token: ${NAME}}`, or remove it"
+            )
+        return self
 
     @field_validator("url")
     @classmethod
