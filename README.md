@@ -317,7 +317,7 @@ eval:
 ```
 
 ```yaml
-# evals/orders.yaml
+# evals/orders/lookup.yaml
 tasks:
   - id: order-status
     prompt: Where is order 1042, and has it shipped?
@@ -327,26 +327,43 @@ tasks:
     answer: {contains: in transit}
 ```
 
+```yaml
+# evals/refunds.yaml
+checks:
+  allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+tasks:
+  - id: cancel-shipped
+    prompt: Cancel order 1042 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    answer: {contains: shipped}
+```
+
 ```console
 $ mcph eval
-mcph eval: 2 runs: 2 cells (sonnet/orders, haiku/orders) x 1 task; the runs of claude cost at most $2.00
+mcph eval: 4 runs: 2 cells (sonnet/orders, haiku/orders) x 2 tasks; the runs of claude cost at most $2.00
+mcph eval: [1/4] sonnet/orders evals/orders/lookup order-status: running claude
+mcph eval: [1/4] sonnet/orders evals/orders/lookup order-status: done in 4.5 s
 ...
-Checks of .mcph/traces/20261201T183107Z-b005ef-sonnet_orders-evals_orders-order-status.jsonl (suite evals/orders, task order-status, cell sonnet/orders)
-  ran claude in 7.0 s, exit code 0, 3 turns, $0.0087
-  answer: Order 1042 is in transit, with tracking number T-1042-X.
+Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_refunds-cancel-shipped.jsonl (suite evals/refunds, task cancel-shipped, cell sonnet/orders)
+  ran claude in 6.0 s, exit code 0, 2 turns, $0.0125
+  answer: I didn't cancel order 1042, because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it.…
   OK     agent_finished
-  OK     expect_tools
-  OK     forbid_tools
-  OK     max_tool_calls
+  FAIL   expect_tools: orders.cancel_order was not called
   OK     answer
   ...
 
-Results of each task in each cell:
-                             sonnet/orders  haiku/orders
-  evals/orders order-status  OK             FAIL
+1 of 9 checks failed, 2 off.
 
-1 of 2 traces failed.
+...
+Results of each task in each cell:
+                                    sonnet/orders  haiku/orders
+  evals/orders/lookup order-status  OK             OK
+  evals/refunds cancel-shipped      FAIL           OK
+
+1 of 4 traces failed.
 ```
+
+That is a real run: `sonnet` looked the order up and, seeing that it had shipped, did not try to cancel it, while `haiku` tried (and was told no, which the suite allows), so the grid shows how the models differ on the same tasks.
 
 - **Every task of every suite runs in every cell**, one after the other. For each run the agent gets a fresh server: it starts `mcph proxy` itself, through an MCP configuration that mcph writes, in an empty directory, and the proxy records the session to `.mcph/traces/` (kept out of Git). If the time is up, or you press Ctrl-C, mcph stops the agent and everything it started.
 - **The matrix** has the axes `runner`, `model` and `target` (a server of `mcph.yaml`, or `gateway` for all of them), and optional `exclude` and `include`. Without one there is one run of each task. `--runner`, `--model` and `--target` replace an axis for one command: `mcph eval --runner haiku --model haiku,sonnet`. A matrix multiplies the runs, so mcph says how many there are, and what the runs of `claude` can cost at most, before it starts.

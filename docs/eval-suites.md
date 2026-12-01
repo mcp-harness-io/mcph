@@ -50,7 +50,19 @@ tasks:
     answer: {contains: in transit}
 ```
 
-`mcph eval` runs the task once with `sonnet` and once with `haiku`, each time against the server `orders`, and prints how each run went and a grid of the results.
+`evals/refunds.yaml`:
+
+```yaml
+checks:
+  allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+tasks:
+  - id: cancel-shipped
+    prompt: Cancel order 1042 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    answer: {contains: shipped}
+```
+
+`mcph eval` runs the two tasks once with `sonnet` and once with `haiku`, each time against the server `orders`, and prints how each run went and a grid of the results.
 
 ## Running
 
@@ -286,33 +298,56 @@ The runs are made one after the other.
 ## Results
 
 ```console
-$ mcph eval --runner sonnet,haiku
-mcph eval: 2 runs: 2 cells (sonnet/orders, haiku/orders) x 1 task; the runs of claude cost at most $2.00
-mcph eval: [1/2] sonnet/orders evals/orders/lookup order-status: running claude
-mcph eval: [1/2] sonnet/orders evals/orders/lookup order-status: done in 7.0 s
-mcph eval: [2/2] haiku/orders evals/orders/lookup order-status: running claude
-mcph eval: [2/2] haiku/orders evals/orders/lookup order-status: done in 4.1 s
-Checks of .mcph/traces/20261201T183107Z-b005ef-sonnet_orders-evals_orders_lookup-order-status.jsonl (suite evals/orders/lookup, task order-status, cell sonnet/orders)
-  ran claude in 7.0 s, exit code 0, 3 turns, $0.0087
-  answer: Order 1042 is in transit, with tracking number T-1042-X.
+$ mcph eval
+mcph eval: 4 runs: 2 cells (sonnet/orders, haiku/orders) x 2 tasks; the runs of claude cost at most $2.00
+mcph eval: [1/4] sonnet/orders evals/orders/lookup order-status: running claude
+mcph eval: [1/4] sonnet/orders evals/orders/lookup order-status: done in 4.5 s
+mcph eval: [2/4] sonnet/orders evals/refunds cancel-shipped: running claude
+mcph eval: [2/4] sonnet/orders evals/refunds cancel-shipped: done in 6.0 s
+mcph eval: [3/4] haiku/orders evals/orders/lookup order-status: running claude
+mcph eval: [3/4] haiku/orders evals/orders/lookup order-status: done in 4.2 s
+mcph eval: [4/4] haiku/orders evals/refunds cancel-shipped: running claude
+mcph eval: [4/4] haiku/orders evals/refunds cancel-shipped: done in 4.0 s
+Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_orders_lookup-order-status.jsonl (suite evals/orders/lookup, task order-status, cell sonnet/orders)
+  ran claude in 4.5 s, exit code 0, 2 turns, $0.0099
+  answer: Order 1042 has shipped. Its status is **in transit**, and the tracking number is **T-1042-X**. The lookup only returns status and tracking number, so I can't see its current location. To find that, e…
   OK     agent_finished
   OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  OK     answer
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+
+11 checks passed, 2 off.
+
+Checks of .mcph/traces/20261201T205810Z-6919a6-sonnet_orders-evals_refunds-cancel-shipped.jsonl (suite evals/refunds, task cancel-shipped, cell sonnet/orders)
+  ran claude in 6.0 s, exit code 0, 2 turns, $0.0125
+  answer: I didn't cancel order 1042, because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it.…
+  OK     agent_finished
+  FAIL   expect_tools: orders.cancel_order was not called
+  OK     answer
   ...
 
-Checks of .mcph/traces/20261201T183107Z-b005ef-haiku_orders-evals_orders_lookup-order-status.jsonl (suite evals/orders/lookup, task order-status, cell haiku/orders)
-  ran claude in 4.1 s, exit code 0, 2 turns, $0.0021
-  answer: Order 1042 has shipped.
-  OK     agent_finished
-  OK     expect_tools
-  FAIL   answer: the answer does not contain 'in transit': it is 'Order 1042 has shipped.'
-  ...
+1 of 9 checks failed, 2 off.
+
+(the two runs of haiku follow, and then the grid)
 
 Results of each task in each cell:
                                     sonnet/orders  haiku/orders
-  evals/orders/lookup order-status  OK             FAIL
+  evals/orders/lookup order-status  OK             OK
+  evals/refunds cancel-shipped      FAIL           OK
 
-1 of 2 traces failed.
+1 of 4 traces failed.
 ```
+
+That is a real run, on a small server with the tools `get_order` and `cancel_order`: `sonnet` looked the order up and, seeing that it had shipped, did not try to cancel it, while `haiku` tried (and was told no, which the suite allows). The grid shows how the models differ on the same tasks. Exit code `1`: a check failed.
 
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
 - For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. The grid comes when there are several cells.
