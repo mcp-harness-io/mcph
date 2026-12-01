@@ -21,7 +21,7 @@ from trace_builders import (
 from trace_scenarios import C2S, S2C
 
 from mcph.trace import Upstream, analyze, format_analysis, read_trace
-from mcph.trace.show import _clip, _ms, _size
+from mcph.trace.text import clip, format_ms, format_size
 
 GOLDEN = Path(__file__).parent / "golden"
 
@@ -339,7 +339,7 @@ def test_a_long_list_of_problems_is_cut_and_says_how_many_are_left(tmp_path):
     [(0, "0.0 ms"), (0.94, "0.9 ms"), (9.96, "10.0 ms"), (10, "10 ms"), (30.4, "30 ms"), (2500, "2500 ms")],
 )
 def test_times_are_shown_in_milliseconds_with_a_decimal_only_when_they_are_short(value, shown_as):
-    assert _ms(value) == shown_as
+    assert format_ms(value) == shown_as
 
 
 @pytest.mark.parametrize(
@@ -347,7 +347,7 @@ def test_times_are_shown_in_milliseconds_with_a_decimal_only_when_they_are_short
     [(0, "0 B"), (79, "79 B"), (1023, "1023 B"), (1024, "1.0 KiB"), (1536, "1.5 KiB"), (1024 * 1024, "1.0 MiB")],
 )
 def test_sizes_are_shown_in_the_unit_that_fits(size, shown_as):
-    assert _size(size) == shown_as
+    assert format_size(size) == shown_as
 
 
 @pytest.mark.parametrize(
@@ -361,4 +361,4 @@ def test_sizes_are_shown_in_the_unit_that_fits(size, shown_as):
     ],
 )
 def test_a_line_is_squeezed_and_cut_with_an_ellipsis(value, limit, shown_as):
-    assert _clip(value, limit) == shown_as
+    assert clip(value, limit) == shown_as

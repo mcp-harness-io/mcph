@@ -20,6 +20,7 @@ from mcph.config import (
     load_config,
 )
 from mcph.doctor import format_report, format_rules, run_doctor
+from mcph.eval import EvalError, check_traces, format_results, load_suite
 from mcph.extensions import (
     Registry,
     format_packs,
@@ -719,6 +720,63 @@ def show_trace(
 
 
 @app.command()
-def eval() -> None:
-    """Execute mcpchecker task suites and score traces with an LLM judge (coming in 0.4.0)."""
-    typer.echo("eval: coming in 0.4.0")
+def eval(
+    suite: Annotated[
+        Path | None,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="A suite file: which checks to apply, and the tasks to check a trace against.",
+            show_default=False,
+        ),
+    ] = None,
+    trace: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--trace",
+            exists=True,
+            dir_okay=False,
+            help="A recorded trace to check. Repeat it for several.",
+            show_default=False,
+        ),
+    ] = None,
+    task: Annotated[
+        str | None,
+        typer.Option(
+            "--task",
+            help="The task of the suite whose expectations the trace is held against "
+            "(not needed when the suite has just one).",
+            show_default=False,
+        ),
+    ] = None,
+) -> None:
+    """Check recorded traces, and say what failed.
+
+    mcph eval --trace FILE holds a trace against the session checks, which
+    need no task: every call worked, the arguments fit the schema of the
+    tool, no tool was called that the client was not offered, and so on.
+    With a SUITE file you set their limits and say what a task expects
+    (tools that must, or must not, be called; at most so many calls).
+
+    A check says OK, FAIL (with every problem), SKIP (the trace does not
+    have what the check needs) or OFF (the suite switched it off). Exits
+    with 0 when no check failed, 1 when one did, and 2 when it could not
+    run: a suite or a trace that cannot be read, or an unknown task.
+    """
+    if not trace:
+        typer.echo(
+            "Error: give the trace to check with --trace FILE "
+            "(mcph eval checks recorded traces for now)",
+            err=True,
+        )
+        raise typer.Exit(2)
+    if task is not None and suite is None:
+        typer.echo("Error: --task names a task of a suite file: give the suite", err=True)
+        raise typer.Exit(2)
+    try:
+        results = check_traces(trace, load_suite(suite) if suite is not None else None, task)
+    except EvalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(format_results(results))
+    raise typer.Exit(1 if any(result.failed for result in results) else 0)

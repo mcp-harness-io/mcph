@@ -12,6 +12,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastmcp-slim[client]>=4.2,<5",
     "httpx2>=2.10.0",
+    "jsonschema>=4.20",
     "platformdirs>=4.0",
     "py-key-value-aio[filetree]>=0.4.6,<0.6",
     "pydantic>=2.7",

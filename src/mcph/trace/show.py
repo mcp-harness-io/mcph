@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import json
-import re
 import textwrap
 from collections.abc import Iterable
 
 from mcph.trace.analysis import Analysis, Call, ServerFacts
-
-_CLIP = 100
-"""How many characters of an argument or a result fit in a line."""
+from mcph.trace.text import CLIP, call_label, call_outcome, clip, format_ms, format_size, plural, seq_list
 
 _MAX_PROBLEMS = 15
 
@@ -36,17 +32,17 @@ def format_analysis(analysis: Analysis, *, path: str | None = None) -> str:
 
 
 def _session_lines(analysis: Analysis) -> list[str]:
-    count = _plural(analysis.messages, "message")
+    count = plural(analysis.messages, "message")
     if analysis.complete:
-        state = f"complete: {count} in {_ms(analysis.duration_ms)}"
+        state = f"complete: {count} in {format_ms(analysis.duration_ms)}"
     else:
-        state = f"cut short, there is no session_end: {count} in {_ms(analysis.duration_ms)} so far"
+        state = f"cut short, there is no session_end: {count} in {format_ms(analysis.duration_ms)} so far"
     if analysis.exit_code is not None:
         state += f", exit code of the server {analysis.exit_code}"
     lines = [f"  recorded by mcph {analysis.mcph_version} ({analysis.proxy_mode}); {state}"]
 
     if analysis.gateway:
-        lines.append(f"  gateway of {_plural(len(analysis.servers), 'server')}{_naming(analysis.namespace_tools)}")
+        lines.append(f"  gateway of {plural(len(analysis.servers), 'server')}{_naming(analysis.namespace_tools)}")
         width = max((len(server.name or "") for server in analysis.servers), default=0)
         lines += [f"    {(server.name or ''):<{width}}  {_server(server)}" for server in analysis.servers]
     else:
@@ -72,7 +68,7 @@ def _naming(namespace_tools: bool | None) -> str:
 def _server(server: ServerFacts) -> str:
     """How a server was reached, and what it called itself: ``uv run python orders.py (stdio, calls itself orders 1.0)``."""
     upstream = server.upstream
-    where = _clip(" ".join(upstream.command) if upstream.command else (upstream.url or ""), 80)
+    where = clip(" ".join(upstream.command) if upstream.command else (upstream.url or ""), 80)
     details = ", ".join(
         [upstream.transport, *([f"calls itself {server.announced}"] if server.announced else [])]
     )
@@ -127,30 +123,22 @@ def _call_lines(analysis: Analysis) -> list[str]:
 
 
 def _call(call: Call, *, listed: bool) -> list[str]:
-    arguments = json.dumps(call.arguments, ensure_ascii=False, separators=(",", ":"))
     alias = f"  (called as {call.name})" if call.name != call.tool else ""
-    first = f"  seq {call.seq}  {call.ref} {_clip(arguments, _CLIP)}{alias}"
+    first = f"  {call_label(call)}{alias}"
 
-    parts = [_outcome(call)]
+    parts = [call_outcome(call)]
     if call.latency_ms is not None:
-        parts.append(_ms(call.latency_ms))
+        parts.append(format_ms(call.latency_ms))
     if call.response_bytes is not None:
-        parts.append(_size(call.response_bytes))
+        parts.append(format_size(call.response_bytes))
     second = ", ".join(parts)
     if call.text:
-        second += f": {_clip(call.text, _CLIP)}"
+        second += f": {clip(call.text, CLIP)}"
     indent = " " * (len(f"  seq {call.seq}") + 2)
     lines = [first, indent + second]
     if listed and call.definition is None:
         lines.append(indent + "(the client had not been offered this tool)")
     return lines
-
-
-def _outcome(call: Call) -> str:
-    if call.outcome == "protocol_error":
-        code = call.result.get("code") if isinstance(call.result, dict) else None
-        return f"protocol error {code}" if code is not None else "protocol error"
-    return dict(_OUTCOMES)[call.outcome]
 
 
 # --- what went wrong ----------------------------------------------------------------------------------------
@@ -176,42 +164,11 @@ def _problems(analysis: Analysis) -> Iterable[str]:
         where = f" ({waiting.server})" if waiting.server else ""
         yield f"{waiting.method}{where} was never answered (seq {waiting.seq})"
     if analysis.invalid:
-        yield f"{_plural(len(analysis.invalid), 'frame')} not JSON-RPC (seq {_seqs(analysis.invalid)})"
+        yield f"{plural(len(analysis.invalid), 'frame')} not JSON-RPC (seq {seq_list(analysis.invalid)})"
     if analysis.batches:
         yield (
-            f"{_plural(len(analysis.batches), 'batch frame')} not analysed (seq {_seqs(analysis.batches)}): "
+            f"{plural(len(analysis.batches), 'batch frame')} not analysed (seq {seq_list(analysis.batches)}): "
             "batching is not part of the current MCP specification"
         )
     for problem in analysis.structure:
         yield f"structure of the trace: {problem}"
-
-
-def _seqs(seqs: Iterable[int]) -> str:
-    seqs = list(seqs)
-    shown = ", ".join(str(seq) for seq in seqs[:5])
-    return shown + (", ..." if len(seqs) > 5 else "")
-
-
-# --- small things ----------------------------------------------------------------------------------------------
-
-
-def _plural(count: int, noun: str) -> str:
-    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
-
-
-def _ms(value: float) -> str:
-    return f"{value:.0f} ms" if value >= 10 else f"{value:.1f} ms"
-
-
-def _size(size: int) -> str:
-    if size < 1024:
-        return f"{size} B"
-    if size < 1024 * 1024:
-        return f"{size / 1024:.1f} KiB"
-    return f"{size / (1024 * 1024):.1f} MiB"
-
-
-def _clip(text: str, limit: int) -> str:
-    """One line of at most ``limit`` characters: white space is squeezed, a cut is marked with an ellipsis."""
-    text = re.sub(r"\s+", " ", text).strip()
-    return text if len(text) <= limit else text[: limit - 1] + "…"

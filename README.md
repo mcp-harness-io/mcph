@@ -90,7 +90,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
 | `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
-| `mcph eval` | Placeholder, not implemented yet: planned for 0.4.0. |
+| `mcph eval [SUITE] --trace FILE [--trace FILE ...] [--task ID]` | Holds recorded traces against checks (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, ...) and says what failed. Exits with `1` if a check failed. See [Checking a trace](#checking-a-trace). |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
@@ -288,6 +288,85 @@ Problems: none
 - **A tool is named `server.tool`**: the name of the server in `mcph.yaml`, a dot, and the tool's own name at that server. Behind a gateway the client uses the prefixed name (`billing_pay`); mcph works out the server and the tool (`billing.pay`) from the tool lists of the servers in the same trace, and shows the name the client used next to it. For a trace of one server, the server is the name that the trace records (`--server NAME`), if it has one.
 - **A call ends in one of four ways:** *ok*; *tool error* (the result says `isError`); *protocol error* (a JSON-RPC error, such as an unknown tool or arguments the server refused); *unanswered*. A call to a tool that the client had not been offered says so.
 - It exits with `0` when it could read the trace (the problems it lists do not change that), and with `1` when it could not: the file is not a trace, or is of a version of the format that this mcph does not know.
+
+## Checking a trace
+
+`mcph eval --trace FILE` holds a recorded [trace](#recording-traffic) against checks and says what failed. The trace can be one of a real session, from any client, or one that a script recorded: mcph needs no agent of its own for this. A suite file says what a task expects. This is a session of a small client that looked up an order, tried to cancel it and tried a refund, held against a task that says the refund must not be tried and that three calls are enough:
+
+```console
+$ mcph eval order-status.yaml --trace .mcph/traces/20261201T145830Z-c55da7.jsonl
+Checks of .mcph/traces/20261201T145830Z-c55da7.jsonl (task order-status)
+  OK     expect_tools
+  FAIL   forbid_tools: seq 11  demo.refund_order {"order_id":1042}: this tool must not be called
+  FAIL   max_tool_calls: 4 tool calls, at most 3 allowed
+  OK     expect_args
+  FAIL   no_tool_errors: seq 9  demo.cancel_order {"order_id":1042}: tool error: Error calling tool 'cancel_order': order 1042 cannot be cancelled: it has shipp…
+  FAIL   no_tool_errors: seq 11  demo.refund_order {"order_id":1042}: tool error: Unknown tool: 'refund_order'
+  OK     args_match_schema
+  FAIL   no_unknown_tools: seq 11  demo.refund_order {"order_id":1042}: the client had not been offered this tool
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+
+4 of 10 checks failed, 2 off.
+```
+
+- **A check ends in one of four ways:** `OK`; `FAIL`, with a line for every problem (a call is named by its `seq` in the trace, so that `mcph trace show` finds it); `SKIP`, with the reason, when the trace does not have what the check needs (a check that cannot be answered is never passed); `OFF`, when the suite switched it off.
+- **Exit codes:** `0` when no check failed (a skipped one is not a failure), `1` when one did, `2` when `mcph eval` could not run: a suite or a trace that cannot be read, or an unknown task. Several `--trace FILE` check several traces against the same checks, and the exit code is `1` if any of them failed.
+- A trace is held against the task of the suite that `--task ID` names, or the only one the suite has. Without a suite only the session checks run.
+
+### The session checks
+
+They need no task and work on any trace. They are on by default, except the two that need a limit. A suite changes them under `checks:`: `false` switches one off, a number sets its limit.
+
+| Check | Default | It fails when | It is skipped when |
+|---|---|---|---|
+| `no_tool_errors` | on | a call ended in a tool error (`isError`), in a protocol error (a JSON-RPC error), or without an answer. `allow_tool_errors: [tools]` lets calls to those tools fail; `allow_tool_errors: 2` lets two calls fail, whatever they are for | |
+| `args_match_schema` | on | the arguments do not fit the input schema of the tool as the client had last been told about it (JSON Schema, 2020-12 unless the schema names another dialect). A schema that cannot be used is a problem of the tool | the client never listed the tools, or none of the calls was to a tool that it was offered |
+| `no_unknown_tools` | on | a call to a tool that the client had not been offered | the client never listed the tools |
+| `no_repeats` | on, 3 | the same tool was called with the same arguments more than that many times (retries of a failed call count) | |
+| `latency_under` | off | an answer took longer than that many milliseconds | no call was answered |
+| `response_size_under` | off | an answer was larger than that many bytes (in a `reserialized` trace that is mcph's own serialization of it) | no call was answered |
+| `session_complete` | on | the trace has no `session_end` (it was cut short), or its structure is not sound | |
+| `valid_frames` | on | a frame is not JSON-RPC: a server that writes log lines to its standard output does this | |
+
+### The suite file
+
+A YAML file with `checks:` for the session checks and `tasks:` for what a task expects. Both are optional, and an unknown key is an error, as in `mcph.yaml`:
+
+```yaml
+checks:                     # for every task of this file
+  no_repeats: 5
+  latency_under: 2000       # milliseconds
+  allow_tool_errors: [orders.cancel_order]
+tasks:
+  - id: order-status
+    expect_tools: [orders.get_order, orders.get_shipment]
+    expect_sequence: [orders.get_order, orders.get_shipment]
+    forbid_tools: [orders.cancel_order]
+    max_tool_calls: 4
+    expect_args:
+      - tool: orders.get_order
+        args: {order_id: 1042}
+    answer:
+      contains: in transit
+    checks:                 # for this task only: what it gives replaces what the file has
+      latency_under: false
+```
+
+| Task check | It fails when |
+|---|---|
+| `expect_tools` | a listed tool was not called (any order) |
+| `expect_sequence` | the listed tools were not called in that order (other calls may come between them) |
+| `forbid_tools` | a listed tool was called, even if the call failed |
+| `max_tool_calls` | there were more calls than that (failed calls and retries count) |
+| `expect_args` | no call to the `tool` had these `args`. The call may have more arguments, and nested objects are matched the same way; a list has to be the same, and `true` is not `1` |
+| `answer` | the final text of the agent is not `equals` (white space around it does not count), lacks a text of `contains` (a text or a list; any case), or does not match the regular expression `matches`. On a recorded trace it is skipped: the final text of the agent is not part of the traffic |
+
+- **A tool is written `server.tool`** (the name of the server in `mcph.yaml`, a dot, the tool's own name at that server; server names have no dot, so the first dot separates them), or just `tool` for that tool on any server. Both take `*` and `?`. Behind a gateway write `billing.pay`, not `billing_pay`, and `mcph trace show` shows how a call was traced to its server. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool.
+- A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
 
 ## Rules and packs
 

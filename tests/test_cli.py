@@ -24,17 +24,10 @@ def test_version_prints_installed_version():
     assert result.output.strip() == f"mcph {__version__}"
 
 
-def test_the_placeholder_command_says_in_which_release_it_is_coming():
-    result = runner.invoke(app, ["eval"])
-    assert result.exit_code == 0
-    assert result.output.strip() == "eval: coming in 0.4.0"
-
-
-def test_help_says_in_which_release_the_placeholder_is_coming_and_proxy_is_no_longer_one():
+def test_no_command_is_a_placeholder_any_more():
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "0.4.0" in plain(result.output)
-    assert "0.3.0" not in plain(result.output)
+    assert "coming in" not in plain(result.output)
 
 
 def test_no_args_shows_help():
