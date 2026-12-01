@@ -90,7 +90,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
 | `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
-| `mcph eval [SUITE] --trace FILE [--trace FILE ...] [--task ID] [--report FILE] [--junit FILE]` | Holds recorded traces against checks (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, ...) and says what failed. Exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Checking a trace](#checking-a-trace). |
+| `mcph eval [SUITE] [--trace FILE ...] [--task ID] [--report FILE] [--junit FILE]` | Holds recorded traces against checks (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, ...) and says what failed. Without `--trace` it runs the tasks of the suite with an agent (`claude`, in a sandbox, or a command of yours) and checks each session. Exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Checking a trace](#checking-a-trace). |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
@@ -331,10 +331,11 @@ They need no task and work on any trace. They are on by default, except the two 
 | `response_size_under` | off | an answer was larger than that many bytes (in a `reserialized` trace that is mcph's own serialization of it) | no call was answered |
 | `session_complete` | on | the trace has no `session_end` (it was cut short), or its structure is not sound | |
 | `valid_frames` | on | a frame is not JSON-RPC: a server that writes log lines to its standard output does this | |
+| `agent_finished` | on | only when mcph ran the agent (see below; not listed for a recorded trace): the command did not exit with `0` within the time limit, or `claude` ended without an answer. Its end of the standard error is shown | |
 
 ### The suite file
 
-A YAML file with `checks:` for the session checks and `tasks:` for what a task expects. Both are optional, and an unknown key is an error, as in `mcph.yaml`:
+A YAML file with `checks:` for the session checks and `tasks:` for what a task expects (and, to run them, a `runner:`, a `target:` and a `prompt:` for each task: see below). Every key is optional, and an unknown key is an error, as in `mcph.yaml`:
 
 ```yaml
 checks:                     # for every task of this file
@@ -367,6 +368,82 @@ tasks:
 
 - **A tool is written `server.tool`** (the name of the server in `mcph.yaml`, a dot, the tool's own name at that server; server names have no dot, so the first dot separates them), or just `tool` for that tool on any server. Both take `*` and `?`. Behind a gateway write `billing.pay`, not `billing_pay`, and `mcph trace show` shows how a call was traced to its server. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool.
 - A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
+
+### Running the tasks with an agent
+
+`mcph eval SUITE`, without `--trace`, runs the tasks of the suite one after the other with an agent, and checks the session of each one with the same checks as a recorded trace has, plus the answer. mcph has no agent of its own: the suite says which command to run, mcph gives it the server to work with, and the proxy records what happens.
+
+```yaml
+runner:
+  preset: claude            # or a command of your own, see below
+  model: sonnet             # optional
+  timeout: 180              # seconds a task may take (default 120)
+target: orders              # the server of mcph.yaml the agent gets (default: the only server, or the gateway)
+tasks:
+  - id: order-status
+    prompt: Where is order 1042, and has it shipped?
+    expect_tools: [orders.get_order]
+    forbid_tools: [orders.cancel_order]
+    answer: {contains: in transit}
+```
+
+```console
+$ mcph eval order-status.yaml
+mcph eval: task order-status: running claude
+mcph eval: task order-status: done in 7.0 s
+Checks of .mcph/traces/20261201T183107Z-b005ef-order-status.jsonl (task order-status)
+  ran claude in 7.0 s, exit code 0, 3 turns, $0.0087
+  answer: Order 1042 is in transit, with tracking number T-1042-X.
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     answer
+  OK     no_tool_errors
+  ...
+```
+
+- **For each task** the agent gets a fresh server: it starts `mcph proxy` for the `target` itself, through an MCP configuration file that mcph writes with one entry (named after the server, or `gateway`), and the proxy records the session to `.mcph/traces/<run>-<task>.jsonl`, next to `mcph.yaml`. The `target` is a server of `mcph.yaml`, or `gateway` for all of them behind one endpoint (it needs the `gateway` extra); without it, the only server, or the gateway when there are several. `-c` selects `mcph.yaml`, as for the other commands.
+- **The command runs in an empty temporary directory** for at most `timeout` seconds. If the time is up, or you press Ctrl-C, mcph stops it and everything it started, so that no server is left behind. What it prints is the answer; mcph then waits for the proxy to end the trace (if the agent never connected, the trace is an empty one and the checks say what that means) and checks it. The tasks run one at a time, and the results come when all are done (a line on stderr tells which task is running).
+- **`agent_finished`** is the first check of a run: the command exited with `0` within the time. Its problem says what happened (`the command exited with 3`, `the command did not finish in 120 s and was stopped`) and shows the end of the standard error. A task needs a `prompt`; a recorded trace has no use for it.
+- **Exit codes** are as for a recorded trace, and `2` also means that the agent could not be started (the program is not there, `mcph.yaml` cannot be read, the target is not a server) or that it broke the sandbox (see below).
+
+#### `preset: claude` runs in a sandbox
+
+An agent has more attached than the server that is evaluated. A plain `claude -p` loads **the MCP servers that are configured for you** (a company's Jira server, say, with tools that create, edit and delete issues), the built-in tools (Bash, Edit, Write, WebFetch), skills, plugins and your settings. An eval has to run with the server under test and nothing else, so the preset runs this, with the prompt on its standard input (where a prompt that starts with a dash is not taken for an option), in an empty directory:
+
+```
+claude -p --output-format stream-json --verbose \
+  --restricted --strict-mcp-config --mcp-config <file mcph writes> \
+  --tools "" --allowedTools mcp__<server> --disable-slash-commands \
+  --permission-prompts none --no-session-persistence \
+  --max-turns 10 --max-budget-usd 1  [--model <model>]
+```
+
+| Flag | What it keeps out |
+|---|---|
+| `--strict-mcp-config` with `--mcp-config` | every MCP server but the one mcph writes: **yours are not loaded** |
+| `--tools ""` and `--restricted` | the built-in tools, so no Bash, no file tools, no WebFetch; and your settings, hooks and plugins |
+| `--allowedTools mcp__<server>` | nothing: it lets the tools of the server under test be used without asking (the only thing the agent has) |
+| `--disable-slash-commands` | skills and commands |
+| `--permission-prompts none` | a question nobody is there to answer: what would ask is refused |
+| `--no-session-persistence` | files in `~/.claude` (a run leaves none) |
+| `--max-turns`, `--max-budget-usd` | a task that runs away: the cost of a task is capped (`max_turns`, `max_budget_usd` of the runner; `model` sets `--model`) |
+
+`--safe-mode` is not used: it also switches off the server under test.
+
+**mcph does not take the flags on trust.** `claude` writes, first of all, an event that lists the MCP servers and the tools it has. mcph reads it and **stops the run at once, before the agent does anything, with exit code `2`**, if there is an MCP server other than the one under test, a tool that is not of that server, or if the event cannot be read; a `claude` that ends well without having said what it had is refused too. The message names what was found (for example `claude has MCP servers jira (user) and 52 tools that are not of the server under test (Task, Bash, ...)`). The JSON report records what the agent had (`run.agent.mcp_servers` and `run.agent.tools`), with its version, model, turns and cost. The final event gives the answer; a run that ends without one (out of turns, over budget) fails `agent_finished`.
+
+A `command:` that starts `claude` without `--strict-mcp-config` is refused when the suite is read. The preset was made with Claude Code 2.1.323; a version that does not know one of the flags makes the run fail (`agent_finished` shows its message), and one that writes another output stops it: it never runs without the check.
+
+#### A command of your own
+
+```yaml
+runner:
+  command: [python, agent.py, "{mcp_config}", "{prompt}"]
+  timeout: 300
+```
+
+The program and its arguments, with these filled in for each task: `{prompt}`, `{mcp_config}` (the file: a standard `mcpServers` configuration with one entry that starts the server, which every MCP client reads), `{server}` (the name of that entry), `{task}` and `{workdir}` (the empty directory the command runs in). A command that never uses `{mcp_config}` is refused: it could not reach the server. Its standard input is closed, its environment is yours, and its standard output is the answer. mcph can only sandbox what it knows, so for another agent the sandbox is yours to make: see what the agent loads besides the server.
 
 ### Reports
 

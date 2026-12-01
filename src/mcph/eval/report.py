@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
-from mcph.trace.text import plural
+from mcph.trace.text import clip, format_duration, plural
 
 _LABELS = {Verdict.PASS: "OK", Verdict.FAIL: "FAIL", Verdict.SKIPPED: "SKIP", Verdict.OFF: "OFF"}
 
@@ -28,10 +30,31 @@ def format_results(results: Sequence[TraceResult]) -> str:
 
 def _block(result: TraceResult) -> str:
     title = f"Checks of {result.path}" + (f" (task {result.task})" if result.task else "")
-    lines = [title]
+    lines = [title, *_run_lines(result.run)]
     for check in result.checks:
         lines += _check_lines(check)
     return "\n".join([*lines, "", _summary(result)])
+
+
+def _run_lines(run: RunRecord | None) -> list[str]:
+    """For a trace that mcph made with an agent: how the run went, and what the agent answered."""
+    if run is None:
+        return []
+    how = f"ran {Path(run.command[0]).name} in {format_duration(run.duration_ms)}"
+    if run.timed_out:
+        how += ", did not finish in time"
+    elif run.exit_code is None:
+        how += ", was stopped"
+    else:
+        how += f", exit code {run.exit_code}"
+    if (turns := run.agent.get("turns")) is not None:
+        how += f", {plural(turns, 'turn')}"
+    if (cost := run.agent.get("cost_usd")) is not None:
+        how += f", ${cost:.4f}"
+    lines = [f"  {how}"]
+    if run.answer:
+        lines.append(f"  answer: {clip(run.answer, 200)}")
+    return lines
 
 
 def _check_lines(check: CheckResult) -> list[str]:

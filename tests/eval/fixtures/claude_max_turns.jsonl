@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","cwd":"/tmp/work","session_id":"0f1e2d3c","claude_code_version":"2.1.323","model":"claude-haiku-4-5@20251001","permissionMode":"default","tools":["mcp__orders__get_order","mcp__orders__list_orders"],"mcp_servers":[{"name":"orders","status":"connected","source":"dynamic"}],"slash_commands":[],"skills":[],"agents":["general-purpose"],"plugins":[]}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__orders__get_order","input":{"order_id":1042}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"order 1042: in transit"}]}}
+{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":2,"total_cost_usd":0.0072,"result":null,"terminal_reason":"max_turns","stop_reason":"tool_use","permission_denials":[]}

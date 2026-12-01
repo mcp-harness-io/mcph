@@ -21,7 +21,7 @@ from trace_builders import (
 from trace_scenarios import C2S, S2C
 
 from mcph.trace import Upstream, analyze, format_analysis, read_trace
-from mcph.trace.text import clip, format_ms, format_size
+from mcph.trace.text import clip, format_duration, format_ms, format_size
 
 GOLDEN = Path(__file__).parent / "golden"
 
@@ -362,3 +362,11 @@ def test_sizes_are_shown_in_the_unit_that_fits(size, shown_as):
 )
 def test_a_line_is_squeezed_and_cut_with_an_ellipsis(value, limit, shown_as):
     assert clip(value, limit) == shown_as
+
+
+@pytest.mark.parametrize(
+    ("value", "shown_as"),
+    [(0, "0.0 ms"), (999.4, "999 ms"), (1000, "1.0 s"), (6400, "6.4 s"), (59_949, "59.9 s"), (60_000, "1 min 0 s"), (125_000, "2 min 5 s"), (3_725_000, "62 min 5 s")],
+)
+def test_a_time_that_can_be_long_is_in_milliseconds_seconds_or_minutes(value, shown_as):
+    assert format_duration(value) == shown_as

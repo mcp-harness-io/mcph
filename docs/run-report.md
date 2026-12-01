@@ -34,7 +34,22 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `passed` | boolean | No check of this trace failed. |
 | `counts` | object | How many checks ended each way: `passed`, `failed`, `skipped`, `off`. |
 | `settings` | object | What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found. |
-| `checks` | list | One object for each check, task checks first and then the session checks, in the order the text of `mcph eval` has them. |
+| `run` | object | How the agent was run, when mcph ran it for this trace (`mcph eval SUITE`). Missing for a trace that was recorded and given with `--trace`. See below. |
+| `checks` | list | One object for each check, in the order the text of `mcph eval` has them: `agent_finished` first when there is a `run`, then the task checks, then the session checks. |
+
+### A run
+
+| Field | Type | Meaning |
+|---|---|---|
+| `prompt` | string | What the agent was asked. |
+| `command` | list of strings | The command as the suite has it: the placeholders (`{mcp_config}`, `{prompt}`, ...) are not filled in, so that two reports of the same suite have the same command. For `preset: claude`, the command of the preset. |
+| `exit_code` | integer | What the command exited with. Missing when mcph stopped it before it did (the time limit, or an agent that had to be stopped). |
+| `timed_out` | boolean | The command did not finish in the time that the runner allows. |
+| `duration_ms` | number | How long the command ran. |
+| `answer` | string | What the agent answered: what the command printed, or, for `claude`, the result it reported. Missing when there was none. |
+| `problem` | string | Why the run did not end well, as a sentence: `the command exited with 3`, `the command did not finish in 120 s and was stopped`, `claude ended without an answer (max_turns)`. Missing when it ended well. |
+| `stderr_tail` | string | The end of what the command wrote to its standard error. Missing when it wrote nothing. |
+| `agent` | object | What the agent reported about itself. For `claude`: `agent` (`claude`), `version`, `model`, `turns`, `cost_usd`, and `mcp_servers` and `tools`: **the MCP servers and the tools that it had**, which is what the sandbox left it (the server under test and its tools, and nothing else: mcph stops a run that has more). Missing for a command that reports nothing. |
 
 ### A check
 
@@ -132,4 +147,4 @@ A trace held against one task, shortened to four of its checks:
 
 ## JUnit XML
 
-`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and the session id and the task as properties. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run. Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.
+`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and the session id and the task as properties. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run. For a trace that mcph made with an agent, the answer of the agent is the output of the suite (`system-out`), and the end of its standard error the error output (`system-err`). Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.

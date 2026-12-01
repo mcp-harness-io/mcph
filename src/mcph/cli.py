@@ -30,6 +30,7 @@ from mcph.eval import (
     load_suite,
     write_file,
 )
+from mcph.eval.live import plan_run, run_plan
 from mcph.extensions import (
     Registry,
     format_packs,
@@ -730,12 +731,13 @@ def show_trace(
 
 @app.command()
 def eval(
+    ctx: typer.Context,
     suite: Annotated[
         Path | None,
         typer.Argument(
             exists=True,
             dir_okay=False,
-            help="A suite file: which checks to apply, and the tasks to check a trace against.",
+            help="A suite file: which checks to apply, the tasks, and how to run an agent for them.",
             show_default=False,
         ),
     ] = None,
@@ -745,7 +747,7 @@ def eval(
             "--trace",
             exists=True,
             dir_okay=False,
-            help="A recorded trace to check. Repeat it for several.",
+            help="A recorded trace to check, instead of running the tasks. Repeat it for several.",
             show_default=False,
         ),
     ] = None,
@@ -753,8 +755,8 @@ def eval(
         str | None,
         typer.Option(
             "--task",
-            help="The task of the suite whose expectations the trace is held against "
-            "(not needed when the suite has just one).",
+            help="The task of the suite to run, or whose expectations a trace is held against "
+            "(a trace needs it when the suite has several).",
             show_default=False,
         ),
     ] = None,
@@ -775,7 +777,7 @@ def eval(
         ),
     ] = None,
 ) -> None:
-    """Check recorded traces, and say what failed.
+    """Check recorded traces, or run the tasks of a suite with an agent, and say what failed.
 
     mcph eval --trace FILE holds a trace against the session checks, which
     need no task: every call worked, the arguments fit the schema of the
@@ -783,25 +785,42 @@ def eval(
     With a SUITE file you set their limits and say what a task expects
     (tools that must, or must not, be called; at most so many calls).
 
+    mcph eval SUITE without --trace runs the tasks of the suite, one after
+    the other, with the agent that its `runner` names, against the server
+    of mcph.yaml that its `target` names, and checks each session. The
+    preset `claude` runs `claude -p` in a sandbox: with that server and
+    nothing else, not your own MCP servers.
+
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed, 1 when one did, and 2 when it could not
-    run: a suite or a trace that cannot be read, an unknown task, or a
-    file for --report or --junit that cannot be written (the results are
-    printed first).
+    run: a suite, a trace or mcph.yaml that cannot be read, an unknown
+    task, an agent that cannot be started, one that breaks the sandbox, or
+    a file for --report or --junit that cannot be written (the results
+    are printed first).
     """
-    if not trace:
-        typer.echo(
-            "Error: give the trace to check with --trace FILE "
-            "(mcph eval checks recorded traces for now)",
-            err=True,
-        )
-        raise typer.Exit(2)
     if task is not None and suite is None:
         typer.echo("Error: --task names a task of a suite file: give the suite", err=True)
         raise typer.Exit(2)
+    if suite is None and not trace:
+        typer.echo(
+            "Error: give a suite file to run, or a recorded trace to check with --trace FILE",
+            err=True,
+        )
+        raise typer.Exit(2)
     try:
-        results = check_traces(trace, load_suite(suite) if suite is not None else None, task)
+        loaded = load_suite(suite) if suite is not None else None
+        if trace:
+            results = check_traces(trace, loaded, task)
+        else:
+            assert loaded is not None
+            plan = plan_run(loaded, task)  # what the suite alone says, before mcph.yaml is read
+            results = run_plan(
+                _load_config_or_exit(ctx),
+                loaded,
+                plan,
+                progress=lambda message: typer.echo(f"mcph eval: {message}", err=True),
+            )
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None

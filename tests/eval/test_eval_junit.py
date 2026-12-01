@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from result_builders import failed, off, passed, result, skipped
+from result_builders import failed, off, passed, record, result, skipped
 
 from mcph.eval import check_traces, format_junit
 
@@ -244,3 +244,44 @@ def test_real_traces_are_suites_with_the_failures_that_the_checks_found():
     assert failing == ["no_tool_errors", "no_unknown_tools", "valid_frames"]
     assert basic.get("timestamp") == "2026-11-30T10:15:03Z" and basic.get("time") == "0.150"
     assert root.get("failures") == "4"
+
+
+# --- a run of an agent ------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_answer_of_the_agent_is_the_output_of_the_suite_and_comes_after_the_cases():
+    suite = only_suite(passed("a"), run=record(answer="Order 1042 is in transit."))
+
+    assert [child.tag for child in suite] == ["properties", "testcase", "system-out"]
+    assert suite.find("system-out").text == "Order 1042 is in transit."
+
+
+def test_the_end_of_the_standard_error_of_the_agent_is_the_error_output_of_the_suite():
+    suite = only_suite(failed("a", "x"), run=record(answer="An answer.", stderr_tail="Traceback\nValueError: boom"))
+
+    assert [child.tag for child in suite] == ["properties", "testcase", "system-out", "system-err"]
+    assert suite.find("system-err").text == "Traceback\nValueError: boom"
+
+
+def test_an_agent_that_did_not_answer_and_wrote_nothing_has_no_output_to_show():
+    suite = only_suite(passed("a"), run=record(answer=None))
+
+    assert [child.tag for child in suite] == ["properties", "testcase"]
+    assert [child.tag for child in only_suite(passed("a"), run=record(answer=""))] == ["properties", "testcase"]
+
+
+def test_a_recorded_trace_has_no_output():
+    assert [child.tag for child in only_suite(passed("a"))] == ["properties", "testcase"]
+
+
+def test_the_output_of_an_agent_that_xml_cannot_hold_is_made_safe_too():
+    suite = only_suite(passed("a"), run=record(answer="escape \x1b[0m, nul \x00", stderr_tail="half \ud800"))
+
+    assert suite.find("system-out").text == "escape �[0m, nul �"
+    assert suite.find("system-err").text == "half �"
+
+
+def test_agent_finished_is_a_case_like_the_others():
+    suite = only_suite(failed("agent_finished", "the command exited with 3"), passed("expect_tools"), run=record())
+
+    assert cases(suite)["agent_finished"].find("failure") is not None

@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mcph.eval.checks import CheckResult, Subject, Verdict, run_checks
+from mcph.eval.record import RunRecord
 from mcph.eval.suite import CheckSettings, EvalError, Suite, Task
 from mcph.trace import TraceError, analyze, read_trace
 
@@ -27,6 +28,8 @@ class TraceResult:
     settings: CheckSettings
     """What the session checks ran with: the settings of the suite, and what the task put on top."""
     checks: tuple[CheckResult, ...]
+    run: RunRecord | None = None
+    """How the agent was run, when mcph ran it; ``None`` for a recorded trace."""
 
     def count(self, verdict: Verdict) -> int:
         return sum(1 for check in self.checks if check.verdict is verdict)
@@ -46,7 +49,7 @@ def check_traces(paths: Iterable[Path], suite: Suite | None = None, task_id: str
     task = suite.task_named(task_id)
     settings = suite.settings_for(task)
     subjects = [(path, _read(path)) for path in paths]  # every trace is read first: a bad one stops it all
-    return [_check(path, subject, settings, task) for path, subject in subjects]
+    return [check_subject(str(path), subject, settings, task) for path, subject in subjects]
 
 
 def _read(path: Path) -> Subject:
@@ -58,14 +61,16 @@ def _read(path: Path) -> Subject:
     return Subject(analysis)
 
 
-def _check(path: Path, subject: Subject, settings: CheckSettings, task: Task | None) -> TraceResult:
+def check_subject(path: str, subject: Subject, settings: CheckSettings, task: Task | None) -> TraceResult:
+    """Hold what one trace says (and the run that made it, if there was one) against the checks."""
     analysis = subject.analysis
     return TraceResult(
-        path=str(path),
+        path=path,
         session_id=analysis.session_id,
         started=analysis.started,
         duration_ms=analysis.duration_ms,
         task=task.id if task is not None else None,
         settings=settings,
         checks=tuple(run_checks(subject, settings, task)),
+        run=subject.run,
     )

@@ -110,18 +110,19 @@ def test_the_task_is_named_when_the_suite_has_several(tmp_path):
 # --- what stops it -----------------------------------------------------------------------------------------------------------
 
 
-def test_without_a_trace_it_says_what_it_needs_and_exits_with_2():
+def test_without_a_suite_or_a_trace_it_says_what_it_needs_and_exits_with_2():
     result = eval_()
 
     assert result.exit_code == 2
-    assert result.output == "Error: give the trace to check with --trace FILE (mcph eval checks recorded traces for now)\n"
+    assert result.output == "Error: give a suite file to run, or a recorded trace to check with --trace FILE\n"
 
 
-def test_a_suite_without_a_trace_is_the_same_error(tmp_path):
-    result = eval_(suite_file(tmp_path, "tasks: []\n"))
+def test_a_suite_without_a_runner_cannot_run_anything_and_says_so(tmp_path):
+    result = eval_(suite_file(tmp_path, "tasks: [{id: a, prompt: hi}]\n"))
 
     assert result.exit_code == 2
-    assert "give the trace to check with --trace FILE" in result.output
+    assert result.output.startswith("Error: the suite has no `runner` that says how to run an agent")
+    assert "--trace FILE" in result.output
 
 
 def test_a_task_without_a_suite_is_an_error():

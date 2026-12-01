@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer
 
 from mcph import __version__
 from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
 
 SCHEMA_VERSION = 1
@@ -52,6 +53,27 @@ class CheckEntry(_Model):
     """For a skipped check why it could not be answered, and for one that is off that it is."""
 
 
+class RunEntry(_Model):
+    """How the agent was run, when mcph ran it (a recorded trace has none)."""
+
+    prompt: str
+    command: list[str]
+    """The command as the suite has it: the placeholders are not filled in."""
+    exit_code: int | None = None
+    """What the command exited with. Missing when mcph stopped it before it did."""
+    timed_out: bool = False
+    duration_ms: float
+    answer: str | None = None
+    """What the agent answered: what the command printed, or for ``claude`` what it said its answer was."""
+    problem: str | None = None
+    """Why the run did not end well, if it did not."""
+    stderr_tail: str | None = None
+    """The end of what the command wrote to its standard error, if anything."""
+    agent: dict[str, Any] | None = None
+    """What the agent reported about itself. For ``claude``: ``version``, ``model``, ``turns``,
+    ``cost_usd``, and ``mcp_servers`` and ``tools``, which are what the sandbox left it."""
+
+
 class TraceEntry(_Model):
     """What the checks made of one trace."""
 
@@ -69,6 +91,8 @@ class TraceEntry(_Model):
     counts: Counts
     settings: dict[str, Any]
     """What the session checks ran with (the settings of the suite, and what the task put on top)."""
+    run: RunEntry | None = None
+    """How the agent was run, when mcph ran it for this trace."""
     checks: list[CheckEntry]
 
 
@@ -136,7 +160,24 @@ def _entry(result: TraceResult) -> TraceEntry:
         passed=not result.failed,
         counts=_counts(result),
         settings=result.settings.model_dump(mode="json"),
+        run=_run(result.run),
         checks=[_check(check) for check in result.checks],
+    )
+
+
+def _run(run: RunRecord | None) -> RunEntry | None:
+    if run is None:
+        return None
+    return RunEntry(
+        prompt=run.prompt,
+        command=list(run.command),
+        exit_code=run.exit_code,
+        timed_out=run.timed_out,
+        duration_ms=run.duration_ms,
+        answer=run.answer,
+        problem=run.problem,
+        stderr_tail=run.stderr_tail or None,
+        agent=run.agent or None,
     )
 
 

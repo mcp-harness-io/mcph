@@ -71,6 +71,99 @@
       "title": "Counts",
       "type": "object"
     },
+    "RunEntry": {
+      "description": "How the agent was run, when mcph ran it (a recorded trace has none).",
+      "properties": {
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "timed_out": {
+          "default": false,
+          "title": "Timed Out",
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "stderr_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stderr Tail"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent"
+        }
+      },
+      "required": [
+        "prompt",
+        "command",
+        "duration_ms"
+      ],
+      "title": "RunEntry",
+      "type": "object"
+    },
     "Summary": {
       "properties": {
         "traces": {
@@ -136,6 +229,17 @@
           "additionalProperties": true,
           "title": "Settings",
           "type": "object"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunEntry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "checks": {
           "items": {

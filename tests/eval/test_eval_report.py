@@ -1,6 +1,7 @@
 """The text of ``mcph eval``."""
 
-from result_builders import failed, off, passed, result, skipped
+import pytest
+from result_builders import failed, off, passed, record, result, skipped
 
 from mcph.eval import format_results
 
@@ -120,3 +121,57 @@ def test_one_trace_has_no_last_line_about_all_of_them():
 
     assert text.endswith("1 check passed.")
     assert "traces" not in text
+
+
+# --- a run of an agent ------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_run_has_a_line_about_how_it_went_and_one_with_the_answer_before_the_checks():
+    run = record(command=("/usr/bin/claude", "-p"), duration_ms=6400.0, answer="Order 1042 is in transit.", agent={"turns": 3, "cost_usd": 0.0081})
+
+    text = format_results([result(passed("agent_finished"), failed("expect_tools", "x was not called"), run=run, task="lookup")])
+
+    assert text == (
+        "Checks of trace.jsonl (task lookup)\n"
+        "  ran claude in 6.4 s, exit code 0, 3 turns, $0.0081\n"
+        "  answer: Order 1042 is in transit.\n"
+        "  OK     agent_finished\n"
+        "  FAIL   expect_tools: x was not called\n"
+        "\n"
+        "1 of 2 checks failed."
+    )
+
+
+def test_a_recorded_trace_has_no_line_about_a_run():
+    assert format_results([result(passed("a"))]).splitlines()[:2] == ["Checks of trace.jsonl", "  OK     a"]
+
+
+@pytest.mark.parametrize(
+    ("run_fields", "line"),
+    [
+        ({"duration_ms": 950.0}, "  ran agent in 950 ms, exit code 0"),
+        ({"duration_ms": 12_000.0, "exit_code": 3}, "  ran agent in 12.0 s, exit code 3"),
+        ({"duration_ms": 125_000.0}, "  ran agent in 2 min 5 s, exit code 0"),
+        ({"duration_ms": 120_000.0, "exit_code": None, "timed_out": True}, "  ran agent in 2 min 0 s, did not finish in time"),
+        ({"exit_code": None}, "  ran agent in 1.5 s, was stopped"),
+        ({"agent": {"turns": 1}}, "  ran agent in 1.5 s, exit code 0, 1 turn"),
+        ({"agent": {"cost_usd": 0.5}}, "  ran agent in 1.5 s, exit code 0, $0.5000"),
+        ({"agent": {"turns": 0, "cost_usd": 0.0}}, "  ran agent in 1.5 s, exit code 0, 0 turns, $0.0000"),
+    ],
+)
+def test_how_a_run_went_is_told_in_a_line(run_fields, line):
+    assert format_results([result(passed("a"), run=record(**run_fields))]).splitlines()[1] == line
+
+
+def test_a_run_that_gave_no_answer_has_no_line_for_it():
+    lines = format_results([result(passed("a"), run=record(answer=None))]).splitlines()
+
+    assert not any("answer:" in line for line in lines)
+    assert format_results([result(passed("a"), run=record(answer=""))]).count("answer:") == 0
+
+
+def test_a_long_answer_is_cut_to_a_line():
+    text = format_results([result(passed("a"), run=record(answer="word " * 100))])
+
+    (line,) = [line for line in text.splitlines() if "answer:" in line]
+    assert line.endswith("…") and len(line) < 220

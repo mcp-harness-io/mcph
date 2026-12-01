@@ -344,3 +344,155 @@ def test_several_tasks_and_none_named_is_an_error_that_lists_them(tmp_path):
 
     with pytest.raises(EvalError, match=r"name the one the trace is for with --task \(known: a, b\)"):
         suite.task_named(None)
+
+
+# --- how an agent is run -------------------------------------------------------------------------------------------------------------
+
+
+from mcph.eval import Runner  # noqa: E402
+
+
+def runner_problem(tmp_path, runner_yaml: str) -> str:
+    return problem_with(tmp_path, f"runner:\n{textwrap.indent(textwrap.dedent(runner_yaml), '  ')}\n")
+
+
+def test_the_claude_preset_has_the_limits_that_keep_a_run_from_getting_out_of_hand(tmp_path):
+    runner = loaded(tmp_path, "runner: {preset: claude}\n").runner
+
+    assert runner == Runner(preset="claude")
+    assert (runner.timeout, runner.max_turns, runner.max_budget_usd, runner.model) == (120.0, 10, 1.0, None)
+
+
+def test_the_options_of_the_claude_preset_are_read(tmp_path):
+    runner = loaded(tmp_path, "runner: {preset: claude, model: haiku, max_turns: 4, max_budget_usd: 0.25, timeout: 30}\n").runner
+
+    assert (runner.model, runner.max_turns, runner.max_budget_usd, runner.timeout) == ("haiku", 4, 0.25, 30.0)
+
+
+def test_a_command_is_read_with_its_timeout(tmp_path):
+    runner = loaded(tmp_path, "runner: {command: [python, agent.py, '{mcp_config}', '{prompt}'], timeout: 45}\n").runner
+
+    assert runner.command == ["python", "agent.py", "{mcp_config}", "{prompt}"] and runner.timeout == 45.0
+    assert runner.preset is None
+
+
+def test_a_runner_needs_a_preset_or_a_command_and_not_both(tmp_path):
+    for yaml_text in ("{}", "{timeout: 5}"):
+        assert "give either a `preset` (claude) or a `command`" in runner_problem(tmp_path, f"{yaml_text}\n".replace("{}", "{}"))
+    both = runner_problem(tmp_path, "{preset: claude, command: [x, '{mcp_config}']}\n")
+    assert "give either a `preset` (claude) or a `command`" in both
+
+
+def test_a_preset_that_is_not_known_is_an_error(tmp_path):
+    assert "runner.preset: Input should be 'claude'" in runner_problem(tmp_path, "{preset: gpt}\n")
+
+
+def test_a_command_has_to_say_where_the_configuration_goes_or_the_agent_could_not_reach_the_server(tmp_path):
+    message = runner_problem(tmp_path, "{command: [python, agent.py, '{prompt}']}\n")
+
+    assert "the `command` never uses {mcp_config}, so the agent could not reach the server" in message
+
+
+def test_a_command_may_have_the_placeholder_inside_an_argument(tmp_path):
+    assert loaded(tmp_path, "runner: {command: [agent, '--config={mcp_config}']}\n").runner.command == ["agent", "--config={mcp_config}"]
+
+
+@pytest.mark.parametrize("command", ["[]", "['', '{mcp_config}']"])
+def test_a_command_starts_with_the_program_to_run(tmp_path, command):
+    assert "a `command` starts with the program to run" in runner_problem(tmp_path, f"{{command: {command}}}\n") or "never uses" in runner_problem(
+        tmp_path, f"{{command: {command}}}\n"
+    )
+
+
+def test_an_argument_may_be_empty_as_the_value_of_a_flag_may(tmp_path):
+    assert loaded(tmp_path, "runner: {command: [agent, --tools, '', '{mcp_config}']}\n").runner.command == ["agent", "--tools", "", "{mcp_config}"]
+
+
+@pytest.mark.parametrize("option", ["model: haiku", "max_turns: 3", "max_budget_usd: 2"])
+def test_the_options_of_the_claude_preset_are_not_for_a_command(tmp_path, option):
+    message = runner_problem(tmp_path, f"{{command: [agent, '{{mcp_config}}'], {option}}}\n")
+
+    assert f"{option.split(':')[0]}: only for `preset: claude`, not for a `command`" in message
+
+
+def test_the_options_that_are_not_for_a_command_are_all_listed(tmp_path):
+    message = runner_problem(tmp_path, "{command: [agent, '{mcp_config}'], model: m, max_turns: 3}\n")
+
+    assert "max_turns, model: only for `preset: claude`" in message
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "[claude, -p, '{prompt}', --mcp-config, '{mcp_config}']",
+        "[/usr/local/bin/claude, -p, --mcp-config, '{mcp_config}']",
+        "[env, claude, -p, --mcp-config, '{mcp_config}']",
+        "[npx, claude, --mcp-config, '{mcp_config}']",
+        "[bash, -c, 'claude -p x --mcp-config {mcp_config}']",
+        "[claude.exe, --mcp-config, '{mcp_config}']",
+    ],
+)
+def test_a_command_that_runs_claude_without_strict_mcp_config_is_refused_whatever_way_it_starts_it(tmp_path, command):
+    message = runner_problem(tmp_path, f"{{command: {command}}}\n")
+
+    assert "runs `claude` without --strict-mcp-config" in message
+    assert "would also load the MCP servers that are configured for you" in message
+    assert "use `preset: claude`" in message
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "[claude, -p, --strict-mcp-config, --mcp-config, '{mcp_config}']",
+        "[bash, -c, 'claude -p --strict-mcp-config --mcp-config {mcp_config}']",
+    ],
+)
+def test_a_command_that_runs_claude_with_strict_mcp_config_is_accepted(tmp_path, command):
+    assert loaded(tmp_path, f"runner: {{command: {command}}}\n").runner is not None
+
+
+@pytest.mark.parametrize("command", ["[claude-agent, '{mcp_config}']", "[python, claudette.py, '{mcp_config}']", "[my-claude, '{mcp_config}']"])
+def test_a_program_that_only_has_claude_in_its_name_is_not_claude(tmp_path, command):
+    assert loaded(tmp_path, f"runner: {{command: {command}}}\n").runner is not None
+
+
+@pytest.mark.parametrize("given", ["0", "-1", "soon"])
+def test_the_limits_of_a_run_are_numbers_above_zero(tmp_path, given):
+    assert "runner.timeout" in runner_problem(tmp_path, f"{{preset: claude, timeout: {given}}}\n")
+    assert "runner.max_budget_usd" in runner_problem(tmp_path, f"{{preset: claude, max_budget_usd: {given}}}\n")
+
+
+@pytest.mark.parametrize("given", ["0", "-1", "1.5", "many"])
+def test_the_turns_of_a_run_are_a_number_of_turns(tmp_path, given):
+    assert "runner.max_turns" in runner_problem(tmp_path, f"{{preset: claude, max_turns: {given}}}\n")
+
+
+def test_a_runner_has_no_other_keys(tmp_path):
+    assert "runner.tools: Extra inputs are not permitted" in runner_problem(tmp_path, "{preset: claude, tools: all}\n")
+
+
+@pytest.mark.parametrize("target", ["orders", "gateway", "my-server_2", "1st"])
+def test_the_target_is_the_name_of_a_server_or_the_gateway(tmp_path, target):
+    assert loaded(tmp_path, f"target: {target}\n").target == target
+
+
+@pytest.mark.parametrize("target", ["''", "a b", "a.b", "-a", "a/b"])
+def test_a_target_that_is_not_a_name_is_an_error(tmp_path, target):
+    assert "target: String should match pattern" in problem_with(tmp_path, f"target: {target}\n") or "target:" in problem_with(tmp_path, f"target: {target}\n")
+
+
+def test_a_suite_without_a_runner_or_a_target_has_neither(tmp_path):
+    suite = loaded(tmp_path, "tasks: [{id: a}]\n")
+
+    assert suite.runner is None and suite.target is None
+
+
+def test_a_task_has_a_prompt_that_is_not_empty(tmp_path):
+    assert loaded(tmp_path, "tasks: [{id: a, prompt: 'Where is order 1042?'}]\n").tasks[0].prompt == "Where is order 1042?"
+    assert loaded(tmp_path, "tasks: [{id: a}]\n").tasks[0].prompt is None
+    assert "tasks[0].prompt: String should have at least 1 character" in problem_with(tmp_path, "tasks: [{id: a, prompt: ''}]\n")
+
+
+def test_the_agent_finishing_is_a_check_that_is_on_unless_it_is_switched_off(tmp_path):
+    assert CheckSettings().agent_finished is True
+    assert loaded(tmp_path, "checks: {agent_finished: false}\n").checks.agent_finished is False

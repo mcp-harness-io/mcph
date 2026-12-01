@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from mcph.eval import CheckResult, CheckSettings, TraceResult, Verdict
+from mcph.eval import CheckResult, CheckSettings, RunRecord, TraceResult, Verdict
 
 STARTED = datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC)
 
@@ -23,6 +23,20 @@ def off(check_id: str) -> CheckResult:
     return CheckResult(check_id, Verdict.OFF, reason="switched off in the suite")
 
 
+def record(**fields) -> RunRecord:
+    """How an agent was run, by default well: it exited with 0 and answered."""
+    values = {
+        "prompt": "Where is order 1042?",
+        "command": ("agent", "{mcp_config}"),
+        "exit_code": 0,
+        "timed_out": False,
+        "duration_ms": 1500.0,
+        "answer": "It is in transit.",
+        "problem": None,
+    }
+    return RunRecord(**{**values, **fields})
+
+
 def result(
     *checks: CheckResult,
     path: str = "trace.jsonl",
@@ -31,6 +45,7 @@ def result(
     session_id: str = "20261130T101503Z-3f9a1c",
     started: datetime = STARTED,
     duration_ms: float = 240.0,
+    run: RunRecord | None = None,
 ) -> TraceResult:
     return TraceResult(
         path=path,
@@ -40,4 +55,5 @@ def result(
         task=task,
         settings=settings or CheckSettings(),
         checks=tuple(checks),
+        run=run,
     )

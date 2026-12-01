@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from result_builders import STARTED, failed, off, passed, result, skipped
+from result_builders import STARTED, failed, off, passed, record, result, skipped
 
 from mcph import __version__
 from mcph.eval import (
@@ -78,6 +78,7 @@ def test_a_report_of_a_trace_that_failed():
                     "response_size_under": None,
                     "session_complete": True,
                     "valid_frames": True,
+                    "agent_finished": True,
                 },
                 "checks": [
                     {"id": "expect_tools", "verdict": "pass"},
@@ -281,3 +282,69 @@ def test_the_schema_says_what_the_format_document_says():
     assert set(schema["required"]) == {"mcph_version", "created", "passed", "summary", "results"}
     verdicts = schema["$defs"]["Verdict"]["enum"]
     assert verdicts == ["pass", "fail", "skipped", "off"]
+
+
+# --- a run of an agent ------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_recorded_trace_has_no_run_in_its_report():
+    assert "run" not in written(result(passed("a")))["results"][0]
+
+
+def test_the_report_of_a_run_says_how_the_agent_was_run_and_what_it_answered():
+    run = record(
+        command=("claude", "-p", "--mcp-config", "{mcp_config}"),
+        answer="Order 1042 is in transit.",
+        duration_ms=6400.5,
+        agent={"agent": "claude", "version": "2.1.323", "mcp_servers": ["orders"], "tools": ["mcp__orders__get_order"], "turns": 3, "cost_usd": 0.0081},
+    )
+
+    entry = written(result(passed("agent_finished"), run=run))["results"][0]
+
+    assert entry["run"] == {
+        "prompt": "Where is order 1042?",
+        "command": ["claude", "-p", "--mcp-config", "{mcp_config}"],
+        "exit_code": 0,
+        "timed_out": False,
+        "duration_ms": 6400.5,
+        "answer": "Order 1042 is in transit.",
+        "agent": {"agent": "claude", "version": "2.1.323", "mcp_servers": ["orders"], "tools": ["mcp__orders__get_order"], "turns": 3, "cost_usd": 0.0081},
+    }
+
+
+def test_a_run_that_went_wrong_says_so_and_what_is_not_known_is_left_out():
+    run = record(exit_code=None, timed_out=True, answer=None, problem="the command did not finish in 120 s and was stopped", stderr_tail="boom")
+
+    entry = written(result(failed("agent_finished", "x"), run=run))["results"][0]["run"]
+
+    assert entry == {
+        "prompt": "Where is order 1042?",
+        "command": ["agent", "{mcp_config}"],
+        "timed_out": True,
+        "duration_ms": 1500.0,
+        "problem": "the command did not finish in 120 s and was stopped",
+        "stderr_tail": "boom",
+    }
+
+
+def test_a_run_reads_back_into_the_run_it_was():
+    built = build_run_report([result(passed("a"), run=record(agent={"turns": 2}), task="t")], now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    assert read.results[0].run is not None and read.results[0].run.agent == {"turns": 2}
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_a_run():
+    data = written(result(passed("a"), run=record()))
+    data["results"][0]["run"]["future"] = 1
+
+    assert RunReport.model_validate(data).results[0].run is not None
+
+
+def test_the_schema_has_the_run_of_a_trace():
+    schema = report_json_schema()
+
+    assert "run" in schema["$defs"]["TraceEntry"]["properties"]
+    assert set(schema["$defs"]["RunEntry"]["required"]) == {"prompt", "command", "duration_ms"}
