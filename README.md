@@ -7,9 +7,9 @@
 | src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
 | src/mcph/cli.py                                                          |      237 |        0 |     100% |           |
-| src/mcph/config.py                                                       |      227 |        0 |     100% |           |
+| src/mcph/config.py                                                       |      233 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
-| src/mcph/environment.py                                                  |       50 |        0 |     100% |           |
+| src/mcph/environment.py                                                  |       58 |        0 |     100% |           |
 | src/mcph/extensions/\_\_init\_\_.py                                      |        6 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/oauth.py                   |       53 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/tool\_name\_snake\_case.py |       22 |        0 |     100% |           |
@@ -48,7 +48,7 @@
 | src/mcph/trace/redact.py                                                 |       54 |        0 |     100% |           |
 | src/mcph/trace/schema.py                                                 |       78 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
-| **TOTAL**                                                                | **3749** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **3763** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
