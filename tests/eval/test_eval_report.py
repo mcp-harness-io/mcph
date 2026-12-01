@@ -1,26 +1,8 @@
 """The text of ``mcph eval``."""
 
-from mcph.eval import CheckResult, TraceResult, Verdict, format_results
+from result_builders import failed, off, passed, result, skipped
 
-
-def passed(check_id):
-    return CheckResult(check_id, Verdict.PASS)
-
-
-def failed(check_id, *problems):
-    return CheckResult(check_id, Verdict.FAIL, problems=problems)
-
-
-def skipped(check_id, reason):
-    return CheckResult(check_id, Verdict.SKIPPED, reason=reason)
-
-
-def off(check_id):
-    return CheckResult(check_id, Verdict.OFF, reason="switched off in the suite")
-
-
-def result(*checks, path="trace.jsonl", task=None) -> TraceResult:
-    return TraceResult(path=path, session_id="20261130T101503Z-3f9a1c", task=task, checks=tuple(checks))
+from mcph.eval import format_results
 
 
 def test_a_check_is_a_line_with_its_verdict_and_the_ones_that_failed_or_were_skipped_say_why():

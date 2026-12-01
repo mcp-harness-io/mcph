@@ -90,7 +90,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
 | `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
-| `mcph eval [SUITE] --trace FILE [--trace FILE ...] [--task ID]` | Holds recorded traces against checks (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, ...) and says what failed. Exits with `1` if a check failed. See [Checking a trace](#checking-a-trace). |
+| `mcph eval [SUITE] --trace FILE [--trace FILE ...] [--task ID] [--report FILE] [--junit FILE]` | Holds recorded traces against checks (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, ...) and says what failed. Exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Checking a trace](#checking-a-trace). |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
@@ -314,7 +314,7 @@ Checks of .mcph/traces/20261201T145830Z-c55da7.jsonl (task order-status)
 ```
 
 - **A check ends in one of four ways:** `OK`; `FAIL`, with a line for every problem (a call is named by its `seq` in the trace, so that `mcph trace show` finds it); `SKIP`, with the reason, when the trace does not have what the check needs (a check that cannot be answered is never passed); `OFF`, when the suite switched it off.
-- **Exit codes:** `0` when no check failed (a skipped one is not a failure), `1` when one did, `2` when `mcph eval` could not run: a suite or a trace that cannot be read, or an unknown task. Several `--trace FILE` check several traces against the same checks, and the exit code is `1` if any of them failed.
+- **Exit codes:** `0` when no check failed (a skipped one is not a failure), `1` when one did, `2` when `mcph eval` could not run: a suite or a trace that cannot be read, an unknown task, or a report that cannot be written. Several `--trace FILE` check several traces against the same checks, and the exit code is `1` if any of them failed.
 - A trace is held against the task of the suite that `--task ID` names, or the only one the suite has. Without a suite only the session checks run.
 
 ### The session checks
@@ -367,6 +367,16 @@ tasks:
 
 - **A tool is written `server.tool`** (the name of the server in `mcph.yaml`, a dot, the tool's own name at that server; server names have no dot, so the first dot separates them), or just `tool` for that tool on any server. Both take `*` and `?`. Behind a gateway write `billing.pay`, not `billing_pay`, and `mcph trace show` shows how a call was traced to its server. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool.
 - A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
+
+### Reports
+
+- `--report FILE` writes the results as one **JSON report**: what was checked, with which settings, and for each check its verdict and its problems. It is made to be read back, by a comparison of two runs or by other tools; [docs/run-report.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/run-report.md) describes it and has a JSON Schema.
+- `--junit FILE` writes them as **JUnit XML**, which CI systems show as a test report: a test suite for each trace and a test for each check that ran or was skipped (a failed one has its problems, a skipped one the reason; a check that is off is not listed).
+- Both are written after the text is printed. A file that exists is replaced, the directories it needs are made, and a file under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
+
+```console
+$ mcph eval order-status.yaml --trace .mcph/traces/20261201T145830Z-c55da7.jsonl --junit report.xml --report .mcph/runs/today.json
+```
 
 ## Rules and packs
 
