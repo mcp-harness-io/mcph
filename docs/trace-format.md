@@ -44,7 +44,7 @@ One JSON-RPC frame, as the proxy saw it.
 | Field | Type | Meaning |
 |---|---|---|
 | `direction` | `client_to_server` or `server_to_client` | Which way the frame went. MCP has requests in both directions (sampling, roots, elicitation), so this is not the same as request versus response. |
-| `server` | string | Which upstream server the frame is to or from, when a proxy has several. In the trace of a gateway every frame has it. Missing when there is only one and it has no name. |
+| `server` | string | Which upstream server the frame is to or from, when a proxy has several. In the trace of a gateway the frames between the gateway and a server have it, and the frames between the client and the gateway do not (see below). Missing when there is only one and it has no name. |
 | `kind` | see below | What the frame is. |
 | `method` | string | The method of a `request` or a `notification`. |
 | `request_id` | integer or string | The JSON-RPC id of a `request`, `response` or `error`. Missing for notifications; an `error` may have no id (a parse error). |
@@ -70,7 +70,7 @@ A frame that the proxy makes itself, an error that says that the server cannot b
 
 A proxy that serves several clients at once (`--transport http`) records all of them in the one trace, in the order it saw the frames. The format does not say which client a frame is from, and `latency_ms` pairs a response with a request by id, so two clients that use the same id at the same moment can be given each other's latency.
 
-In the trace of a gateway the frames are those between the gateway and each server, not what the client says to the gateway: the client sees the gateway's own version of the servers (one list with prefixed names), which is not recorded. Every server has its own session and its own request ids, which is why a response is paired with a request of the same `server`.
+A gateway (`mcph proxy --gateway`) has two kinds of conversation in its one trace. The frames **without** a `server` are the conversation between the client and the gateway, which is a server of its own as far as the client can tell: the client's `initialize`, the merged list of tools with their prefixed names, its calls and the gateway's answers, recorded the way a proxy of one server records its client. The frames **with** a `server` are the conversation between the gateway and that server, which the gateway has as a client of its own, under the names that server knows. `direction` is seen from the client of each conversation: without a `server`, `client_to_server` is what the client says to the gateway; with one, it is what the gateway says to that server. Each conversation has its own session and its own request ids, so a response is paired with the request of the same conversation (the same `server`, or the client's side), which is what `latency_ms` is measured from. The two are interleaved in the order the gateway saw the frames: a call of the client comes before the calls that the gateway makes to the servers because of it, those before their answers, and the answers before the answer to the client. A reader that reads a proxy trace reads the client's side of a gateway trace the same way, by leaving out the frames that have a `server`.
 
 Frames are recorded in the order the proxy read them, so a request comes before its response. A frame that could not be delivered because the other side had already gone is recorded all the same: it was sent.
 

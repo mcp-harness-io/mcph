@@ -79,25 +79,43 @@ def write_unredacted(path: Path, ticks: Ticks) -> None:
 
 
 def write_gateway(path: Path, ticks: Ticks) -> None:
-    """A gateway: two servers, every frame tagged with the one it is to or from, each server with its own ids."""
+    """A gateway, its two servers and a client.
+
+    The frames with a ``server`` are the gateway's conversation with that server, the frames without one are
+    the client's conversation with the gateway. Each conversation has its own ids (all of them use 1, 2 and 3
+    here), and a response is paired with the request of its own conversation.
+    """
     servers = [
         Upstream(transport="stdio", name="orders", command=["uv", "run", "python", "orders.py"]),
         Upstream(transport="http", name="billing", url="https://billing.example/mcp"),
     ]
     initialize = '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcph-gateway","version":"0.0.0-test"}}}'
     with writer(path, ticks, upstreams=servers, namespace_tools=True, proxy_mode="reserialized") as trace:
+        # as the gateway starts: a session with each server, and a count of its tools
         for name in ("orders", "billing"):
             trace.message(C2S, initialize, server=name)
             trace.message(S2C, '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"' + name + '","version":"1.0"}}}', server=name)
             trace.message(C2S, '{"jsonrpc":"2.0","method":"notifications/initialized"}', server=name)
-        # both servers use the id 1: the answers are paired with the request of the same server
         trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', server="orders")
         trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', server="billing")
         trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object"}}]}}', server="orders")
         trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object"}},{"name":"pay","inputSchema":{"type":"object"}}]}}', server="billing")
-        # the client called orders_get_order: the server knows the tool by its own name
-        trace.message(C2S, '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_order","arguments":{"order_id":7}}}', server="orders")
-        trace.message(S2C, '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"order 7"}]}}', server="orders")
+        # a client comes: its conversation has no server, and its ids are its own
+        trace.message(C2S, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo-client","version":"1.0"}}}')
+        trace.message(S2C, '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"mcph","version":"0.0.0-test"}}}')
+        trace.message(C2S, '{"jsonrpc":"2.0","method":"notifications/initialized"}')
+        # it asks for the tools: the gateway asks both servers (the id 2 is theirs, too) and answers with the merged list
+        trace.message(C2S, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
+        trace.message(C2S, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', server="orders")
+        trace.message(C2S, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', server="billing")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object"}}]}}', server="orders")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"get_order","inputSchema":{"type":"object"}},{"name":"pay","inputSchema":{"type":"object"}}]}}', server="billing")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"orders_get_order","inputSchema":{"type":"object"}},{"name":"billing_get_order","inputSchema":{"type":"object"}},{"name":"billing_pay","inputSchema":{"type":"object"}}]}}')
+        # it calls billing_pay: the server knows the tool by its own name
+        trace.message(C2S, '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"billing_pay","arguments":{"amount":5}}}')
+        trace.message(C2S, '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pay","arguments":{"amount":5}}}', server="billing")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"paid 5"}]}}', server="billing")
+        trace.message(S2C, '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"paid 5"}]}}')
         trace.end()
 
 

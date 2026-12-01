@@ -29,14 +29,26 @@ import anyio
 import httpx2
 from mcp_types import INTERNAL_ERROR, INVALID_REQUEST
 
-from mcph.proxy.asgi import Header, Out, Receive, Scope, Send, error_body, refuse, request_id
+from mcph.proxy.asgi import (
+    MAX_BODY_BYTES,
+    Gone,
+    Header,
+    Out,
+    Receive,
+    Scope,
+    Send,
+    TooLarge,
+    error_body,
+    media_type,
+    read_body,
+    refuse,
+    request_id,
+)
 from mcph.proxy.events import EventSplitter
 from mcph.proxy.log import describe, say
 from mcph.proxy.recorder import CLIENT_TO_SERVER, SERVER_TO_CLIENT, Recorder
 from mcph.proxy.upstream import HttpUpstream
 
-MAX_BODY_BYTES = 4 * 1024 * 1024
-"""The largest request that is passed on (the SDK's own limit for a server)."""
 SESSION_END_SECONDS = 3.0
 """How long ending a session at the server may take, when the proxy stops."""
 
@@ -74,14 +86,6 @@ _NOT_SENT_BACK = _HOP_BY_HOP | {
     "date",
 }
 _WITHOUT_BODY = (204, 304)
-
-
-class _Gone(Exception):
-    """The client went away."""
-
-
-class _TooLarge(Exception):
-    """The request is larger than ``MAX_BODY_BYTES``."""
 
 
 class _Request:
@@ -127,7 +131,7 @@ class ReverseProxy:
         request = _Request(send)
         try:
             await self._handle(scope, receive, request)
-        except _Gone:
+        except Gone:
             pass
         except anyio.get_cancelled_exc_class():
             # The listener gives up on a request that is still running when the grace period
@@ -173,8 +177,8 @@ class ReverseProxy:
         body = b""
         if method == "POST":
             try:
-                body = await _read_body(receive)
-            except _TooLarge:
+                body = await read_body(receive, MAX_BODY_BYTES)  # by this module's name for the limit
+            except TooLarge:
                 await refuse(out, 413, INVALID_REQUEST, f"the request is larger than {MAX_BODY_BYTES} bytes")
                 return
             request.identifier = request_id(body)
@@ -270,7 +274,7 @@ class ReverseProxy:
         out = request.out
         status = response.status_code
         back = _without(_pairs(response.headers.raw), _NOT_SENT_BACK)
-        media = _media_type(response.headers.get("content-type"))
+        media = media_type(response.headers.get("content-type"))
         if media == "text/event-stream":
             await out.start(status, back)
             await self._pass_events(response, request)
@@ -353,22 +357,6 @@ class ReverseProxy:
             await self._client.aclose()
 
 
-async def _read_body(receive: Receive) -> bytes:
-    chunks: list[bytes] = []
-    size = 0
-    while True:
-        message = await receive()
-        if message["type"] == "http.disconnect":
-            raise _Gone
-        chunk = message.get("body", b"")
-        size += len(chunk)
-        if size > MAX_BODY_BYTES:
-            raise _TooLarge
-        chunks.append(chunk)
-        if not message.get("more_body"):
-            return b"".join(chunks)
-
-
 def _pairs(raw: Iterable[tuple[bytes, bytes]]) -> list[Header]:
     return [(name.decode("latin-1").lower(), value.decode("latin-1")) for name, value in raw]
 
@@ -400,7 +388,3 @@ def _answers(data: str, identifier: int | str) -> bool:
         and message.get("id") == identifier
         and ("result" in message or "error" in message)
     )
-
-
-def _media_type(content_type: str | None) -> str:
-    return (content_type or "").split(";")[0].strip().lower()
