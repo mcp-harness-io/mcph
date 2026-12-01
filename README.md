@@ -6,14 +6,18 @@
 |------------------------------------------------------------------------- | -------: | -------: | -------: | --------: |
 | src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
-| src/mcph/cli.py                                                          |      265 |        0 |     100% |           |
+| src/mcph/cli.py                                                          |      273 |        0 |     100% |           |
 | src/mcph/config.py                                                       |      233 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
 | src/mcph/environment.py                                                  |       58 |        0 |     100% |           |
-| src/mcph/eval/\_\_init\_\_.py                                            |        5 |        0 |     100% |           |
+| src/mcph/eval/\_\_init\_\_.py                                            |        8 |        0 |     100% |           |
+| src/mcph/eval/\_\_main\_\_.py                                            |        3 |        0 |     100% |           |
 | src/mcph/eval/checks.py                                                  |      212 |        0 |     100% |           |
+| src/mcph/eval/json\_report.py                                            |       78 |        0 |     100% |           |
+| src/mcph/eval/junit.py                                                   |       39 |        0 |     100% |           |
+| src/mcph/eval/output.py                                                  |       11 |        0 |     100% |           |
 | src/mcph/eval/report.py                                                  |       45 |        0 |     100% |           |
-| src/mcph/eval/run.py                                                     |       34 |        0 |     100% |           |
+| src/mcph/eval/run.py                                                     |       42 |        0 |     100% |           |
 | src/mcph/eval/suite.py                                                   |      167 |        0 |     100% |           |
 | src/mcph/extensions/\_\_init\_\_.py                                      |        6 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/oauth.py                   |       53 |        0 |     100% |           |
@@ -56,7 +60,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
 | src/mcph/trace/text.py                                                   |       33 |        0 |     100% |           |
-| **TOTAL**                                                                | **4721** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **4871** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
