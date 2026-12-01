@@ -56,8 +56,11 @@ from mcph.trace import (
     TraceError,
     TraceWriter,
     Upstream,
+    analyze,
     default_trace_path,
+    format_analysis,
     new_session_id,
+    read_trace,
 )
 
 app = typer.Typer(
@@ -670,6 +673,49 @@ def _listen_or_exit(
     except ListenError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
+
+
+trace_app = typer.Typer(
+    help="Look at the traces that `mcph proxy` records.", no_args_is_help=True
+)
+app.add_typer(trace_app, name="trace")
+
+
+@trace_app.command("show")
+def show_trace(
+    file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="A trace that `mcph proxy` wrote (a .jsonl file).",
+            show_default=False,
+        ),
+    ],
+) -> None:
+    """Print what a trace says, in plain words.
+
+    The session (how it ended, the servers, the client), the tools the
+    client was offered, every tool call with its arguments, how it ended
+    and how long it took, and what went wrong: error answers, requests
+    that were never answered, frames that are not JSON-RPC.
+
+    A tool is named server.tool; behind a gateway the name the client
+    used is shown next to it. Exits with 0 when the trace could be read
+    (the problems it lists do not change that), and with 1 when it could
+    not.
+    """
+    try:
+        events = read_trace(file)
+    except TraceError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from None
+    try:
+        analysis = analyze(events)
+    except TraceError as exc:
+        typer.echo(f"Error: {file}: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(format_analysis(analysis, path=str(file)))
 
 
 @app.command()

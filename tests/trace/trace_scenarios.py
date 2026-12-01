@@ -1,5 +1,6 @@
 """The sessions that the golden files record, written with a fixed clock."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -119,6 +120,42 @@ def write_gateway(path: Path, ticks: Ticks) -> None:
         trace.end()
 
 
+def write_discover(path: Path, ticks: Ticks) -> None:
+    """A session of the newer revision of the protocol: there is no ``initialize``. The client says who it is
+    and which version it speaks in the ``_meta`` of every request, and the server says who it is in the
+    ``_meta`` of every answer."""
+    asking = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {"name": "demo-client", "version": "1.0"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    answering = {"io.modelcontextprotocol/serverInfo": {"name": "orders", "version": "1.2.3"}}
+
+    def send(direction: str, frame: dict) -> None:
+        trace.message(direction, json.dumps(frame, separators=(",", ":")))
+
+    def ask(id: int | str, method: str, **params) -> None:
+        send(C2S, {"jsonrpc": "2.0", "id": id, "method": method, "params": {**params, "_meta": asking}})
+
+    def answer(id: int, **result) -> None:
+        send(S2C, {"jsonrpc": "2.0", "id": id, "result": {**result, "_meta": answering, "resultType": "complete"}})
+
+    schema = {"type": "object", "properties": {"order_id": {"type": "integer"}}, "required": ["order_id"]}
+    with writer(path, ticks) as trace:
+        ask(1, "server/discover")
+        answer(1, supportedVersions=["2026-07-28"], capabilities={"tools": {"listChanged": True}}, ttlMs=0)
+        # a stream for notifications: the request is answered when the stream ends, which is when the session does
+        ask("listen:0", "subscriptions/listen", notifications={"toolsListChanged": True})
+        send(S2C, {"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged", "params": {"notifications": {"toolsListChanged": True}, "_meta": answering}})
+        ask(2, "tools/list")
+        answer(2, tools=[{"name": "get_order", "description": "Look up an order.", "inputSchema": schema}])
+        ask(3, "tools/call", name="get_order", arguments={"order_id": 7})
+        answer(3, content=[{"type": "text", "text": "order 7: shipped"}], isError=False)
+        ask(4, "tools/call", name="get_order", arguments={"order_id": 0})
+        answer(4, content=[{"type": "text", "text": "no order 0"}], isError=True)
+        trace.end(exit_code=0)
+
+
 def write_cut_short(path: Path, ticks: Ticks) -> TraceWriter:
     """A session that stops without session_end, as after a crash. The writer is still open."""
     trace = writer(path, ticks)
@@ -130,6 +167,7 @@ def write_cut_short(path: Path, ticks: Ticks) -> TraceWriter:
 
 SCENARIOS = {
     "session_basic": write_basic,
+    "session_discover": write_discover,
     "session_gateway": write_gateway,
     "session_redacted": write_redacted,
     "session_unredacted": write_unredacted,
