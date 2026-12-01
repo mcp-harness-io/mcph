@@ -20,7 +20,16 @@ from mcph.config import (
     load_config,
 )
 from mcph.doctor import format_report, format_rules, run_doctor
-from mcph.eval import EvalError, check_traces, format_results, load_suite
+from mcph.eval import (
+    EvalError,
+    build_run_report,
+    check_traces,
+    format_junit,
+    format_results,
+    format_run_report,
+    load_suite,
+    write_file,
+)
 from mcph.extensions import (
     Registry,
     format_packs,
@@ -749,6 +758,22 @@ def eval(
             show_default=False,
         ),
     ] = None,
+    report: Annotated[
+        Path | None,
+        typer.Option(
+            "--report",
+            help="Also write the results as a JSON report to this file (docs/run-report.md).",
+            show_default=False,
+        ),
+    ] = None,
+    junit: Annotated[
+        Path | None,
+        typer.Option(
+            "--junit",
+            help="Also write the results as JUnit XML to this file, for the test reports of CI.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Check recorded traces, and say what failed.
 
@@ -761,7 +786,9 @@ def eval(
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed, 1 when one did, and 2 when it could not
-    run: a suite or a trace that cannot be read, or an unknown task.
+    run: a suite or a trace that cannot be read, an unknown task, or a
+    file for --report or --junit that cannot be written (the results are
+    printed first).
     """
     if not trace:
         typer.echo(
@@ -779,4 +806,12 @@ def eval(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     typer.echo(format_results(results))
+    try:
+        if report is not None:
+            write_file(report, format_run_report(build_run_report(results, suite=str(suite) if suite else None)))
+        if junit is not None:
+            write_file(junit, format_junit(results))
+    except EvalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
     raise typer.Exit(1 if any(result.failed for result in results) else 0)

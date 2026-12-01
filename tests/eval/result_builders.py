@@ -1,0 +1,43 @@
+"""Results of checks, built by hand, for the tests of what is written from them."""
+
+from datetime import UTC, datetime
+
+from mcph.eval import CheckResult, CheckSettings, TraceResult, Verdict
+
+STARTED = datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC)
+
+
+def passed(check_id: str) -> CheckResult:
+    return CheckResult(check_id, Verdict.PASS)
+
+
+def failed(check_id: str, *problems: str) -> CheckResult:
+    return CheckResult(check_id, Verdict.FAIL, problems=problems)
+
+
+def skipped(check_id: str, reason: str) -> CheckResult:
+    return CheckResult(check_id, Verdict.SKIPPED, reason=reason)
+
+
+def off(check_id: str) -> CheckResult:
+    return CheckResult(check_id, Verdict.OFF, reason="switched off in the suite")
+
+
+def result(
+    *checks: CheckResult,
+    path: str = "trace.jsonl",
+    task: str | None = None,
+    settings: CheckSettings | None = None,
+    session_id: str = "20261130T101503Z-3f9a1c",
+    started: datetime = STARTED,
+    duration_ms: float = 240.0,
+) -> TraceResult:
+    return TraceResult(
+        path=path,
+        session_id=session_id,
+        started=started,
+        duration_ms=duration_ms,
+        task=task,
+        settings=settings or CheckSettings(),
+        checks=tuple(checks),
+    )

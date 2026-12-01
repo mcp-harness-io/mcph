@@ -1,0 +1,135 @@
+# Run report
+
+`mcph eval --report FILE` writes the results of a run as one JSON file. It is meant to be read back, by a comparison of two runs, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.
+
+The machine-readable form of this document is [run-report.schema.json](run-report.schema.json), the JSON Schema of the report. It is generated from the models in `mcph.eval.json_report` (`python -m mcph.eval`), and a test fails if the file and the models disagree.
+
+## File
+
+- One JSON object, indented, in UTF-8 with the non-ASCII characters written as `\uXXXX` escapes (as a trace is), and a newline at the end. A file that exists is replaced, and the directories it needs are made.
+- Fields whose value is null are left out; a reader treats a missing field as null. The values inside `settings` are kept as they are: a `null` there is a limit that is not set.
+- A report holds pieces of tool arguments and answers (in the problems), which can be sensitive: treat it like a trace. One that is written under a `.mcph` directory gets that directory's `.gitignore`.
+
+## The report
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | integer | The version of this format, currently `1`. |
+| `mcph_version` | string | The version of mcph that wrote the report. |
+| `created` | string | When the report was made: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`. |
+| `suite` | string | The suite file that was used, as it was given. Missing when there was none. |
+| `passed` | boolean | No check of any trace failed. A check that was skipped, or is off, is not a failure. |
+| `summary` | object | `traces` (how many were checked), `failed_traces`, and `checks`: the counts of every trace added up (see `counts`). |
+| `results` | list | One object for each trace, in the order they were given. |
+
+### A result
+
+| Field | Type | Meaning |
+|---|---|---|
+| `trace` | string | The path of the trace, as it was given. |
+| `session_id` | string | The session id of the trace (see the [trace format](trace-format.md)). |
+| `started` | string | When the session of the trace started (UTC, as `created`). |
+| `duration_ms` | number | How long the session lasted. |
+| `task` | string | The task whose expectations the trace was held against. Missing when there was none. |
+| `passed` | boolean | No check of this trace failed. |
+| `counts` | object | How many checks ended each way: `passed`, `failed`, `skipped`, `off`. |
+| `settings` | object | What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found. |
+| `checks` | list | One object for each check, task checks first and then the session checks, in the order the text of `mcph eval` has them. |
+
+### A check
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | The name of the check, such as `no_tool_errors`. |
+| `verdict` | `pass`, `fail`, `skipped` or `off` | `skipped`: the trace does not have what the check needs. `off`: the suite switched it off. |
+| `problems` | list of strings | For `fail`: every problem the check found, one message each (the text of `mcph eval` cuts a long list, the report does not). A call is named by its `seq` in the trace. |
+| `reason` | string | For `skipped`: why the check could not be answered. For `off`: that it is off. |
+
+## Reading a report
+
+- Ignore fields you do not know.
+- Refuse a `schema_version` you do not know.
+
+`mcph.eval` has the models (`RunReport`), so that `RunReport.model_validate_json(text)` reads a report and checks it.
+
+## Versioning
+
+`schema_version` is an integer, `1` to start. Adding an optional field, or a value to a list that readers are told to expect, does not change it, which is why readers ignore what they do not know. Removing or renaming a field, or changing its meaning, increases it, and a reader must refuse a version it does not know rather than guess.
+
+## Example
+
+A trace held against one task, shortened to four of its checks:
+
+```json
+{
+  "schema_version": 1,
+  "mcph_version": "0.4.0",
+  "created": "2026-12-01T15:03:31.400Z",
+  "suite": "evals/orders.yaml",
+  "passed": false,
+  "summary": {
+    "traces": 1,
+    "failed_traces": 1,
+    "checks": {
+      "passed": 1,
+      "failed": 1,
+      "skipped": 1,
+      "off": 1
+    }
+  },
+  "results": [
+    {
+      "trace": "tests/trace/golden/session_basic.jsonl",
+      "session_id": "20261130T101503Z-3f9a1c",
+      "started": "2026-11-30T10:15:03.422Z",
+      "duration_ms": 150.0,
+      "passed": false,
+      "counts": {
+        "passed": 1,
+        "failed": 1,
+        "skipped": 1,
+        "off": 1
+      },
+      "settings": {
+        "no_tool_errors": true,
+        "allow_tool_errors": [],
+        "args_match_schema": true,
+        "no_unknown_tools": true,
+        "no_repeats": 3,
+        "latency_under": null,
+        "response_size_under": null,
+        "session_complete": true,
+        "valid_frames": true
+      },
+      "checks": [
+        {
+          "id": "args_match_schema",
+          "verdict": "pass"
+        },
+        {
+          "id": "answer",
+          "verdict": "skipped",
+          "reason": "a recorded trace has no answer: the final text of the agent is not part of the traffic"
+        },
+        {
+          "id": "no_unknown_tools",
+          "verdict": "fail",
+          "problems": [
+            "seq 11  unknown_tool {}: the client had not been offered this tool"
+          ]
+        },
+        {
+          "id": "latency_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        }
+      ],
+      "task": "order-status"
+    }
+  ]
+}
+```
+
+## JUnit XML
+
+`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and the session id and the task as properties. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run. Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.

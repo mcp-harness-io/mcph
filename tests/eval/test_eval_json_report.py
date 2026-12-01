@@ -1,0 +1,283 @@
+"""The run report: what is in the JSON file, and that it reads back."""
+
+import json
+import runpy
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+from result_builders import STARTED, failed, off, passed, result, skipped
+
+from mcph import __version__
+from mcph.eval import (
+    SCHEMA_VERSION,
+    CheckSettings,
+    RunReport,
+    Verdict,
+    build_run_report,
+    check_traces,
+    format_run_report,
+    report_json_schema,
+)
+
+GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
+SCHEMA_FILE = Path(__file__).parents[2] / "docs" / "run-report.schema.json"
+NOW = datetime(2026, 12, 1, 15, 3, 31, 400000, tzinfo=UTC)
+
+
+def written(*results, suite=None, now=NOW) -> dict:
+    """What the file says, read back as plain JSON."""
+    return json.loads(format_run_report(build_run_report(list(results), suite=suite, now=now)))
+
+
+# --- what the report says ---------------------------------------------------------------------------------------------------
+
+
+def test_a_report_of_a_trace_that_failed():
+    report = written(
+        result(
+            passed("expect_tools"),
+            failed("forbid_tools", "seq 11  demo.refund_order {}: this tool must not be called", "seq 13  demo.refund_order {}: again"),
+            skipped("answer", "a recorded trace has no answer"),
+            off("latency_under"),
+            task="order-status",
+            path=".mcph/traces/x.jsonl",
+            settings=CheckSettings(no_repeats=5, latency_under=2000),
+        ),
+        suite="evals/orders.yaml",
+    )
+
+    assert report == {
+        "schema_version": 1,
+        "mcph_version": __version__,
+        "created": "2026-12-01T15:03:31.400Z",
+        "suite": "evals/orders.yaml",
+        "passed": False,
+        "summary": {
+            "traces": 1,
+            "failed_traces": 1,
+            "checks": {"passed": 1, "failed": 1, "skipped": 1, "off": 1},
+        },
+        "results": [
+            {
+                "trace": ".mcph/traces/x.jsonl",
+                "session_id": "20261130T101503Z-3f9a1c",
+                "started": "2026-11-30T10:15:03.422Z",
+                "duration_ms": 240.0,
+                "task": "order-status",
+                "passed": False,
+                "counts": {"passed": 1, "failed": 1, "skipped": 1, "off": 1},
+                "settings": {
+                    "no_tool_errors": True,
+                    "allow_tool_errors": [],
+                    "args_match_schema": True,
+                    "no_unknown_tools": True,
+                    "no_repeats": 5,
+                    "latency_under": 2000.0,
+                    "response_size_under": None,
+                    "session_complete": True,
+                    "valid_frames": True,
+                },
+                "checks": [
+                    {"id": "expect_tools", "verdict": "pass"},
+                    {
+                        "id": "forbid_tools",
+                        "verdict": "fail",
+                        "problems": [
+                            "seq 11  demo.refund_order {}: this tool must not be called",
+                            "seq 13  demo.refund_order {}: again",
+                        ],
+                    },
+                    {"id": "answer", "verdict": "skipped", "reason": "a recorded trace has no answer"},
+                    {"id": "latency_under", "verdict": "off", "reason": "switched off in the suite"},
+                ],
+            }
+        ],
+    }
+
+
+def test_the_version_of_the_format_and_of_mcph_are_in_the_report():
+    report = written(result(passed("a")))
+
+    assert report["schema_version"] == SCHEMA_VERSION == 1
+    assert report["mcph_version"] == __version__
+
+
+def test_what_is_null_is_left_out_but_a_limit_that_is_not_set_stays_in_the_settings():
+    report = written(result(passed("a"), off("b")))
+
+    assert "suite" not in report
+    entry = report["results"][0]
+    assert "task" not in entry
+    assert entry["checks"] == [{"id": "a", "verdict": "pass"}, {"id": "b", "verdict": "off", "reason": "switched off in the suite"}]
+    assert entry["settings"]["latency_under"] is None
+
+
+def test_only_a_failed_check_has_problems_and_only_a_skipped_or_an_off_one_has_a_reason():
+    checks = written(result(passed("a"), failed("b", "x"), skipped("c", "why"), off("d")))["results"][0]["checks"]
+
+    assert [("problems" in c, "reason" in c) for c in checks] == [(False, False), (True, False), (False, True), (False, True)]
+
+
+def test_a_report_of_traces_that_all_passed_has_passed():
+    report = written(result(passed("a"), skipped("b", "why"), off("c")), result(passed("a"), path="two.jsonl"))
+
+    assert report["passed"] is True
+    assert report["summary"] == {"traces": 2, "failed_traces": 0, "checks": {"passed": 2, "failed": 0, "skipped": 1, "off": 1}}
+    assert [entry["passed"] for entry in report["results"]] == [True, True]
+
+
+def test_one_trace_that_failed_fails_the_report_and_the_counts_are_added_up():
+    report = written(
+        result(passed("a"), failed("b", "x"), path="one.jsonl"),
+        result(passed("a"), passed("b"), skipped("c", "why"), path="two.jsonl"),
+        result(failed("a", "x"), failed("b", "y"), off("c"), path="three.jsonl"),
+    )
+
+    assert report["passed"] is False
+    assert report["summary"] == {"traces": 3, "failed_traces": 2, "checks": {"passed": 3, "failed": 3, "skipped": 1, "off": 1}}
+    assert [(e["trace"], e["passed"]) for e in report["results"]] == [("one.jsonl", False), ("two.jsonl", True), ("three.jsonl", False)]
+    assert [e["counts"]["failed"] for e in report["results"]] == [1, 0, 2]
+
+
+def test_a_report_of_no_traces_has_passed_and_nothing_in_it():
+    report = written()
+
+    assert report["passed"] is True
+    assert report["summary"] == {"traces": 0, "failed_traces": 0, "checks": {"passed": 0, "failed": 0, "skipped": 0, "off": 0}}
+    assert report["results"] == []
+
+
+def test_the_report_is_made_now_when_no_time_is_given():
+    before = datetime.now(UTC) - timedelta(seconds=1)
+
+    report = build_run_report([result(passed("a"))])
+
+    assert before <= report.created <= datetime.now(UTC) + timedelta(seconds=1)
+
+
+def test_times_are_in_utc_with_milliseconds_whatever_zone_they_came_in():
+    zone = timezone(timedelta(hours=2))
+    report = written(
+        result(passed("a"), started=datetime(2026, 11, 30, 12, 15, 3, 422999, tzinfo=zone)),
+        now=datetime(2026, 12, 1, 17, 3, 31, 0, tzinfo=zone),
+    )
+
+    assert report["created"] == "2026-12-01T15:03:31.000Z"
+    assert report["results"][0]["started"] == "2026-11-30T10:15:03.422Z"
+
+
+# --- the text of the file ------------------------------------------------------------------------------------------------------
+
+
+def test_the_file_is_indented_json_that_ends_with_a_newline():
+    text = format_run_report(build_run_report([result(passed("a"))], now=NOW))
+
+    assert text.endswith("}\n") and not text.endswith("\n\n")
+    assert text.startswith('{\n  "schema_version": 1,\n  "mcph_version": ')
+    assert json.loads(text)["results"][0]["checks"] == [{"id": "a", "verdict": "pass"}]
+
+
+def test_the_file_has_nothing_but_ascii_even_when_a_problem_has_more():
+    odd = "seq 3  zażółć ☃ {}: broken \U0001f600 and half a pair: \ud800"
+    text = format_run_report(build_run_report([result(failed("a", odd))], now=NOW))
+
+    assert text.isascii()
+    assert json.loads(text)["results"][0]["checks"][0]["problems"] == [odd]
+
+
+def test_a_problem_is_never_cut_in_the_report():
+    long = "x" * 5000
+
+    report = written(result(failed("a", long, *[f"problem {n}" for n in range(30)])))
+
+    problems = report["results"][0]["checks"][0]["problems"]
+    assert problems[0] == long and len(problems) == 31
+
+
+# --- reading it back ----------------------------------------------------------------------------------------------------------------
+
+
+def test_a_report_reads_back_into_the_report_it_was():
+    built = build_run_report(
+        [
+            result(passed("a"), failed("b", "x", "y"), skipped("c", "why"), off("d"), task="t", settings=CheckSettings(latency_under=10)),
+            result(passed("a"), path="two.jsonl"),
+        ],
+        suite="s.yaml",
+        now=NOW,
+    )
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    assert read.results[0].checks[1].verdict is Verdict.FAIL
+    assert read.created == NOW and read.results[0].started == STARTED
+    assert read.results[0].settings["latency_under"] == 10.0
+
+
+def test_the_report_of_real_traces_reads_back():
+    results = check_traces([GOLDEN / "session_basic.jsonl", GOLDEN / "session_gateway.jsonl", GOLDEN / "session_cut_short.jsonl"])
+    built = build_run_report(results, now=NOW)
+
+    assert RunReport.model_validate_json(format_run_report(built)) == built
+    assert [e.passed for e in built.results] == [False, True, False]
+    assert built.results[1].session_id == "20261130T101503Z-3f9a1c"
+    assert built.results[0].duration_ms == 150.0
+
+
+def test_a_reader_ignores_what_it_does_not_know():
+    data = written(result(passed("a"), failed("b", "x")))
+    data["future"] = {"anything": 1}
+    data["summary"]["extra"] = 1
+    data["summary"]["checks"]["extra"] = 1
+    data["results"][0]["extra"] = 1
+    data["results"][0]["counts"]["extra"] = 1
+    data["results"][0]["checks"][0]["extra"] = 1
+
+    read = RunReport.model_validate(data)
+
+    assert read.passed is True or read.passed is False
+    assert [c.id for c in read.results[0].checks] == ["a", "b"]
+
+
+def test_a_reader_refuses_a_version_it_does_not_know():
+    data = written(result(passed("a")))
+    data["schema_version"] = 2
+
+    with pytest.raises(ValidationError, match="schema_version"):
+        RunReport.model_validate(data)
+
+
+def test_a_verdict_that_is_not_known_is_refused():
+    data = written(result(passed("a")))
+    data["results"][0]["checks"][0]["verdict"] = "maybe"
+
+    with pytest.raises(ValidationError, match="verdict"):
+        RunReport.model_validate(data)
+
+
+# --- the JSON Schema ------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_command_that_regenerates_the_schema_prints_the_checked_in_file(capsys):
+    runpy.run_module("mcph.eval", run_name="__main__")
+
+    assert capsys.readouterr().out == SCHEMA_FILE.read_text()
+
+
+def test_the_checked_in_json_schema_is_the_one_the_models_describe():
+    assert json.loads(SCHEMA_FILE.read_text()) == report_json_schema(), (
+        "docs/run-report.schema.json is out of date: "
+        "run `uv run python -m mcph.eval > docs/run-report.schema.json`"
+    )
+
+
+def test_the_schema_says_what_the_format_document_says():
+    schema = report_json_schema()
+
+    assert schema["properties"]["schema_version"]["const"] == 1
+    assert set(schema["required"]) == {"mcph_version", "created", "passed", "summary", "results"}
+    verdicts = schema["$defs"]["Verdict"]["enum"]
+    assert verdicts == ["pass", "fail", "skipped", "off"]

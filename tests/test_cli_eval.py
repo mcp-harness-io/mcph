@@ -1,5 +1,7 @@
+import json
 import textwrap
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from typer.testing import CliRunner
 
@@ -203,3 +205,117 @@ def test_a_suite_that_is_a_directory_is_a_usage_error(tmp_path, monkeypatch):
 
     assert result.exit_code == 2
     assert "is a directory" in result.output
+
+
+# --- the files ---------------------------------------------------------------------------------------------------------------
+
+
+def test_the_results_can_be_written_as_a_json_report(tmp_path):
+    report = tmp_path / "report.json"
+
+    result = eval_("--trace", BASIC, "--report", str(report))
+
+    assert result.exit_code == 1  # the report does not change the exit code
+    assert "FAIL   no_unknown_tools" in result.output  # the text is printed all the same
+    data = json.loads(report.read_text())
+    assert data["schema_version"] == 1
+    assert data["passed"] is False and "suite" not in data
+    assert data["summary"] == {"traces": 1, "failed_traces": 1, "checks": {"passed": 3, "failed": 3, "skipped": 0, "off": 2}}
+    (entry,) = data["results"]
+    assert entry["trace"] == BASIC and entry["session_id"] == "20261130T101503Z-3f9a1c"
+    assert [c["id"] for c in entry["checks"] if c["verdict"] == "fail"] == ["no_tool_errors", "no_unknown_tools", "valid_frames"]
+
+
+def test_the_suite_and_the_task_are_in_the_report(tmp_path):
+    suite = suite_file(tmp_path, "checks: {latency_under: 35}\ntasks: [{id: order, expect_tools: [get_order]}]\n")
+    report = tmp_path / "report.json"
+
+    eval_(suite, "--trace", BASIC, "--report", str(report))
+
+    data = json.loads(report.read_text())
+    assert data["suite"] == suite
+    assert data["results"][0]["task"] == "order"
+    assert data["results"][0]["settings"]["latency_under"] == 35.0
+    assert [c["id"] for c in data["results"][0]["checks"]][0] == "expect_tools"
+
+
+def test_the_report_has_every_trace_that_was_checked(tmp_path):
+    report = tmp_path / "report.json"
+
+    eval_("--trace", GATEWAY, "--trace", BASIC, "--report", str(report))
+
+    data = json.loads(report.read_text())
+    assert [entry["trace"] for entry in data["results"]] == [GATEWAY, BASIC]
+    assert data["summary"]["traces"] == 2 and data["summary"]["failed_traces"] == 1
+    assert data["passed"] is False
+
+
+def test_the_results_can_be_written_as_junit_xml(tmp_path):
+    junit = tmp_path / "junit.xml"
+
+    result = eval_("--trace", GATEWAY, "--trace", BASIC, "--junit", str(junit))
+
+    assert result.exit_code == 1
+    root = ET.fromstring(junit.read_text())
+    assert (root.get("tests"), root.get("failures")) == ("12", "3")
+    assert [suite.get("name") for suite in root.findall("testsuite")] == [GATEWAY, BASIC]
+
+
+def test_both_files_can_be_asked_for_and_the_directories_are_made(tmp_path):
+    report, junit = tmp_path / "out" / "a" / "report.json", tmp_path / "out" / "b" / "junit.xml"
+
+    result = eval_("--trace", GATEWAY, "--report", str(report), "--junit", str(junit))
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(report.read_text())["passed"] is True
+    assert ET.fromstring(junit.read_text()).get("failures") == "0"
+
+
+def test_a_report_under_a_mcph_directory_is_kept_out_of_version_control(tmp_path):
+    report = tmp_path / ".mcph" / "runs" / "today.json"
+
+    eval_("--trace", GATEWAY, "--report", str(report))
+
+    assert report.exists()
+    assert (tmp_path / ".mcph" / ".gitignore").read_text() == "*\n"
+
+
+def test_no_file_is_written_when_none_is_asked_for(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    eval_("--trace", GATEWAY)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_report_that_cannot_be_written_is_an_error_after_the_results(tmp_path):
+    result = eval_("--trace", GATEWAY, "--report", str(tmp_path))  # a directory
+
+    assert result.exit_code == 2
+    assert f"Checks of {GATEWAY}" in result.output and "6 checks passed, 2 off." in result.output
+    assert f"Error: cannot write {tmp_path}: " in result.output
+
+
+def test_a_junit_file_that_cannot_be_written_is_the_same_error_even_when_checks_failed(tmp_path):
+    result = eval_("--trace", BASIC, "--junit", str(tmp_path))
+
+    assert result.exit_code == 2  # could not finish: it is not the 1 of a check that failed
+    assert "3 of 6 checks failed" in result.output
+    assert f"Error: cannot write {tmp_path}: " in result.output
+
+
+def test_the_report_is_not_written_when_the_run_could_not_start(tmp_path):
+    report = tmp_path / "report.json"
+    suite = suite_file(tmp_path, "tasks: [{id: a, nope: 1}]\n")
+
+    result = eval_(suite, "--trace", GATEWAY, "--report", str(report))
+
+    assert result.exit_code == 2
+    assert not report.exists()
+
+
+def test_the_help_has_the_options_for_the_files():
+    result = eval_("--help")
+
+    assert result.exit_code == 0
+    assert "--report" in result.output and "--junit" in result.output

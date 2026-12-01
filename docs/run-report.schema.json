@@ -1,0 +1,226 @@
+{
+  "$defs": {
+    "CheckEntry": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "problems": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problems"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "id",
+        "verdict"
+      ],
+      "title": "CheckEntry",
+      "type": "object"
+    },
+    "Counts": {
+      "description": "How many checks ended each way.",
+      "properties": {
+        "passed": {
+          "default": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "skipped": {
+          "default": 0,
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "off": {
+          "default": 0,
+          "title": "Off",
+          "type": "integer"
+        }
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "Summary": {
+      "properties": {
+        "traces": {
+          "title": "Traces",
+          "type": "integer"
+        },
+        "failed_traces": {
+          "title": "Failed Traces",
+          "type": "integer"
+        },
+        "checks": {
+          "$ref": "#/$defs/Counts"
+        }
+      },
+      "required": [
+        "traces",
+        "failed_traces",
+        "checks"
+      ],
+      "title": "Summary",
+      "type": "object"
+    },
+    "TraceEntry": {
+      "description": "What the checks made of one trace.",
+      "properties": {
+        "trace": {
+          "title": "Trace",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "started": {
+          "format": "date-time",
+          "title": "Started",
+          "type": "string"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "counts": {
+          "$ref": "#/$defs/Counts"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckEntry"
+          },
+          "title": "Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "trace",
+        "session_id",
+        "started",
+        "duration_ms",
+        "passed",
+        "counts",
+        "settings",
+        "checks"
+      ],
+      "title": "TraceEntry",
+      "type": "object"
+    },
+    "Verdict": {
+      "description": "What a check made of a trace.",
+      "enum": [
+        "pass",
+        "fail",
+        "skipped",
+        "off"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "description": "The whole report.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "mcph_version": {
+      "title": "Mcph Version",
+      "type": "string"
+    },
+    "created": {
+      "format": "date-time",
+      "title": "Created",
+      "type": "string"
+    },
+    "suite": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suite"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "results": {
+      "items": {
+        "$ref": "#/$defs/TraceEntry"
+      },
+      "title": "Results",
+      "type": "array"
+    }
+  },
+  "required": [
+    "mcph_version",
+    "created",
+    "passed",
+    "summary",
+    "results"
+  ],
+  "title": "RunReport",
+  "type": "object"
+}

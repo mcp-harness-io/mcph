@@ -148,7 +148,7 @@ class TraceWriter:
     def start(self) -> None:
         """Create the file and write ``session_start``."""
         try:
-            _ignore_in_version_control(self.path)
+            ignore_in_version_control(self.path)
             self.path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise TraceError(f"cannot create {self.path.parent}: {exc.strerror or exc}") from exc
@@ -280,7 +280,7 @@ def _opposite(direction: Direction) -> Direction:
     return "server_to_client" if direction == "client_to_server" else "client_to_server"
 
 
-def _ignore_in_version_control(path: Path) -> None:
+def ignore_in_version_control(path: Path) -> None:
     """Give the ``.mcph`` directory that holds ``path`` a ``.gitignore`` that ignores everything."""
     for directory in path.parents:
         if directory.name == ".mcph":

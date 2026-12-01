@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from trace_builders import answered, listing, tool, write_trace
 
-from mcph.eval import CheckSettings, EvalError, Suite, Task, Verdict, check_traces, load_suite
+from mcph.eval import CheckSettings, EvalError, Suite, Task, Verdict, check_traces
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 GATEWAY = GOLDEN / "session_gateway.jsonl"

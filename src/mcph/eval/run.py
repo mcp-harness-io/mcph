@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from mcph.eval.checks import CheckResult, Subject, Verdict, run_checks
@@ -17,8 +18,14 @@ class TraceResult:
 
     path: str
     session_id: str
+    started: datetime
+    """When the session of the trace started."""
+    duration_ms: float
+    """How long the session lasted."""
     task: str | None
     """The id of the task whose expectations the trace was held against, if there was one."""
+    settings: CheckSettings
+    """What the session checks ran with: the settings of the suite, and what the task put on top."""
     checks: tuple[CheckResult, ...]
 
     def count(self, verdict: Verdict) -> int:
@@ -52,9 +59,13 @@ def _read(path: Path) -> Subject:
 
 
 def _check(path: Path, subject: Subject, settings: CheckSettings, task: Task | None) -> TraceResult:
+    analysis = subject.analysis
     return TraceResult(
         path=str(path),
-        session_id=subject.analysis.session_id,
+        session_id=analysis.session_id,
+        started=analysis.started,
+        duration_ms=analysis.duration_ms,
         task=task.id if task is not None else None,
+        settings=settings,
         checks=tuple(run_checks(subject, settings, task)),
     )
