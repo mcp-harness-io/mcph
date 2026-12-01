@@ -1,0 +1,254 @@
+"""Suite files: which checks to apply and with which limits, and the tasks to hold a trace against.
+
+A suite is a YAML file with two keys, both optional::
+
+    checks:                 # the session checks: on by default, switch one off or set its limit
+      no_repeats: 5
+      latency_under: 2000   # milliseconds
+    tasks:
+      - id: order-status
+        expect_tools: [orders.get_order]
+        forbid_tools: [orders.cancel_order]
+        max_tool_calls: 4
+
+Unknown keys are errors, as in ``mcph.yaml``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from typing import Annotated, Any
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+DEFAULT_MAX_REPEATS = 3
+"""How many times the same call may be made before ``no_repeats`` finds it a loop."""
+
+_TASK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+
+class EvalError(Exception):
+    """A suite or a trace could not be read, or the question asked of ``mcph eval`` does not make sense."""
+
+
+class _Strict(BaseModel):
+    # Unknown keys are errors, so that a typo does not silently switch a check off.
+    model_config = ConfigDict(extra="forbid")
+
+
+ToolPattern = Annotated[str, Field(min_length=1)]
+"""``server.tool`` or just ``tool``, with ``*`` and ``?`` (see :func:`mcph.eval.checks.matches`)."""
+
+
+class CheckSettings(_Strict):
+    """Which session checks run, and their limits. What is not mentioned keeps its default."""
+
+    no_tool_errors: bool = True
+    allow_tool_errors: list[ToolPattern] | int = Field(default_factory=list)
+    """Calls that may fail without failing ``no_tool_errors``: the tools they are for, or how many."""
+    args_match_schema: bool = True
+    no_unknown_tools: bool = True
+    no_repeats: int | None = DEFAULT_MAX_REPEATS
+    """The most times that the same call may be made; ``false`` switches the check off."""
+    latency_under: float | None = None
+    """The longest an answer may take, in milliseconds; ``false`` (the default) switches the check off."""
+    response_size_under: int | None = None
+    """The largest an answer may be, in bytes; ``false`` (the default) switches the check off."""
+    session_complete: bool = True
+    valid_frames: bool = True
+
+    @field_validator("no_repeats", mode="before")
+    @classmethod
+    def _repeats(cls, value: Any) -> Any:
+        if value is True:
+            return DEFAULT_MAX_REPEATS
+        value = None if value is False else value
+        if value is not None and not (isinstance(value, int) and value >= 1):
+            raise ValueError("must be a number of calls (1 or more), true or false")
+        return value
+
+    @field_validator("latency_under", "response_size_under", mode="before")
+    @classmethod
+    def _limit(cls, value: Any) -> Any:
+        if value is False:
+            return None
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int | float) or value <= 0):
+            raise ValueError("must be a number above 0, or false")
+        return value
+
+    @field_validator("allow_tool_errors", mode="before")
+    @classmethod
+    def _allowed(cls, value: Any) -> Any:
+        if isinstance(value, bool) or (isinstance(value, int) and value < 0):
+            raise ValueError("must be a list of tools, or a number of calls (0 or more)")
+        return value
+
+
+class AnswerCheck(_Strict):
+    """What the final text of the agent has to be. Everything that is given has to hold."""
+
+    equals: str | None = None
+    """The answer is exactly this (white space around it does not count)."""
+    contains: list[str] = Field(default_factory=list)
+    """The answer has this text, or all of these texts, in any case."""
+    matches: str | None = None
+    """A regular expression that has to be found in the answer (``re.search``)."""
+
+    @field_validator("contains", mode="before")
+    @classmethod
+    def _one_or_several(cls, value: Any) -> Any:
+        return [value] if isinstance(value, str) else value
+
+    @field_validator("matches")
+    @classmethod
+    def _regex(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                re.compile(value)
+            except re.error as exc:
+                raise ValueError(f"is not a regular expression: {exc}") from exc
+        return value
+
+    @model_validator(mode="after")
+    def _expects_something(self) -> AnswerCheck:
+        if self.equals is None and not self.contains and self.matches is None:
+            raise ValueError("give at least one of equals, contains and matches")
+        return self
+
+
+class ExpectedArgs(_Strict):
+    """A call to ``tool`` that has these arguments."""
+
+    tool: ToolPattern
+    args: dict[str, Any] = Field(min_length=1)
+    """The arguments the call has to contain (a subset: nested objects are matched the same way)."""
+
+
+class Task(_Strict):
+    """What a trace has to show for one task."""
+
+    id: str
+    expect_tools: list[ToolPattern] = Field(default_factory=list)
+    """Each of these was called, in any order."""
+    expect_sequence: list[ToolPattern] = Field(default_factory=list)
+    """These were called in this order (other calls may come between them)."""
+    forbid_tools: list[ToolPattern] = Field(default_factory=list)
+    """None of these was called."""
+    max_tool_calls: int | None = Field(default=None, ge=0)
+    """At most this many calls; a call that failed, and a retry, count."""
+    expect_args: list[ExpectedArgs] = Field(default_factory=list)
+    answer: AnswerCheck | None = None
+    checks: CheckSettings = Field(default_factory=CheckSettings)
+    """Settings for this task only: what it gives replaces what the suite has."""
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        if not _TASK_ID.fullmatch(value):
+            raise ValueError("must start with a letter or digit and have only letters, digits, '_', '-' and '.'")
+        return value
+
+
+class Suite(_Strict):
+    checks: CheckSettings = Field(default_factory=CheckSettings)
+    tasks: list[Task] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _ids_are_unique(self) -> Suite:
+        seen: set[str] = set()
+        for task in self.tasks:
+            if task.id in seen:
+                raise ValueError(f"the task id {task.id!r} is used twice")
+            seen.add(task.id)
+        return self
+
+    def settings_for(self, task: Task | None) -> CheckSettings:
+        """The settings of the suite, with what ``task`` gives under its own ``checks`` on top."""
+        if task is None:
+            return self.checks
+        given = {name: getattr(task.checks, name) for name in task.checks.model_fields_set}
+        return self.checks.model_copy(update=given)
+
+    def task_named(self, task_id: str | None) -> Task | None:
+        """The task to hold a trace against: the one named, or the only one the suite has.
+
+        ``None`` when the suite has no task and none is named. Raises :class:`EvalError` when the name
+        is not a task of the suite, or the suite has several and none is named.
+        """
+        if task_id is not None:
+            for task in self.tasks:
+                if task.id == task_id:
+                    return task
+            known = ", ".join(task.id for task in self.tasks) or "it has none"
+            raise EvalError(f"the suite has no task {task_id!r} (known: {known})")
+        if len(self.tasks) > 1:
+            raise EvalError(
+                "the suite has several tasks, so name the one the trace is for with --task "
+                f"(known: {', '.join(task.id for task in self.tasks)})"
+            )
+        return self.tasks[0] if self.tasks else None
+
+
+def load_suite(path: str | os.PathLike[str]) -> Suite:
+    """Read and validate a suite file. Raises :class:`EvalError` with a readable message on any problem."""
+    suite_path = Path(path)
+    try:
+        text = suite_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise EvalError(f"Suite file not found: {suite_path}") from None
+    except OSError as exc:
+        raise EvalError(f"Cannot read suite file {suite_path}: {exc.strerror or exc}") from exc
+
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise EvalError(f"Invalid YAML in {suite_path}: {_yaml_detail(exc)}") from exc
+
+    if data is None:  # an empty file is a suite with the defaults
+        data = {}
+    if not isinstance(data, dict):
+        raise EvalError(
+            f"Invalid suite {suite_path}: the top level must be a mapping (with `checks` and `tasks`), "
+            f"not a {type(data).__name__}"
+        )
+    try:
+        return Suite.model_validate(data)
+    except ValidationError as exc:
+        raise EvalError(_validation_detail(suite_path, exc)) from exc
+
+
+def _yaml_detail(exc: yaml.YAMLError) -> str:
+    problem = getattr(exc, "problem", None) or str(exc)
+    mark = getattr(exc, "problem_mark", None)
+    if mark is None:
+        return problem
+    return f"{problem} (line {mark.line + 1}, column {mark.column + 1})"
+
+
+def _validation_detail(path: Path, exc: ValidationError) -> str:
+    lines = [f"Invalid suite {path}:"]
+    for error in exc.errors():
+        where = _format_loc(error["loc"])
+        message = error["msg"].removeprefix("Value error, ")
+        lines.append(f"  {where}: {message}" if where else f"  {message}")
+    return "\n".join(lines)
+
+
+def _format_loc(loc: tuple[int | str, ...]) -> str:
+    out = ""
+    for part in loc:
+        if isinstance(part, int):
+            out += f"[{part}]"
+        else:
+            out += f".{part}" if out else str(part)
+    return out

@@ -719,6 +719,7 @@ source = { editable = "." }
 dependencies = [
     { name = "fastmcp-slim", extra = ["client"] },
     { name = "httpx2" },
+    { name = "jsonschema" },
     { name = "platformdirs" },
     { name = "py-key-value-aio", extra = ["filetree"] },
     { name = "pydantic" },
@@ -746,6 +747,7 @@ requires-dist = [
     { name = "fastmcp-slim", extras = ["client"], specifier = ">=4.2,<5" },
     { name = "fastmcp-slim", extras = ["server"], marker = "extra == 'gateway'", specifier = ">=4.2,<5" },
     { name = "httpx2", specifier = ">=2.10.0" },
+    { name = "jsonschema", specifier = ">=4.20" },
     { name = "platformdirs", specifier = ">=4.0" },
     { name = "py-key-value-aio", extras = ["filetree"], specifier = ">=0.4.6,<0.6" },
     { name = "pydantic", specifier = ">=2.7" },
