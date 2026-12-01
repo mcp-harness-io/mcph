@@ -273,7 +273,7 @@ def load_suites(patterns: Iterable[str | os.PathLike[str]], *, base: Path) -> li
     paths: dict[Path, None] = {}
     for pattern in patterns:
         for path in _expand(os.fspath(pattern), base):
-            paths.setdefault(path, None)
+            paths[path] = None  # a key keeps the place where it first was
     return [SuiteFile(_suite_name(path, base), path, load_suite(path)) for path in paths]
 
 

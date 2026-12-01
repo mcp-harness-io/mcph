@@ -436,6 +436,41 @@ def test_a_glob_finds_the_files_that_match_and_only_suites_by_suffix(tmp_path):
     assert names(load_suites(["checks/**/*.yaml"], base=tmp_path)) == ["checks/deep/three", "checks/one"]
 
 
+def test_a_directory_that_is_named_like_a_suite_is_not_one(tmp_path):
+    make(tmp_path, "evals/real.yaml")
+    (tmp_path / "evals" / "folder.yaml").mkdir()
+    make(tmp_path, "evals/folder.yaml/inside.yaml")
+
+    assert names(load_suites(["evals"], base=tmp_path)) == ["evals/folder.yaml/inside", "evals/real"]
+
+
+def test_a_glob_may_use_a_question_mark_and_a_set_of_characters(tmp_path):
+    for name in ("one", "two", "ten", "tea"):
+        make(tmp_path, f"checks/{name}.yaml")
+
+    assert names(load_suites(["checks/t?o.yaml"], base=tmp_path)) == ["checks/two"]
+    assert names(load_suites(["checks/t[wy]o.yaml"], base=tmp_path)) == ["checks/two"]  # a set, and nothing else that makes it a glob
+    assert names(load_suites(["checks/[ot]*.yaml"], base=tmp_path)) == ["checks/one", "checks/tea", "checks/ten", "checks/two"]
+
+
+def test_a_glob_finds_only_files_that_are_suites_by_their_suffix_and_no_directories(tmp_path):
+    make(tmp_path, "checks/one.yaml")
+    make(tmp_path, "checks/notes.txt", "x")
+    (tmp_path / "checks" / "folder.yaml").mkdir()
+
+    assert names(load_suites(["checks/*"], base=tmp_path)) == ["checks/one"]
+    assert names(load_suites(["checks/*.yaml"], base=tmp_path)) == ["checks/one"]
+
+
+def test_a_path_that_reaches_the_base_another_way_is_named_relative_to_it_all_the_same(tmp_path):
+    real = tmp_path / "real"
+    make(real, "evals/a.yaml")
+    link = tmp_path / "link"
+    link.symlink_to(real)
+
+    assert names(load_suites([str(real / "evals" / "a.yaml")], base=link)) == ["evals/a"]
+
+
 def test_a_file_that_is_named_twice_is_read_once_in_the_order_it_was_first_named(tmp_path):
     make(tmp_path, "evals/a.yaml")
     make(tmp_path, "evals/b.yaml")

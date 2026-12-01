@@ -165,6 +165,27 @@ def test_the_agent_runs_in_an_empty_directory_and_the_prompt_is_for_the_command(
     assert answer[2].startswith("['lookup', 'orders', ") and answer[2].endswith("mcp.json']")
 
 
+def test_a_command_is_given_the_empty_directory_it_runs_in_and_no_input(project):
+    command = [sys.executable, "-c", "import os, sys; print(repr(sys.stdin.read())); print(os.path.samefile(os.getcwd(), sys.argv[1]))", "{workdir}", "{mcp_config}"]
+    configure(project, runners={"agent": {"command": command}})
+    suite = write_suite(project, tasks=[task()])
+
+    _, report = report_of(project, suite)
+
+    assert report["results"][0]["run"]["answer"].splitlines() == ["''", "True"]  # its input is closed, and {workdir} is where it runs
+
+
+def test_the_checks_that_a_task_gives_replace_those_of_the_suite_in_a_run_too(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, checks={"no_repeats": 9}, tasks=[task(checks={"agent_finished": False})])
+
+    result, report = report_of(project, suite)
+
+    assert result.exit_code == 0, result.output
+    assert "OFF    agent_finished" in result.output
+    assert report["results"][0]["settings"]["no_repeats"] == 9 and report["results"][0]["settings"]["agent_finished"] is False
+
+
 # --- the target ----------------------------------------------------------------------------------------------------------------
 
 
@@ -334,7 +355,10 @@ def test_without_a_suite_the_suites_of_the_evals_directory_are_run_and_a_task_is
     assert result.exit_code == 0, result.output
     assert "mcph eval: 2 runs: 1 cell (agent/orders) x 2 tasks" in result.output
     assert [(r["suite"], r["task"]) for r in report["results"]] == [("evals/orders/lookup", "t"), ("evals/refunds", "t")]
-    assert len({t.name for t in traces(project)}) == 2  # the same task id in two suites: two traces
+    assert [t.name.split("-", 2)[-1] for t in traces(project)] == [  # the same task id in two suites: two traces
+        "agent_orders-evals_orders_lookup-t.jsonl",
+        "agent_orders-evals_refunds-t.jsonl",
+    ]
 
 
 def test_the_suites_that_mcph_yaml_names_are_run_relative_to_it(project):

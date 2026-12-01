@@ -1,7 +1,10 @@
 """The parts of running suites that need no process: the target, the placeholders, the plan, the trace."""
 
+import asyncio
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -10,8 +13,10 @@ import yaml
 from mcph.config import Config, load_config
 from mcph.eval import EvalError, Suite, SuiteFile, Task
 from mcph.eval import live
+from mcph.eval.agent import Finished, TextOutput
+from mcph.eval.claude import ClaudeOutput
 from mcph.eval.live import Target, fill, plan_run, suite_patterns, target_of
-from mcph.trace import Upstream, analyze, check_trace, is_complete, read_trace
+from mcph.trace import TraceWriter, Upstream, analyze, check_trace, is_complete, read_trace
 
 COMMAND = {"command": ["agent", "{mcp_config}"]}
 
@@ -72,6 +77,24 @@ def test_one_server_of_several_can_be_the_target(tmp_path):
 
     assert (target.entry, target.proxy_args, target.gateway) == ("billing", ("proxy", "--server", "billing"), False)
     assert [u.name for u in target.upstreams] == ["billing"]
+
+
+def test_a_target_has_the_transport_of_the_server_it_is_and_the_gateway_the_transports_of_all():
+    config = Config.model_validate(
+        {
+            "servers": [
+                {"name": "orders", "transport": "stdio", "command": "x"},
+                {"name": "docs", "transport": "http", "url": "http://localhost:1/mcp"},
+            ]
+        }
+    )
+
+    assert target_of("docs", config).upstreams == (Upstream(transport="http", name="docs"),)
+    assert target_of("orders", config).upstreams == (Upstream(transport="stdio", name="orders"),)
+    assert target_of("gateway", config).upstreams == (
+        Upstream(transport="stdio", name="orders"),
+        Upstream(transport="http", name="docs"),
+    )
 
 
 def test_the_gateway_needs_its_extra_and_the_error_says_so(tmp_path, monkeypatch):
@@ -196,6 +219,14 @@ def test_a_task_that_no_suite_has_cannot_be_run_and_the_error_lists_the_tasks(tm
 
     with pytest.raises(EvalError, match=r"the suites have no task 'c' \(known: a, b\)"):
         plan_run(config, [suite_file("one", tasks=tasks("b", "a"))], cells_of(config), "c")
+
+
+def test_the_tasks_that_are_known_are_listed_in_order(tmp_path, agent_on_path):
+    config = config_of(tmp_path, runners={"a": COMMAND})
+    suite = suite_file("one", tasks=tasks("pear", "fig", "apple", "plum", "cherry", "banana"))
+
+    with pytest.raises(EvalError, match=r"\(known: apple, banana, cherry, fig, pear, plum\)"):
+        plan_run(config, [suite], cells_of(config), "kiwi")
 
 
 def test_suites_without_tasks_have_nothing_to_run(tmp_path, agent_on_path):
@@ -441,6 +472,18 @@ def test_a_file_that_is_not_a_trace_is_replaced_by_the_empty_one(tmp_path, text)
     assert is_complete(read_trace(path))
 
 
+def test_a_file_that_is_readable_but_does_not_begin_with_session_start_is_replaced_by_the_empty_trace(tmp_path):
+    path = tmp_path / "t.jsonl"
+    target = target_of("orders", config_of(tmp_path, "orders"))
+    live._ensure_trace(path, target)
+    path.write_text(path.read_text().splitlines()[-1] + "\n")  # only the session_end is left
+    assert [type(event).__name__ for event in read_trace(path)] == ["SessionEnd"]
+
+    live._ensure_trace(path, target)
+
+    assert [type(event).__name__ for event in read_trace(path)] == ["SessionStart", "SessionEnd"]
+
+
 def test_a_trace_that_the_proxy_wrote_is_left_as_it_is(tmp_path):
     path = tmp_path / "t.jsonl"
     live._ensure_trace(path, target_of("orders", config_of(tmp_path, "orders")))
@@ -494,3 +537,121 @@ def test_a_plan_has_the_tasks_as_they_were_in_the_suite(tmp_path, agent_on_path)
     suite = SuiteFile("s", Path("s.yaml"), Suite(tasks=[task]))
 
     assert [run.task for run in plan_run(config, [suite], cells_of(config)).runs] == [task]
+
+
+# --- one run, with the agent stubbed ----------------------------------------------------------------------------------------------------
+
+
+def test_the_name_of_a_suite_is_part_of_a_file_name_with_what_is_not_safe_replaced():
+    assert live._slug("evals/orders/lookup") == "evals_orders_lookup"
+    assert live._slug("a b//c.d-e_f") == "a_b_c.d-e_f"
+
+
+class Stub:
+    """Stands in for the command of the agent: what it is called with is kept, and it answers."""
+
+    def __init__(self, monkeypatch, *, answer: str | None = "an answer", during=None):
+        self.calls: list[dict] = []
+        self.answer, self.during = answer, during
+        monkeypatch.setattr(live, "run_command", self)
+
+    async def __call__(self, argv, *, cwd, env, timeout, output, stdin_text=None):
+        self.calls.append(
+            {
+                "argv": list(argv),
+                "cwd": Path(cwd),
+                "listing": sorted(path.name for path in Path(cwd).iterdir()),
+                "timeout": timeout,
+                "output": output,
+                "stdin_text": stdin_text,
+            }
+        )
+        if self.during is not None:
+            self.during()
+        return Finished(exit_code=0, timed_out=False, duration_ms=5.0, answer=self.answer, problem=None, stderr_tail="", agent={})
+
+
+def one_run(tmp_path, monkeypatch, runner: dict, task: dict | None = None, patience: float | None = 0.2, **suite_fields):
+    """The run of one task with a runner, up to what the stub does: the plan, then ``_run_task``.
+
+    The stub makes no trace, so the wait for the proxy would take all of its patience: ``patience`` is
+    shorter here, except where a test is about the wait (``None`` keeps the value of the module).
+    """
+    monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
+    if patience is not None:
+        monkeypatch.setattr(live, "TRACE_PATIENCE", patience)
+    config = config_of(tmp_path, runners={"a": runner})
+    suite = suite_file("s", tasks=[task or {"id": "t", "prompt": "Where is it?"}], **suite_fields)
+    plan = plan_run(config, [suite], cells_of(config))
+    trace = tmp_path / "traces" / "t.jsonl"
+    return lambda: asyncio.run(live._run_task(config, plan.runs[0], plan.targets["orders"], trace))
+
+
+def test_the_command_is_filled_in_and_run_in_an_empty_directory_that_has_only_the_configuration(tmp_path, monkeypatch):
+    stub = Stub(monkeypatch)
+    command = ["agent", "{mcp_config}", "{workdir}", "{task}", "{server}", "{prompt}", "{model}"]
+    run = one_run(tmp_path, monkeypatch, {"command": command, "model": "small", "timeout": 7}, task={"id": "t", "prompt": "Where is it?"})
+
+    run()
+
+    (call,) = stub.calls
+    cwd = call["cwd"]
+    assert call["argv"] == ["agent", str(cwd / "mcp.json"), str(cwd), "t", "orders", "Where is it?", "small"]
+    assert call["listing"] == ["mcp.json"] and call["timeout"] == 7.0
+    assert not cwd.exists()  # removed after
+
+
+def test_a_command_gets_no_input_and_its_output_is_the_answer(tmp_path, monkeypatch):
+    stub = Stub(monkeypatch)
+
+    one_run(tmp_path, monkeypatch, {"command": ["agent", "{mcp_config}"]})()
+
+    assert stub.calls[0]["stdin_text"] is None and type(stub.calls[0]["output"]) is TextOutput
+
+
+def test_claude_is_given_the_prompt_on_its_input_and_its_output_is_read_as_what_claude_writes(tmp_path, monkeypatch):
+    stub = Stub(monkeypatch)
+
+    one_run(tmp_path, monkeypatch, {"preset": "claude"})()
+
+    call = stub.calls[0]
+    assert call["stdin_text"] == "Where is it?" and type(call["output"]) is ClaudeOutput
+    assert call["output"].server == "orders"
+    assert "Where is it?" not in call["argv"]
+
+
+def test_the_result_says_which_suite_which_cell_and_what_the_agent_answered(tmp_path, monkeypatch):
+    Stub(monkeypatch, answer="It is in transit.")
+
+    result = one_run(tmp_path, monkeypatch, {"command": ["agent", "{mcp_config}"]}, task={"id": "t", "prompt": "x", "answer": {"contains": "transit"}})()
+
+    assert (result.suite, result.task, result.cell.id) == ("s", "t", "a/orders")
+    assert result.run.answer == "It is in transit." and result.run.command == ("agent", "{mcp_config}")
+    assert {check.id: check.verdict.value for check in result.checks}["answer"] == "pass"
+
+
+def test_the_checks_of_the_task_apply_to_a_run_and_not_only_those_of_the_suite(tmp_path, monkeypatch):
+    Stub(monkeypatch)
+    task = {"id": "t", "prompt": "x", "checks": {"agent_finished": False}}
+
+    result = one_run(tmp_path, monkeypatch, {"command": ["agent", "{mcp_config}"]}, task=task)()
+
+    assert {check.id: check.verdict.value for check in result.checks}["agent_finished"] == "off"
+
+
+def test_the_trace_that_the_proxy_ends_after_the_agent_is_gone_is_waited_for(tmp_path, monkeypatch):
+    trace = tmp_path / "traces" / "t.jsonl"
+
+    def the_proxy_ends_its_trace_later():
+        def write():
+            time.sleep(0.4)
+            with TraceWriter(trace, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="20261201T100000Z-aaaaaa"):
+                pass
+
+        threading.Thread(target=write).start()
+
+    Stub(monkeypatch, during=the_proxy_ends_its_trace_later)
+
+    result = one_run(tmp_path, monkeypatch, {"command": ["agent", "{mcp_config}"]}, patience=None)()
+
+    assert result.session_id == "20261201T100000Z-aaaaaa"  # the trace of the proxy, not the empty one that is made when there is none

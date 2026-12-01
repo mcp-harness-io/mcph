@@ -230,3 +230,10 @@ def test_the_grid_has_a_column_for_each_cell_as_wide_as_its_name_and_no_space_at
     assert grid[0].split() == ["a/orders", "b/the-long-name-of-a-model/orders"]
     assert grid[1].split() == ["evals/orders", "t", "OK", "OK"]
     assert all(line == line.rstrip() for line in grid)
+
+
+def test_a_column_is_as_wide_as_the_longest_verdict_when_the_name_of_its_cell_is_shorter():
+    text = format_results([run_in("a", "t", failed("a", "x"), suite="s", target="x"), run_in("b", "t", failed("a", "x"), suite="s", target="x")])
+
+    grid = text.split("Results of each task in each cell:\n")[1].split("\n\n")[0]
+    assert grid == "       a/x   b/x\n  s t  FAIL  FAIL"

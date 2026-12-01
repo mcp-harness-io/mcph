@@ -357,3 +357,28 @@ def test_what_an_option_that_may_be_repeated_and_listed_says_is_one_list_of_name
     assert _names(["a"]) == ["a"]
     assert _names(["a,b", " c ", "d, e,"]) == ["a", "b", "c", "d", "e"]
     assert _names([",", " "]) == []
+
+
+def test_the_plan_and_the_progress_go_to_the_standard_error_and_the_results_to_the_standard_output(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mcph import cli
+
+    config = config_file(tmp_path, "eval: {runners: {a: {command: [agent, '{mcp_config}']}}}\n")
+    suite = suite_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    echoed: list[tuple[str, bool]] = []
+    monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
+    monkeypatch.setattr(cli, "plan_run", lambda *args: SimpleNamespace(describe=lambda: "2 runs: so many"))
+
+    def run_plan(config, plan, progress):
+        progress("[1/2] a/orders s t: running agent")
+        return []
+
+    monkeypatch.setattr(cli, "run_plan", run_plan)
+
+    result = eval_(suite, config=config)
+
+    assert result.exit_code == 0
+    assert ("mcph eval: 2 runs: so many", True) in echoed
+    assert ("mcph eval: [1/2] a/orders s t: running agent", True) in echoed
+    assert not [message for message, err in echoed if not err and message.startswith("mcph eval:")]

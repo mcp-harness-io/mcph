@@ -150,7 +150,11 @@ def test_a_value_that_an_axis_has_twice_is_an_error(tmp_path):
 
 
 def test_a_model_is_not_empty_in_a_matrix(tmp_path):
+    base = "runners: {a: {preset: claude}}\n"
+
     assert "String should have at least 1 character" in problem_with(tmp_path, "matrix: {model: ['']}\n")
+    assert "String should have at least 1 character" in problem_with(tmp_path, base + "matrix: {exclude: [{model: ''}]}\n")
+    assert "String should have at least 1 character" in problem_with(tmp_path, base + "matrix: {include: [{model: ''}]}\n")
 
 
 @pytest.mark.parametrize("target", ["a b", "a.b", "-a"])
@@ -293,6 +297,20 @@ def test_exclude_can_name_a_model_and_it_is_the_model_that_the_cell_has():
     assert ids(config.plan_cells(["orders"])) == ["a/x/orders"]
 
 
+def test_what_an_include_entry_does_not_name_is_the_default_and_not_what_the_axis_starts_with():
+    config = section(
+        runners={"a": PLAIN, "b": PLAIN},
+        runner="a",
+        target="orders",
+        matrix={"runner": ["b", "a"], "target": ["billing"], "include": [{"runner": "b"}, {"target": "gateway"}]},
+    )
+
+    cells = config.plan_cells(SERVER_NAMES)
+
+    # the grid is b/billing and a/billing; the entries add the runner b with the default target, and the default runner with the gateway
+    assert ids(cells) == ["b/billing", "a/billing", "b/orders", "a/gateway"]
+
+
 def test_include_adds_cells_after_the_combinations_and_what_it_does_not_name_is_the_default():
     config = section(
         runners={"a": PLAIN, "b": COMMAND},
@@ -363,6 +381,12 @@ def test_the_id_of_a_cell_is_part_of_a_file_name_with_what_is_not_safe_replaced(
     cells = config.plan_cells(["orders"])
 
     assert [cell.slug for cell in cells] == ["c_claude-haiku-4-5_2025_orders", "c_a_b_c_orders"]
+
+
+def test_a_dot_is_safe_in_a_file_name_and_a_run_of_what_is_not_is_replaced_by_one_underscore():
+    config = section(runners={"c": {"preset": "claude"}}, matrix={"model": ["v1.5", "a // @b"]})
+
+    assert [cell.slug for cell in config.plan_cells(["orders"])] == ["c_v1.5_orders", "c_a_b_orders"]
 
 
 def test_cells_are_equal_when_what_they_are_is_equal_whatever_the_settings_and_can_be_keys():
