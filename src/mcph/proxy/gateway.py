@@ -12,11 +12,13 @@ server means a new process for every request. All the sessions are opened at the
 parallel, and if one cannot be opened the gateway stops and names that server, instead of
 serving fewer tools than the client expects.
 
-The trace holds the traffic between the gateway and the servers. The client sees the
-gateway's own version of them (one list, prefixed names), which is not recorded, as the trace
-format says of a proxy that merges servers. See :mod:`mcph.proxy.tap` for how the traffic is
-copied: the sessions use the SDK's transports through a tap that records every message
-before it passes it on.
+The trace holds both conversations: the frames with a ``server`` are the traffic between
+the gateway and that server (see :mod:`mcph.proxy.tap`: the sessions use the SDK's transports
+through a tap that records every message before it passes it on), and the frames without one
+are what the client and the gateway say to each other, the client's own view (one list,
+prefixed names), recorded the way a proxy of one server records its client: where the messages
+pass between the client and FastMCP's server over stdio (:func:`serve_stdio`), and by an ASGI
+layer over a URL (:mod:`mcph.proxy.clientside`).
 
 The merging is FastMCP's server part, which only the ``gateway`` extra of mcph installs
 (``pip install 'mcph[gateway]'``). This module can be imported without it, and
@@ -47,10 +49,11 @@ from mcph import __version__
 from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS
 from mcph.proxy import listener
 from mcph.proxy.asgi import ASGIApp, Receive, Scope, Send
+from mcph.proxy.clientside import ClientSide
 from mcph.proxy.log import describe, say
 from mcph.proxy.recorder import CLIENT_TO_SERVER, SERVER_TO_CLIENT, Recorder
 from mcph.proxy.relay import text_of
-from mcph.proxy.stdio import ClientEnd
+from mcph.proxy.stdio import ClientEnd, NotJsonRpc
 from mcph.proxy.tap import tap
 from mcph.trace import Upstream
 
@@ -328,10 +331,22 @@ async def _cancel_on_a_signal(scope: anyio.CancelScope, codes: list[int]) -> Non
             return
 
 
-async def serve_stdio(gateway: FastMCP, *, client_in: int = 0, client_out: int = 1) -> int:
+def _frame_of(item: SessionMessage | Exception) -> str:
+    """The text of what the client sent, for the trace: the message, or the line that was not one."""
+    return text_of(item.message) if isinstance(item, SessionMessage) else getattr(item, "text", "(not a JSON-RPC message)")
+
+
+async def serve_stdio(
+    gateway: FastMCP,
+    *,
+    client_in: int = 0,
+    client_out: int = 1,
+    recorder: Recorder | None = None,
+) -> int:
     """Serve ``gateway`` on the descriptors of the client (by default this process's standard input and output).
 
-    Returns the exit code.
+    Returns the exit code. What passes between the client and the gateway goes to ``recorder``
+    (without a ``server``), each message before it is passed on.
 
     The end of the client's input ends it with ``0``, a signal with ``128 + N``. FastMCP's own
     stdio end only knows the first: on a signal the process would die without cleaning up (and
@@ -349,10 +364,14 @@ async def serve_stdio(gateway: FastMCP, *, client_in: int = 0, client_out: int =
             async def client_to_server() -> None:
                 async with to_server:
                     async for item in messages:
+                        if recorder is not None:
+                            recorder.frame(CLIENT_TO_SERVER, _frame_of(item))
                         await to_server.send(item)
 
             async def server_to_client() -> None:
                 async for message in from_server:
+                    if recorder is not None:
+                        recorder.frame(SERVER_TO_CLIENT, _frame_of(message))
                     await out.send(message)
 
             async with anyio.create_task_group() as tasks:
@@ -414,7 +433,7 @@ async def _run_stdio(
             )
             if gateway is None:
                 return code
-            return await serve_stdio(gateway, client_in=client_in, client_out=client_out)
+            return await serve_stdio(gateway, client_in=client_in, client_out=client_out, recorder=recorder)
 
 
 def run_stdio(
@@ -481,7 +500,8 @@ def run_http(
                 # mcph's own check of Host and Origin (listener.guard) is the one for every listener
                 app = gateway.http_app(path=bound.listen.path, host_origin_protection=False)
                 await stack.enter_async_context(app.lifespan(app))
-                late.app = app
+                # what the client says to the gateway, and what it answers, is recorded as well
+                late.app = app if recorder is None else ClientSide(app, recorder, path=bound.listen.path)
                 yield
 
     async def nothing_to_close() -> None:

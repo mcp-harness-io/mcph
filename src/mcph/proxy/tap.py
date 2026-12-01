@@ -43,11 +43,20 @@ async def tap(
     finished = False
 
     async def from_server() -> None:
+        nonlocal finished
+        gone = False  # whether the session has stopped reading
         try:
             async with to_session:
                 async for item in read:
                     on_read(item)
-                    await to_session.send(item)
+                    if gone:
+                        continue  # still recorded, though there is nobody to give it to
+                    try:
+                        await to_session.send(item)
+                    except anyio.BrokenResourceError:
+                        # The session closed its reading side: it is finishing, and the server
+                        # ending its side (it is told to stop) is what is meant to happen.
+                        gone = finished = True
         finally:
             if not finished and on_end is not None:
                 on_end()

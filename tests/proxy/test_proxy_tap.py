@@ -142,6 +142,31 @@ def test_a_server_that_ends_its_side_after_the_session_has_finished_is_not_repor
     assert ended == []
 
 
+def test_a_server_that_speaks_after_the_session_stopped_reading_is_recorded_and_is_not_a_connection_that_ended():
+    """A session that is shutting down closes its reading side before its writing side is seen to be closed."""
+    server, seen, ended = Server(), [], []
+
+    async def scenario():
+        async with tap(
+            server.read,
+            server.write,
+            on_read=seen.append,
+            on_write=lambda item: None,
+            on_end=lambda: ended.append(1),
+        ) as (session_read, _):
+            await session_read.aclose()  # the session has stopped reading: it is finishing
+            server.says.send_nowait(response(1))  # and the server says something all the same
+            server.says.send_nowait(response(2))
+            await anyio.wait_all_tasks_blocked()
+            server.says.close()  # then it ends, which it is told to do
+            await anyio.wait_all_tasks_blocked()
+
+    run(scenario)
+
+    assert [item.message.id for item in seen] == [1, 2]  # both were recorded, though nobody could be given them
+    assert ended == []
+
+
 def test_leaving_the_tap_does_not_report_the_end_either():
     server, ended = Server(), []
 

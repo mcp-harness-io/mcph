@@ -57,7 +57,7 @@ def test_the_basic_session_pairs_requests_and_responses_with_their_latency():
     assert set(latencies) == {0, 1, "srv-1", 2, 3}
 
 
-def test_the_gateway_session_names_its_servers_and_tags_every_frame_with_one():
+def test_the_gateway_session_names_its_servers_and_tells_the_client_s_frames_from_the_servers_by_the_server():
     events = read_trace(GOLDEN / "session_gateway.jsonl")
     start = events[0]
     messages = [e for e in events if isinstance(e, Message)]
@@ -65,19 +65,43 @@ def test_the_gateway_session_names_its_servers_and_tags_every_frame_with_one():
     assert start.upstream is None
     assert [(u.name, u.transport) for u in start.upstreams] == [("orders", "stdio"), ("billing", "http")]
     assert start.namespace_tools is True and start.proxy_mode == "reserialized"
-    assert {m.server for m in messages} == {"orders", "billing"}
-    assert all(m.server is not None for m in messages)
+    assert {m.server for m in messages} == {None, "orders", "billing"}
+    # the frames without a server are the conversation of the client with the gateway
+    client = [m for m in messages if m.server is None]
+    assert [m.method for m in client if m.direction == "client_to_server" and m.method] == [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call",
+    ]
+    merged = next(m for m in client if m.kind == "response" and m.request_id == 2)
+    assert [tool["name"] for tool in merged.payload["result"]["tools"]] == ["orders_get_order", "billing_get_order", "billing_pay"]
+    # and those with one are the conversation of the gateway with that server, which knows its own names
+    call = next(m for m in messages if m.server == "billing" and m.method == "tools/call")
+    assert call.payload["params"]["name"] == "pay"
+    assert check_trace(events) == []
 
 
-def test_the_servers_of_a_gateway_use_the_same_ids_and_each_answer_is_paired_with_its_own_server():
+def test_every_conversation_of_a_gateway_has_its_own_ids_and_each_answer_is_paired_with_its_own_request():
     messages = [e for e in read_trace(GOLDEN / "session_gateway.jsonl") if isinstance(e, Message)]
+    answers = [m for m in messages if m.kind == "response"]
 
-    lists = [m for m in messages if m.request_id == 1 and m.kind == "response"]
-
-    assert [m.server for m in lists] == ["orders", "billing"]  # both servers numbered their request 1
-    assert all(m.latency_ms is not None for m in lists)
-    # the answer of orders comes after the request of billing, and is still paired with its own request
-    assert lists[0].latency_ms > 10
+    # the client and both servers use the ids 1, 2 and 3: the same id in three conversations
+    assert {(m.server, m.request_id) for m in answers if m.request_id == 2} == {(None, 2), ("orders", 2), ("billing", 2)}
+    for answer in answers:
+        asked = [
+            m
+            for m in messages
+            if m.kind == "request"
+            and m.server == answer.server
+            and m.request_id == answer.request_id
+            and m.direction != answer.direction
+            and m.seq < answer.seq
+        ][-1]  # the last such request before the answer: the one of its own conversation
+        assert answer.latency_ms == round(answer.elapsed_ms - asked.elapsed_ms, 3), (answer.server, answer.request_id)
+    # the client's list waited for both servers' answers: it took longer than the answer of either server
+    lists = {m.server: m.latency_ms for m in answers if m.request_id == 2}
+    assert lists[None] > lists["orders"] and lists[None] > lists["billing"]
 
 
 def test_the_redacted_session_hides_secrets_and_counts_them():

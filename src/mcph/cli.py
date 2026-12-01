@@ -526,9 +526,10 @@ def proxy(
 
     With --gateway the client sees every server of mcph.yaml at once, over
     stdio or by URL: mcph -c mcph.yaml proxy --gateway. The names of tools
-    and prompts get their server's name in front. The trace holds the traffic
-    between the gateway and each server. It needs the gateway extra of mcph;
-    without it the command says how to install it.
+    and prompts get their server's name in front. The trace holds what the
+    client and the gateway say to each other, and the traffic between the
+    gateway and each server. It needs the gateway extra of mcph; without it
+    the command says how to install it.
 
     The frames are written to a trace (see docs/trace-format.md). With
     stdio, only the server's output goes to stdout. A stdio server's stderr is

@@ -107,6 +107,17 @@ def text_of(result) -> str:
     return result.content[0].text
 
 
+def client_side(events):
+    """The frames of the conversation between the client and the gateway: the ones without a server."""
+    return [m for m in messages_of(events) if m.server is None]
+
+
+def answer_to(frames, request):
+    """The response in ``frames`` to ``request``: the same conversation, the same id, later."""
+    after = frames[frames.index(request) + 1 :]
+    return next(m for m in after if m.kind == "response" and m.server == request.server and m.request_id == request.request_id)
+
+
 def calls_of(events, server: str) -> list[str]:
     """The names of the tools that the gateway called at a server, in order."""
     return [m.payload["params"]["name"] for m in messages_of(events) if m.method == "tools/call" and m.server == server]
@@ -160,11 +171,13 @@ def test_each_server_has_one_session_for_the_whole_run_so_a_stdio_server_is_one_
         assert len(calls_of(events, server)) == 3
 
 
-def test_the_trace_names_the_servers_and_every_frame_says_which_one_it_was_with(standard, gateway):
+def test_the_trace_holds_the_conversation_of_the_client_and_that_of_each_server_in_the_order_it_happened(
+    standard, gateway
+):
     client = gateway()
     handshake(client)
 
-    client.request(2, "tools/list")
+    listed = client.request(2, "tools/list")["result"]["tools"]
     assert client.request(3, "tools/call", {"name": "billing_pay", "arguments": {}})["result"]["content"][0]["text"] == "pay called"
     assert client.finish() == 0
 
@@ -176,19 +189,52 @@ def test_the_trace_names_the_servers_and_every_frame_says_which_one_it_was_with(
     assert start.upstreams[0].command[1:] == ["server.py"] and start.upstreams[1].url.endswith("/mcp")
     assert check_trace(events) == []
     frames = messages_of(events)
-    assert {m.server for m in frames} == {"orders", "billing"}
+    assert {m.server for m in frames} == {None, "orders", "billing"}
     assert {m.direction for m in frames} == {"client_to_server", "server_to_client"}
+    # the client's side, the way a proxy of one server records its client
+    mine = client_side(events)
+    assert [m.method for m in mine if m.direction == "client_to_server" and m.method] == [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call",
+    ]
+    merged = next(m for m in mine if m.kind == "response" and m.request_id == 2)
+    assert sorted(tool["name"] for tool in merged.payload["result"]["tools"]) == sorted(tool["name"] for tool in listed) == BOTH_NAMES
+    assert [m.payload["params"]["name"] for m in mine if m.method == "tools/call"] == ["billing_pay"]
+    assert calls_of(events, "billing") == ["pay"]  # the server knows its own names
+    # every conversation has its own ids: each answer is paired with its own request, and comes after it
     answers = [m for m in frames if m.kind == "response"]
     assert answers and all(m.latency_ms is not None and m.latency_ms >= 0 for m in answers)
-    for answer in answers:  # a request is always recorded before its response
+    for answer in answers:
         asked = next(f for f in frames if f.kind == "request" and f.request_id == answer.request_id and f.server == answer.server)
         assert frames.index(asked) < frames.index(answer)
+    # the client asks, the gateway asks the server, the server answers, the gateway answers the client
+    asked = next(m for m in mine if m.method == "tools/call")
+    passed_on = next(m for m in frames if m.server == "billing" and m.method == "tools/call")
+    assert frames.index(asked) < frames.index(passed_on) < frames.index(answer_to(frames, passed_on)) < frames.index(answer_to(frames, asked))
     assert events[-1].exit_code is None  # the gateway has no server process of its own
     lines = client.stderr.splitlines()
     assert lines[0].startswith("mcph proxy: recording to ")
     assert "mcph proxy: starting the gateway for orders (stdio), billing (http)" in lines
     assert "mcph proxy: the gateway serves orders (2 tools), billing (2 tools)" in lines
     assert "Traceback" not in client.stderr
+
+
+@pytest.mark.parametrize("mode", ["legacy", "auto"])
+def test_a_client_of_either_generation_is_recorded_the_way_it_spoke(standard, project, tmp_path, mode):
+    async def scenario():
+        async with over_stdio(project, tmp_path, mode) as client:
+            await client.list_tools()
+            await client.call_tool("billing_pay", {})
+
+    asyncio.run(scenario())
+
+    mine = client_side(finished(tmp_path / "trace.jsonl"))
+    first = next(m for m in mine if m.kind == "request")
+    assert first.method == ("initialize" if mode == "legacy" else "server/discover")  # the two ways to begin
+    assert answer_to(mine, first).latency_ms is not None
+    assert [m.payload["params"]["name"] for m in mine if m.method == "tools/call"] == ["billing_pay"]
 
 
 def test_without_prefixes_the_names_are_the_servers_own_and_the_first_server_wins_a_collision(standard, gateway):
@@ -224,6 +270,13 @@ def test_progress_that_a_server_reports_arrives_as_it_is_sent(project, tmp_path,
 
     assert asyncio.run(scenario()) == "counted 3"
     assert seen == [(1, 3, "step 1"), (2, 3, "step 2"), (3, 3, "step 3")]
+    # on the client's side as on the server's: between the call and its answer
+    frames = messages_of(finished(tmp_path / "trace.jsonl"))
+    for side in (None, "orders"):
+        call = next(m for m in frames if m.method == "tools/call" and m.server == side)
+        progress = [m for m in frames if m.method == "notifications/progress" and m.server == side]
+        assert len(progress) == 3 and all(m.direction == "server_to_client" for m in progress)
+        assert frames.index(call) < frames.index(progress[0]) < frames.index(progress[-1]) < frames.index(answer_to(frames, call))
 
 
 def test_a_question_that_a_server_asks_in_the_middle_of_a_call_reaches_the_client_and_back(project, tmp_path):
@@ -238,10 +291,20 @@ def test_a_question_that_a_server_asks_in_the_middle_of_a_call_reaches_the_clien
 
     assert asyncio.run(scenario()) == "hello Ada"
     frames = messages_of(finished(tmp_path / "trace.jsonl"))
-    question = next(m for m in frames if m.method == "elicitation/create")
-    answer = next(m for m in frames if m.kind == "response" and m.direction == "client_to_server")
-    assert question.direction == "server_to_client" and question.server == "orders"
-    assert answer.request_id == question.request_id and frames.index(question) < frames.index(answer)
+    # the server asks the gateway, the gateway asks the client, the client answers, the gateway answers the server
+    for side in ("orders", None):
+        question = next(m for m in frames if m.method == "elicitation/create" and m.server == side)
+        answer = answer_to(frames, question)
+        assert question.direction == "server_to_client" and answer.direction == "client_to_server"
+        assert answer.latency_ms is not None  # paired with the question of its own conversation
+    to_the_client = next(m for m in frames if m.method == "elicitation/create" and m.server is None)
+    from_the_server = next(m for m in frames if m.method == "elicitation/create" and m.server == "orders")
+    assert (
+        frames.index(from_the_server)
+        < frames.index(to_the_client)
+        < frames.index(answer_to(frames, to_the_client))
+        < frames.index(answer_to(frames, from_the_server))
+    )
 
 
 def test_a_client_of_the_newer_generation_gets_an_error_for_a_question_of_a_server_not_a_hang(project, tmp_path):
@@ -557,7 +620,15 @@ def test_a_client_gets_every_server_by_url_and_a_signal_ends_the_gateway_cleanly
     events = finished(gateway.trace)
     assert check_trace(events) == [] and events[-1].exit_code is None
     assert events[0].proxy_mode == "reserialized" and [u.name for u in events[0].upstreams] == ["orders", "billing"]
-    assert {m.server for m in messages_of(events)} == {"orders", "billing"}
+    assert {m.server for m in messages_of(events)} == {None, "orders", "billing"}
+    # the client's side is recorded by what the HTTP exchange carried: the way the client began, the merged list, the calls
+    mine = client_side(events)
+    first = next(m for m in mine if m.kind == "request")
+    assert first.method == ("initialize" if mode == "legacy" else "server/discover")
+    listing = next(m for m in mine if m.method == "tools/list")
+    assert sorted(tool["name"] for tool in answer_to(mine, listing).payload["result"]["tools"]) == BOTH_NAMES
+    assert [m.payload["params"]["name"] for m in mine if m.method == "tools/call"] == ["orders_list_orders", "billing_pay"]
+    assert all(answer_to(mine, m).latency_ms is not None for m in mine if m.kind == "request")
     lines = gateway.stderr.splitlines()
     assert "mcph proxy: starting the gateway for orders (stdio), billing (http)" in lines
     served = lines.index("mcph proxy: the gateway serves orders (2 tools), billing (2 tools)")
@@ -654,3 +725,51 @@ def test_a_port_that_is_taken_is_reported_before_any_server_is_started(project, 
     assert result.returncode == 1
     assert "Address already in use" in result.stderr.decode()
     assert not pid_file.exists() and not (tmp_path / "trace.jsonl").exists()
+
+
+@pytest.mark.parametrize("mode", ["legacy", "auto"])
+def test_progress_in_the_event_stream_of_a_call_is_recorded_on_the_client_side_over_a_url(project, listening, mode):
+    project.write_config(project.demo_server("orders", stream_tools=1))
+    gateway = listening()
+    seen: list[tuple] = []
+
+    async def scenario() -> str:
+        async def on_progress(progress, total, message):
+            seen.append((progress, total, message))
+
+        async with Client(StreamableHttpTransport(url=gateway.url), mode=mode, progress_handler=on_progress) as client:
+            return text_of(await client.call_tool("orders_count", {"steps": 3}))
+
+    assert asyncio.run(scenario()) == "counted 3"
+    assert len(seen) == 3
+    assert gateway.stop() == 0
+
+    frames = messages_of(finished(gateway.trace))
+    call = next(m for m in frames if m.method == "tools/call" and m.server is None)
+    progress = [m for m in frames if m.method == "notifications/progress" and m.server is None]
+    assert len(progress) == 3 and all(m.direction == "server_to_client" for m in progress)
+    # each event was recorded as it was sent, between the request and its answer
+    assert frames.index(call) < frames.index(progress[0]) < frames.index(progress[-1]) < frames.index(answer_to(frames, call))
+
+
+def test_a_question_of_a_server_is_recorded_on_the_client_side_over_a_url_with_its_answer(project, listening):
+    project.write_config(project.demo_server("orders", stream_tools=1))
+    gateway = listening()
+
+    async def scenario() -> str:
+        async def answer(message, response_type, params, context):
+            return "Ada"
+
+        async with Client(StreamableHttpTransport(url=gateway.url), mode="legacy", elicitation_handler=answer) as client:
+            return text_of(await client.call_tool("orders_ask", {}))
+
+    assert asyncio.run(scenario()) == "hello Ada"
+    assert gateway.stop() == 0
+
+    frames = messages_of(finished(gateway.trace))
+    question = next(m for m in frames if m.method == "elicitation/create" and m.server is None)  # an event of the stream
+    answer = answer_to(frames, question)  # a request of the client's own
+    assert question.direction == "server_to_client" and answer.direction == "client_to_server"
+    assert answer.latency_ms is not None
+    call = next(m for m in frames if m.method == "tools/call" and m.server is None)
+    assert frames.index(call) < frames.index(question) < frames.index(answer) < frames.index(answer_to(frames, call))

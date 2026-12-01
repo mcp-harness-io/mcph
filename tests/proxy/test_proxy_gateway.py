@@ -6,6 +6,7 @@ server would meet it, with no process to start. The end-to-end tests run the rea
 """
 
 import asyncio
+import contextlib
 import errno
 import json
 import logging
@@ -16,6 +17,7 @@ import sys
 import threading
 from contextlib import AsyncExitStack
 
+import anyio
 import httpx2
 import pytest
 from fastmcp import Client
@@ -36,6 +38,7 @@ from mcph.proxy.gateway import (
     run_http,
     run_stdio,
     said_by_mcph,
+    serve_stdio,
     server_part_problem,
 )
 from mcph.proxy.listener import bind, listen_options
@@ -575,6 +578,9 @@ class Talk:
     def send(self, message: dict) -> None:
         os.write(self._write_fd, json.dumps(message).encode() + b"\n")
 
+    def send_raw(self, line: bytes) -> None:
+        os.write(self._write_fd, line + b"\n")
+
     def request(self, identifier: int, method: str, params: dict | None = None) -> dict:
         self.send({"jsonrpc": "2.0", "id": identifier, "method": method, **({"params": params} if params else {})})
         while True:
@@ -649,6 +655,16 @@ def drive(pipes, conversation, ending: str) -> tuple[threading.Thread, dict]:
     return thread, seen
 
 
+def conversation_of(recorder: FakeRecorder, server: str | None) -> list[tuple[str, dict]]:
+    """What passed in one conversation, as ``(direction, message)``: with a server, or (``None``) with the client."""
+    return [(way, json.loads(frame)) for name, way, frame in recorder.frames if name == server and frame.startswith("{")]
+
+
+def position(recorder: FakeRecorder, server: str | None, direction: str, text: str) -> int:
+    """Where in the recording the first frame of a conversation in that direction that holds ``text`` is."""
+    return next(i for i, (name, way, frame) in enumerate(recorder.frames) if (name, way) == (server, direction) and text in frame)
+
+
 def converse(talk: Talk, seen: dict) -> None:
     talk.handshake()
     seen["tools"] = sorted(tool["name"] for tool in talk.request(2, "tools/list")["result"]["tools"])
@@ -674,6 +690,103 @@ def test_a_client_on_stdio_sees_all_the_servers_and_the_gateway_ends_with_zero_w
     assert seen == {"tools": ["billing_pay", "orders_get_order"], "call": "pay of billing"}
     assert sorted(events[2:]) == ["closed billing", "closed orders"]  # the sessions at the servers are ended
     assert logs == ["mcph proxy: the gateway serves orders (1 tool), billing (1 tool)"]
+
+
+def test_what_the_client_and_the_gateway_say_to_each_other_on_stdio_is_recorded_next_to_the_traffic_with_the_servers(pipes):
+    recorder = FakeRecorder()
+    thread, seen = drive(pipes, converse, "close")
+
+    run_stdio(
+        [in_process("orders", "get_order"), in_process("billing", "pay")],
+        recorder,
+        timeout=5,
+        log=print,
+        client_in=pipes.fd_in,
+        client_out=pipes.fd_out,
+    )
+    thread.join(20)
+
+    assert "error" not in seen, seen.get("error")
+    client = conversation_of(recorder, None)  # the frames without a server
+    assert [m["method"] for way, m in client if way == "client_to_server" and "method" in m] == [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call",
+    ]
+    answers = {m["id"]: m for way, m in client if way == "server_to_client"}
+    assert sorted(tool["name"] for tool in answers[2]["result"]["tools"]) == ["billing_pay", "orders_get_order"]
+    assert answers[3]["result"]["content"][0]["text"] == "pay of billing"
+    # the client's own view has the prefixed name; the server was told its own
+    assert [m["params"]["name"] for way, m in client if m.get("method") == "tools/call"] == ["billing_pay"]
+    assert [m["params"]["name"] for way, m in conversation_of(recorder, "billing") if m.get("method") == "tools/call"] == ["pay"]
+    # in the order that it happened: the client asks, the gateway asks the server, the server answers, the gateway answers
+    asked = position(recorder, None, "client_to_server", '"tools/call"')
+    passed_on = position(recorder, "billing", "client_to_server", '"tools/call"')
+    answered = position(recorder, "billing", "server_to_client", "pay of billing")
+    replied = position(recorder, None, "server_to_client", "pay of billing")
+    assert asked < passed_on < answered < replied
+
+
+class BusyServer:
+    """Stands in for FastMCP's server: busy for a moment, then it notes what was recorded when a message reached it."""
+
+    def __init__(self, recorder: FakeRecorder) -> None:
+        self._recorder = recorder
+        self.recorded_when_it_got_the_message: list[list] = []
+
+    def create_initialization_options(self):
+        return None
+
+    async def run(self, reads, writes, options) -> None:
+        await anyio.sleep(0.3)  # the message that comes meanwhile has to wait for it
+        async for _ in reads:
+            self.recorded_when_it_got_the_message.append(list(self._recorder.frames))
+            return
+
+
+def test_a_message_of_the_client_is_recorded_before_the_server_gets_it_even_when_the_server_is_busy(pipes):
+    recorder = FakeRecorder()
+    server = BusyServer(recorder)
+
+    class FakeGateway:
+        _mcp_server = server
+
+        @contextlib.asynccontextmanager
+        async def _lifespan_manager(self):
+            yield
+
+    thread, seen = drive(pipes, lambda talk, seen: talk.send({"jsonrpc": "2.0", "id": 1, "method": "ping"}), "close")
+
+    code = asyncio.run(
+        asyncio.wait_for(
+            serve_stdio(FakeGateway(), client_in=pipes.fd_in, client_out=pipes.fd_out, recorder=recorder), TIMEOUT
+        )
+    )
+    thread.join(20)
+
+    assert "error" not in seen, seen.get("error")
+    assert code == 0
+    [at_that_moment] = server.recorded_when_it_got_the_message
+    assert [(name, way) for name, way, frame in at_that_moment] == [(None, "client_to_server")]  # it was there already
+
+
+def test_a_line_that_is_not_json_rpc_is_recorded_as_the_client_said_it_and_the_gateway_goes_on(pipes):
+    recorder = FakeRecorder()
+
+    def conversation(talk: Talk, seen: dict) -> None:
+        talk.handshake()
+        talk.send_raw(b"this is not json")
+        seen["tools"] = sorted(tool["name"] for tool in talk.request(2, "tools/list")["result"]["tools"])
+
+    thread, seen = drive(pipes, conversation, "close")
+
+    run_stdio([in_process("orders", "get_order")], recorder, timeout=5, log=print, client_in=pipes.fd_in, client_out=pipes.fd_out)
+    thread.join(20)
+
+    assert "error" not in seen, seen.get("error")
+    assert seen["tools"] == ["orders_get_order"]  # it was not answered, and it did not stop the gateway
+    assert (None, "client_to_server", "this is not json") in recorder.frames
 
 
 def test_a_signal_ends_the_gateway_on_stdio_with_128_plus_the_signal_and_closes_the_servers(pipes):
@@ -733,7 +846,7 @@ def test_a_server_that_cannot_be_reached_stops_the_gateway_on_stdio_with_the_err
 def test_the_gateway_serves_a_url_on_the_path_asked_for_and_ends_at_a_signal_closing_the_servers(tmp_path, monkeypatch):
     monkeypatch.setattr(listener_module, "_SIGNALS", [signal.SIGUSR1])
     bound = bind(listen_options(host="127.0.0.1", port=0, path="/gateway"))
-    logs, events, seen = [], [], {}
+    logs, events, seen, recorder = [], [], {}, FakeRecorder()
 
     def client() -> None:
         try:
@@ -758,7 +871,7 @@ def test_the_gateway_serves_a_url_on_the_path_asked_for_and_ends_at_a_signal_clo
     thread.start()
     code = run_http(
         [in_process("orders", "get_order", events=events), in_process("billing", "pay", events=events)],
-        None,
+        recorder,
         bound,
         timeout=5,
         log=logs.append,
@@ -773,6 +886,16 @@ def test_the_gateway_serves_a_url_on_the_path_asked_for_and_ends_at_a_signal_clo
     assert sorted(events[2:]) == ["closed billing", "closed orders"]
     assert logs[0] == "mcph proxy: the gateway serves orders (1 tool), billing (1 tool)"
     assert logs[1] == f"mcph proxy: listening on {bound.url}"
+    # the client's side is recorded too, but only what is said to the MCP path: not the request that got a 404
+    client = conversation_of(recorder, None)
+    assert [frame for name, way, frame in recorder.frames if name is None and '"jsonrpc"' not in frame] == []
+    assert [m["params"]["name"] for way, m in client if m.get("method") == "tools/call"] == ["billing_pay"]
+    answers = [m for way, m in client if way == "server_to_client" and "result" in m]
+    assert any(sorted(t["name"] for t in m["result"].get("tools", [])) == ["billing_pay", "orders_get_order"] for m in answers)
+    asked = position(recorder, None, "client_to_server", '"tools/call"')
+    passed_on = position(recorder, "billing", "client_to_server", '"tools/call"')
+    replied = position(recorder, None, "server_to_client", "pay of billing")
+    assert asked < passed_on < replied
 
 
 def test_a_server_that_cannot_be_reached_stops_the_gateway_on_a_url_before_it_says_it_is_listening():
