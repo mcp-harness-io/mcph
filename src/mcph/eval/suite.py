@@ -5,9 +5,6 @@ A suite is a YAML file; every key is optional::
     checks:                 # the session checks: on by default, switch one off or set its limit
       no_repeats: 5
       latency_under: 2000   # milliseconds
-    runner:                 # how to run an agent (only to run tasks; a recorded trace needs none)
-      preset: claude
-    target: orders          # the server the agent gets (a server of mcph.yaml, or gateway)
     tasks:
       - id: order-status
         prompt: Where is order 1042?
@@ -15,15 +12,21 @@ A suite is a YAML file; every key is optional::
         forbid_tools: [orders.cancel_order]
         max_tool_calls: 4
 
+How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
+suite can be run in several ways: that is the ``eval:`` section of ``mcph.yaml`` (``mcph.eval.config``).
+
 Unknown keys are errors, as in ``mcph.yaml``.
 """
 
 from __future__ import annotations
 
+import glob
 import os
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 import yaml
 from pydantic import (
@@ -167,72 +170,20 @@ class Task(_Strict):
         return value
 
 
-PLACEHOLDERS = ("prompt", "mcp_config", "server", "task", "workdir")
-"""What a ``command`` may have in its arguments, in braces, to be filled in for each task."""
-
-_CLAUDE_OPTIONS = {"model", "max_turns", "max_budget_usd"}
-
-
-class Runner(_Strict):
-    """How an agent is run: a preset, or a command."""
-
-    preset: Literal["claude"] | None = None
-    """``claude``: ``claude -p`` in a sandbox, with only the server under test (see ``mcph.eval.claude``)."""
-    command: list[str] | None = None
-    """The program and its arguments. ``{prompt}``, ``{mcp_config}`` (the file that tells the agent how to
-    start the server), ``{server}`` (the name of its entry), ``{task}`` and ``{workdir}`` are filled in."""
-    timeout: float = Field(default=120.0, gt=0)
-    """Seconds a task may take, from the start of the command to its end."""
-    model: str | None = None
-    """Only for ``preset: claude``: the model (``--model``)."""
-    max_turns: int = Field(default=10, ge=1)
-    """Only for ``preset: claude``: the turns the agent may take (``--max-turns``)."""
-    max_budget_usd: float = Field(default=1.0, gt=0)
-    """Only for ``preset: claude``: what a task may cost, in dollars (``--max-budget-usd``)."""
-
-    @model_validator(mode="after")
-    def _a_preset_or_a_command(self) -> Runner:
-        if (self.preset is None) == (self.command is None):
-            raise ValueError("give either a `preset` (claude) or a `command`")
-        if self.command is None:
-            return self
-        if given := sorted(_CLAUDE_OPTIONS & self.model_fields_set):
-            raise ValueError(f"{', '.join(given)}: only for `preset: claude`, not for a `command`")
-        if not self.command or not self.command[0]:
-            raise ValueError("a `command` starts with the program to run")
-        if not any("{mcp_config}" in argument for argument in self.command):
-            raise ValueError(
-                "the `command` never uses {mcp_config}, so the agent could not reach the server: "
-                "put the file where the agent wants its MCP configuration"
-            )
-        words = _words(self.command)
-        if _runs_claude(words) and "--strict-mcp-config" not in words:
-            raise ValueError(
-                "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
-                "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
-                "with the server under test only, or add --strict-mcp-config (and see the README for the "
-                "other flags a sandbox needs)"
-            )
-        return self
-
-
-def _words(command: list[str]) -> list[str]:
-    """The words of the command, those inside an argument that is a line for a shell included."""
-    return [word for argument in command for word in argument.split()]
-
-
-def _runs_claude(words: list[str]) -> bool:
-    """Whether the words start the ``claude`` program: as the program, an argument of ``env`` or ``npx``, or in a line for a shell."""
-    return any(Path(word).name in ("claude", "claude.exe") for word in words)
-
-
 class Suite(_Strict):
     checks: CheckSettings = Field(default_factory=CheckSettings)
-    runner: Runner | None = None
-    target: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")] | None = None
-    """The server of ``mcph.yaml`` that the agent gets, or ``gateway`` for all of them. Without it: the
-    only server, or the gateway when there are several."""
     tasks: list[Task] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _how_to_run_is_not_here(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if misplaced := [key for key in ("runner", "runners", "target", "matrix") if key in data]:
+                raise ValueError(
+                    f"{', '.join(misplaced)}: not part of a suite, which says what to check: how the tasks "
+                    "are run is the `eval:` section of mcph.yaml (see docs/eval-suites.md)"
+                )
+        return data
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> Suite:
@@ -296,6 +247,66 @@ def load_suite(path: str | os.PathLike[str]) -> Suite:
         return Suite.model_validate(data)
     except ValidationError as exc:
         raise EvalError(_validation_detail(suite_path, exc)) from exc
+
+
+YAML_SUFFIXES = (".yaml", ".yml")
+
+
+@dataclass(frozen=True)
+class SuiteFile:
+    """A suite that was read from a file."""
+
+    name: str
+    """What the results call it: the path without the suffix, relative to the directory of ``mcph.yaml``
+    when it is inside it (``evals/orders``)."""
+    path: Path
+    suite: Suite
+
+
+def load_suites(patterns: Iterable[str | os.PathLike[str]], *, base: Path) -> list[SuiteFile]:
+    """Read the suites that ``patterns`` name: files, directories (every ``*.yaml`` in them and below,
+    hidden directories left out) and globs, relative to ``base``. A file is read once, in the order
+    it was first named (what a directory or a glob has, by name).
+
+    Raises :class:`EvalError` when a path is not there, names no file, or a file is not a valid suite.
+    """
+    paths: dict[Path, None] = {}
+    for pattern in patterns:
+        for path in _expand(os.fspath(pattern), base):
+            paths.setdefault(path, None)
+    return [SuiteFile(_suite_name(path, base), path, load_suite(path)) for path in paths]
+
+
+def _expand(pattern: str, base: Path) -> list[Path]:
+    path = Path(pattern) if Path(pattern).is_absolute() else base / pattern
+    if path.is_dir():
+        found = [
+            file
+            for file in path.rglob("*")
+            if file.is_file() and file.suffix in YAML_SUFFIXES and not _hidden(file.relative_to(path))
+        ]
+    elif any(character in pattern for character in "*?["):
+        matched = (Path(name) for name in glob.glob(str(path), recursive=True))
+        found = [file for file in matched if file.is_file() and file.suffix in YAML_SUFFIXES]
+    elif path.is_file():
+        return [path]  # a file that is named outright is read, whatever its suffix
+    else:
+        raise EvalError(f"Suite file or directory not found: {path}")
+    if not found:
+        raise EvalError(f"No suite files (*.yaml) in {pattern}")
+    return sorted(found, key=lambda file: file.as_posix())
+
+
+def _hidden(relative: Path) -> bool:
+    return any(part.startswith(".") for part in relative.parts)
+
+
+def _suite_name(path: Path, base: Path) -> str:
+    try:
+        path = path.resolve().relative_to(base.resolve())
+    except ValueError:
+        pass
+    return path.with_suffix("").as_posix()
 
 
 def _yaml_detail(exc: yaml.YAMLError) -> str:

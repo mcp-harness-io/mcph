@@ -24,6 +24,7 @@ from pydantic import (
 )
 
 from mcph.environment import EnvError, check_references, variables
+from mcph.eval.config import GATEWAY, EvalConfig
 
 DEFAULT_CONFIG_NAME = "mcph.yaml"
 CONFIG_VERSION = "1"
@@ -243,6 +244,8 @@ class Config(_StrictModel):
 
     Without any pack there is no rule."""
     doctor: DoctorConfig = Field(default_factory=DoctorConfig)
+    eval: EvalConfig = Field(default_factory=EvalConfig)
+    """Where the suites of ``mcph eval`` are, and how an agent is run for them (see ``mcph.eval.config``)."""
 
     _path: Path | None = PrivateAttr(default=None)
 
@@ -265,6 +268,17 @@ class Config(_StrictModel):
                 raise ValueError(f"{source!r} is listed twice")
             seen.add(source)
         return sources
+
+    @model_validator(mode="after")
+    def _eval_targets_are_servers(self) -> Config:
+        names = [server.name for server in self.servers]
+        for target in self.eval.target_names():
+            if target != GATEWAY and target not in names:
+                raise ValueError(
+                    f"eval: the target {target!r} is not a server of this file "
+                    f"(known: {', '.join(names)}, and {GATEWAY} for all of them)"
+                )
+        return self
 
     @field_validator("servers")
     @classmethod

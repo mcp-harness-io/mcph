@@ -17,20 +17,51 @@ _MAX_PROBLEMS = 10
 
 
 def format_results(results: Sequence[TraceResult]) -> str:
-    """The text for the traces that were checked: one block each, and a last line when there are several."""
-    blocks = [_block(result) for result in results]
-    lines = "\n\n".join(blocks)
+    """The text for the traces that were checked: one block each, a grid when the runs were made in
+    several cells, and a last line when there are several traces."""
+    text = "\n\n".join(_block(result) for result in results)
+    if grid := _grid(results):
+        text += "\n\n" + grid
     if len(results) > 1:
         failed = sum(1 for result in results if result.failed)
-        lines += "\n\n" + (
+        text += "\n\n" + (
             f"{failed} of {plural(len(results), 'trace')} failed." if failed else f"All {len(results)} traces passed."
         )
-    return lines
+    return text
+
+
+def _title(result: TraceResult) -> str:
+    if result.cell is not None:  # a run that mcph made
+        details = [f"suite {result.suite}", f"task {result.task}", f"cell {result.cell.id}"]
+    else:
+        details = [f"task {result.task}"] if result.task else []
+    return f"Checks of {result.path}" + (f" ({', '.join(details)})" if details else "")
+
+
+def _grid(results: Sequence[TraceResult]) -> str | None:
+    """Which task passed in which cell, side by side. Only when there are several cells to compare."""
+    runs = [(result, result.cell) for result in results if result.cell is not None]
+    cells = list(dict.fromkeys(cell.id for _, cell in runs))
+    if len(cells) < 2:
+        return None
+    verdicts = {(result.suite, result.task, cell.id): "FAIL" if result.failed else "OK" for result, cell in runs}
+    rows = list(dict.fromkeys((result.suite, result.task) for result, _ in runs))
+    labels = [f"{suite} {task}" for suite, task in rows]
+    width = max(len(label) for label in labels)
+    widths = [max(len(cell), 4) for cell in cells]
+    lines = ["Results of each task in each cell:", _row("", [(cell, w) for cell, w in zip(cells, widths, strict=True)], width)]
+    for (suite, task), label in zip(rows, labels, strict=True):
+        marks = [(verdicts[(suite, task, cell)], w) for cell, w in zip(cells, widths, strict=True)]
+        lines.append(_row(label, marks, width))
+    return "\n".join(lines)
+
+
+def _row(label: str, columns: list[tuple[str, int]], width: int) -> str:
+    return f"  {label:<{width}}  " + "  ".join(f"{text:<{size}}" for text, size in columns).rstrip()
 
 
 def _block(result: TraceResult) -> str:
-    title = f"Checks of {result.path}" + (f" (task {result.task})" if result.task else "")
-    lines = [title, *_run_lines(result.run)]
+    lines = [_title(result), *_run_lines(result.run)]
     for check in result.checks:
         lines += _check_lines(check)
     return "\n".join([*lines, "", _summary(result)])

@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, PlainSerializer
 
 from mcph import __version__
+from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Verdict
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
@@ -74,6 +75,19 @@ class RunEntry(_Model):
     ``cost_usd``, and ``mcp_servers`` and ``tools``, which are what the sandbox left it."""
 
 
+class CellEntry(_Model):
+    """One way the tasks were run: a runner, a model and a target (a cell of the matrix)."""
+
+    id: str
+    """``runner/target``, with the model between them when the matrix chose one: ``claude/haiku/gateway``."""
+    runner: str
+    """The name of the runner in ``eval.runners`` of ``mcph.yaml``."""
+    target: str
+    """The server the agent got, or ``gateway``."""
+    model: str | None = None
+    """The model the agent was asked to use, if one was."""
+
+
 class TraceEntry(_Model):
     """What the checks made of one trace."""
 
@@ -84,8 +98,14 @@ class TraceEntry(_Model):
     """When the session of the trace started."""
     duration_ms: float
     """How long the session lasted."""
+    suite: str | None = None
+    """The suite whose checks the trace was held against, if there was one: the path of its file without
+    the suffix (relative to ``mcph.yaml`` when it is inside that directory) for a run, as it was given for
+    a recorded trace."""
     task: str | None = None
     """The task whose expectations the trace was held against, if there was one."""
+    cell: str | None = None
+    """The ``id`` of the cell (in ``cells``) the run was made in, when mcph ran the agent."""
     passed: bool
     """No check failed."""
     counts: Counts
@@ -110,18 +130,19 @@ class RunReport(_Model):
     mcph_version: str
     created: Timestamp
     """When the report was made."""
-    suite: str | None = None
-    """The suite file that was used, as it was given."""
     passed: bool
     """No check of any trace failed."""
+    cells: list[CellEntry] | None = None
+    """The ways the tasks were run (the cells of the matrix), when mcph ran them."""
     summary: Summary
     results: list[TraceEntry]
     """One for each trace, in the order they were given."""
 
 
-def build_run_report(results: Sequence[TraceResult], *, suite: str | None = None, now: datetime | None = None) -> RunReport:
-    """The report of what ``check_traces`` made of the traces."""
+def build_run_report(results: Sequence[TraceResult], *, now: datetime | None = None) -> RunReport:
+    """The report of what ``check_traces`` made of the traces, or what the runs of ``mcph eval`` made."""
     failed = sum(1 for result in results if result.failed)
+    cells = list(dict.fromkeys(result.cell for result in results if result.cell is not None))
     total = Counts()
     for result in results:
         counts = _counts(result)
@@ -134,8 +155,8 @@ def build_run_report(results: Sequence[TraceResult], *, suite: str | None = None
     return RunReport(
         mcph_version=__version__,
         created=now or datetime.now(UTC),
-        suite=suite,
         passed=failed == 0,
+        cells=[_cell(cell) for cell in cells] or None,
         summary=Summary(traces=len(results), failed_traces=failed, checks=total),
         results=[_entry(result) for result in results],
     )
@@ -156,13 +177,19 @@ def _entry(result: TraceResult) -> TraceEntry:
         session_id=result.session_id,
         started=result.started,
         duration_ms=result.duration_ms,
+        suite=result.suite,
         task=result.task,
+        cell=result.cell.id if result.cell is not None else None,
         passed=not result.failed,
         counts=_counts(result),
         settings=result.settings.model_dump(mode="json"),
         run=_run(result.run),
         checks=[_check(check) for check in result.checks],
     )
+
+
+def _cell(cell: Cell) -> CellEntry:
+    return CellEntry(id=cell.id, runner=cell.runner, target=cell.target, model=cell.model)
 
 
 def _run(run: RunRecord | None) -> RunEntry | None:

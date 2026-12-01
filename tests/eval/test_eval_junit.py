@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from result_builders import failed, off, passed, record, result, skipped
+from result_builders import cell, failed, off, passed, record, result, skipped
 
 from mcph.eval import check_traces, format_junit
 
@@ -285,3 +285,42 @@ def test_agent_finished_is_a_case_like_the_others():
     suite = only_suite(failed("agent_finished", "the command exited with 3"), passed("expect_tools"), run=record())
 
     assert cases(suite)["agent_finished"].find("failure") is not None
+
+
+# --- the suite and the cell of a run ----------------------------------------------------------------------------------------------------------------
+
+
+def properties_of(suite: ET.Element) -> dict[str, str]:
+    return {p.get("name"): p.get("value") for p in suite.find("properties")}
+
+
+def test_the_suite_the_cell_and_what_it_is_made_of_are_properties_of_a_run():
+    suite = only_suite(passed("a"), suite="evals/orders", task="t", run=record(), cell=cell("haiku", "gateway", model="small"))
+
+    assert properties_of(suite) == {
+        "session_id": "20261130T101503Z-3f9a1c",
+        "suite": "evals/orders",
+        "task": "t",
+        "cell": "haiku/small/gateway",
+        "runner": "haiku",
+        "model": "small",
+        "target": "gateway",
+    }
+
+
+def test_a_cell_without_a_model_has_no_model_property():
+    suite = only_suite(passed("a"), suite="s", run=record(), cell=cell())
+
+    assert set(properties_of(suite)) == {"session_id", "suite", "cell", "runner", "target"}
+
+
+def test_a_recorded_trace_that_was_held_against_a_suite_has_only_the_suite_as_a_property():
+    assert set(properties_of(only_suite(passed("a"), suite="evals/orders"))) == {"session_id", "suite"}
+
+
+def test_what_is_not_xml_in_the_names_of_a_suite_and_a_cell_is_replaced():
+    suite = only_suite(passed("a"), suite="evals/or\x00ders", run=record(), cell=cell("r\x1bun", model="m\x00"))
+
+    properties = properties_of(suite)
+    assert properties["suite"] == "evals/or\ufffdders" and properties["runner"] == "r\ufffdun" and properties["model"] == "m\ufffd"
+    assert properties["cell"] == "r\ufffdun/m\ufffd/orders"

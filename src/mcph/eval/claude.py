@@ -18,14 +18,14 @@ import json
 from typing import Any
 
 from mcph.eval.agent import AgentStopped, SandboxViolation
-from mcph.eval.suite import Runner
+from mcph.eval.runner import Runner
 
 
-def claude_command(runner: Runner) -> list[str]:
+def claude_command(runner: Runner, model: str | None = None) -> list[str]:
     """The command of ``preset: claude``, with ``{mcp_config}`` and ``{server}`` still in it.
 
     The prompt is not in it: it goes in on the standard input, where a prompt that starts with a dash
-    is not taken for an option.
+    is not taken for an option. ``model`` is the one a matrix chose; without it the model of the runner.
     """
     command = [
         "claude",
@@ -50,8 +50,8 @@ def claude_command(runner: Runner) -> list[str]:
         "--max-budget-usd",
         f"{runner.max_budget_usd:g}",
     ]
-    if runner.model:
-        command += ["--model", runner.model]
+    if model := model or runner.model:
+        command += ["--model", model]
     return command
 
 

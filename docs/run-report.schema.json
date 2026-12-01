@@ -1,5 +1,41 @@
 {
   "$defs": {
+    "CellEntry": {
+      "description": "One way the tasks were run: a runner, a model and a target (a cell of the matrix).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "runner": {
+          "title": "Runner",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        }
+      },
+      "required": [
+        "id",
+        "runner",
+        "target"
+      ],
+      "title": "CellEntry",
+      "type": "object"
+    },
     "CheckEntry": {
       "properties": {
         "id": {
@@ -206,6 +242,18 @@
           "title": "Duration Ms",
           "type": "number"
         },
+        "suite": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suite"
+        },
         "task": {
           "anyOf": [
             {
@@ -217,6 +265,18 @@
           ],
           "default": null,
           "title": "Task"
+        },
+        "cell": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell"
         },
         "passed": {
           "title": "Passed",
@@ -291,21 +351,24 @@
       "title": "Created",
       "type": "string"
     },
-    "suite": {
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "cells": {
       "anyOf": [
         {
-          "type": "string"
+          "items": {
+            "$ref": "#/$defs/CellEntry"
+          },
+          "type": "array"
         },
         {
           "type": "null"
         }
       ],
       "default": null,
-      "title": "Suite"
-    },
-    "passed": {
-      "title": "Passed",
-      "type": "boolean"
+      "title": "Cells"
     },
     "summary": {
       "$ref": "#/$defs/Summary"

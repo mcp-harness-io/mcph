@@ -28,9 +28,10 @@ from mcph.eval import (
     format_results,
     format_run_report,
     load_suite,
+    load_suites,
     write_file,
 )
-from mcph.eval.live import plan_run, run_plan
+from mcph.eval.live import plan_run, run_plan, suite_patterns
 from mcph.extensions import (
     Registry,
     format_packs,
@@ -732,12 +733,12 @@ def show_trace(
 @app.command()
 def eval(
     ctx: typer.Context,
-    suite: Annotated[
-        Path | None,
+    suites: Annotated[
+        list[Path] | None,
         typer.Argument(
             exists=True,
-            dir_okay=False,
-            help="A suite file: which checks to apply, the tasks, and how to run an agent for them.",
+            help="Suite files, or directories of them: which checks to apply, and the tasks. Without any, "
+            "the `suites` of `eval:` in mcph.yaml (by default the directory evals/).",
             show_default=False,
         ),
     ] = None,
@@ -755,8 +756,35 @@ def eval(
         str | None,
         typer.Option(
             "--task",
-            help="The task of the suite to run, or whose expectations a trace is held against "
+            help="The task to run, or whose expectations a trace is held against "
             "(a trace needs it when the suite has several).",
+            show_default=False,
+        ),
+    ] = None,
+    runner: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--runner",
+            help="Run with these runners of `eval: runners:` in mcph.yaml: a name, or a comma-separated list "
+            "(replaces the runners of the matrix).",
+            show_default=False,
+        ),
+    ] = None,
+    model: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--model",
+            help="Run with these models, for the runners that take one: a name, or a comma-separated list "
+            "(replaces the models of the matrix).",
+            show_default=False,
+        ),
+    ] = None,
+    target: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--target",
+            help="Run against these servers of mcph.yaml, or `gateway` for all of them: a name, or a "
+            "comma-separated list (replaces the targets of the matrix).",
             show_default=False,
         ),
     ] = None,
@@ -777,7 +805,7 @@ def eval(
         ),
     ] = None,
 ) -> None:
-    """Check recorded traces, or run the tasks of a suite with an agent, and say what failed.
+    """Check recorded traces, or run the tasks of suites with an agent, and say what failed.
 
     mcph eval --trace FILE holds a trace against the session checks, which
     need no task: every call worked, the arguments fit the schema of the
@@ -785,52 +813,65 @@ def eval(
     With a SUITE file you set their limits and say what a task expects
     (tools that must, or must not, be called; at most so many calls).
 
-    mcph eval SUITE without --trace runs the tasks of the suite, one after
-    the other, with the agent that its `runner` names, against the server
-    of mcph.yaml that its `target` names, and checks each session. The
-    preset `claude` runs `claude -p` in a sandbox: with that server and
-    nothing else, not your own MCP servers.
+    mcph eval [SUITE...] without --trace runs the tasks of the suites, one
+    after the other, and checks each session. The `eval:` section of
+    mcph.yaml says where the suites are and how an agent is run (its
+    `runners`, and a `matrix` of runners, models and targets: every task
+    runs in each cell of it). --runner, --model and --target choose what
+    to run instead. The preset `claude` runs `claude -p` in a sandbox:
+    with the server under test and nothing else, not your own MCP servers.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed, 1 when one did, and 2 when it could not
     run: a suite, a trace or mcph.yaml that cannot be read, an unknown
-    task, an agent that cannot be started, one that breaks the sandbox, or
-    a file for --report or --junit that cannot be written (the results
-    are printed first).
+    task, runner or target, an agent that cannot be started, one that
+    breaks the sandbox, or a file for --report or --junit that cannot be
+    written (the results are printed first).
     """
-    if task is not None and suite is None:
-        typer.echo("Error: --task names a task of a suite file: give the suite", err=True)
-        raise typer.Exit(2)
-    if suite is None and not trace:
-        typer.echo(
-            "Error: give a suite file to run, or a recorded trace to check with --trace FILE",
-            err=True,
-        )
-        raise typer.Exit(2)
+    given = list(suites or [])
+    chosen = {"--runner": runner, "--model": model, "--target": target}
     try:
-        loaded = load_suite(suite) if suite is not None else None
         if trace:
-            results = check_traces(trace, loaded, task)
-        else:
-            assert loaded is not None
-            plan = plan_run(loaded, task)  # what the suite alone says, before mcph.yaml is read
-            results = run_plan(
-                _load_config_or_exit(ctx),
-                loaded,
-                plan,
-                progress=lambda message: typer.echo(f"mcph eval: {message}", err=True),
+            if used := [flag for flag, values in chosen.items() if values]:
+                raise EvalError(f"{', '.join(used)}: only for running the tasks, not for checking a trace")
+            if task is not None and not given:
+                raise EvalError("--task names a task of a suite file: give the suite")
+            if len(given) > 1 or any(path.is_dir() for path in given):
+                raise EvalError("a trace is held against one suite file: give one file")
+            results = check_traces(
+                trace,
+                load_suite(given[0]) if given else None,
+                task,
+                suite_name=str(given[0]) if given else None,
             )
+        else:
+            config = _load_config_or_exit(ctx)
+            found = load_suites(suite_patterns(config, given), base=config.base_dir)
+            cells = config.eval.plan_cells(
+                [server.name for server in config.servers],
+                runners=_names(runner),
+                models=_names(model),
+                targets=_names(target),
+            )
+            plan = plan_run(config, found, cells, task)
+            typer.echo(f"mcph eval: {plan.describe()}", err=True)
+            results = run_plan(config, plan, progress=lambda message: typer.echo(f"mcph eval: {message}", err=True))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     typer.echo(format_results(results))
     try:
         if report is not None:
-            write_file(report, format_run_report(build_run_report(results, suite=str(suite) if suite else None)))
+            write_file(report, format_run_report(build_run_report(results)))
         if junit is not None:
             write_file(junit, format_junit(results))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     raise typer.Exit(1 if any(result.failed for result in results) else 0)
+
+
+def _names(values: list[str] | None) -> list[str]:
+    """What an option that may be repeated and may be a comma-separated list says, as a list."""
+    return [name.strip() for value in values or [] for name in value.split(",") if name.strip()]

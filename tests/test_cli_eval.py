@@ -22,8 +22,14 @@ def suite_file(tmp_path, text: str) -> str:
     return str(path)
 
 
-def eval_(*args: str):
-    return runner.invoke(app, ["eval", *args])
+def eval_(*args: str, config: str | None = None):
+    return runner.invoke(app, [*(["-c", config] if config else []), "eval", *args])
+
+
+def config_file(tmp_path, text: str = "") -> str:
+    path = tmp_path / "mcph.yaml"
+    path.write_text("servers:\n  - {name: orders, transport: stdio, command: x}\n" + text)
+    return str(path)
 
 
 # --- checking ----------------------------------------------------------------------------------------------------------------
@@ -110,19 +116,47 @@ def test_the_task_is_named_when_the_suite_has_several(tmp_path):
 # --- what stops it -----------------------------------------------------------------------------------------------------------
 
 
-def test_without_a_suite_or_a_trace_it_says_what_it_needs_and_exits_with_2():
+def test_without_a_suite_or_a_trace_it_runs_what_mcph_yaml_says_and_that_needs_the_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
     result = eval_()
 
     assert result.exit_code == 2
-    assert result.output == "Error: give a suite file to run, or a recorded trace to check with --trace FILE\n"
+    assert result.output.startswith("Error: Config file not found: ")
 
 
-def test_a_suite_without_a_runner_cannot_run_anything_and_says_so(tmp_path):
-    result = eval_(suite_file(tmp_path, "tasks: [{id: a, prompt: hi}]\n"))
+def test_without_a_suite_or_a_trace_there_is_nothing_to_run_when_mcph_yaml_says_nothing_either(tmp_path):
+    result = eval_(config=config_file(tmp_path))
 
     assert result.exit_code == 2
-    assert result.output.startswith("Error: the suite has no `runner` that says how to run an agent")
-    assert "--trace FILE" in result.output
+    assert result.output.startswith("Error: there are no suites to run: give suite files or a directory of them")
+
+
+def test_without_a_runner_in_mcph_yaml_a_suite_cannot_run_anything_and_says_how_to_add_one(tmp_path):
+    result = eval_(suite_file(tmp_path, "tasks: [{id: a, prompt: hi}]\n"), config=config_file(tmp_path))
+
+    assert result.exit_code == 2
+    assert result.output.startswith("Error: there is no runner to run an agent with: add `eval: runners:` to mcph.yaml")
+
+
+def test_the_choice_of_runners_models_and_targets_is_only_for_running_tasks():
+    result = eval_("--trace", GATEWAY, "--runner", "a", "--model", "m", "--target", "orders")
+
+    assert result.exit_code == 2
+    assert result.output == "Error: --runner, --model, --target: only for running the tasks, not for checking a trace\n"
+
+
+def test_a_trace_is_held_against_one_suite_file(tmp_path):
+    first = suite_file(tmp_path, "tasks: [{id: a}]\n")
+    second = tmp_path / "second.yaml"
+    second.write_text("tasks: [{id: b}]\n")
+
+    several = eval_(first, str(second), "--trace", GATEWAY)
+    directory = eval_(str(tmp_path), "--trace", GATEWAY)
+
+    for result in (several, directory):
+        assert result.exit_code == 2
+        assert result.output == "Error: a trace is held against one suite file: give one file\n"
 
 
 def test_a_task_without_a_suite_is_an_error():
@@ -201,15 +235,6 @@ def test_a_suite_that_does_not_exist_is_a_usage_error(tmp_path, monkeypatch):
     assert "does not exist" in result.output
 
 
-def test_a_suite_that_is_a_directory_is_a_usage_error(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-
-    result = eval_(".", "--trace", GATEWAY)
-
-    assert result.exit_code == 2
-    assert "is a directory" in result.output
-
-
 # --- the files ---------------------------------------------------------------------------------------------------------------
 
 
@@ -236,7 +261,7 @@ def test_the_suite_and_the_task_are_in_the_report(tmp_path):
     eval_(suite, "--trace", BASIC, "--report", str(report))
 
     data = json.loads(report.read_text())
-    assert data["suite"] == suite
+    assert data["results"][0]["suite"] == suite and "suite" not in data
     assert data["results"][0]["task"] == "order"
     assert data["results"][0]["settings"]["latency_under"] == 35.0
     assert [c["id"] for c in data["results"][0]["checks"]][0] == "expect_tools"
@@ -323,3 +348,12 @@ def test_the_help_has_the_options_for_the_files():
     output = ANSI.sub("", result.output)  # Typer forces colors when it detects GitHub Actions
     assert result.exit_code == 0
     assert "--report" in output and "--junit" in output
+
+
+def test_what_an_option_that_may_be_repeated_and_listed_says_is_one_list_of_names():
+    from mcph.cli import _names
+
+    assert _names(None) == [] and _names([]) == []
+    assert _names(["a"]) == ["a"]
+    assert _names(["a,b", " c ", "d, e,"]) == ["a", "b", "c", "d", "e"]
+    assert _names([",", " "]) == []

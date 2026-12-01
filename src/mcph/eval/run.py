@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Subject, Verdict, run_checks
 from mcph.eval.record import RunRecord
 from mcph.eval.suite import CheckSettings, EvalError, Suite, Task
@@ -30,6 +31,10 @@ class TraceResult:
     checks: tuple[CheckResult, ...]
     run: RunRecord | None = None
     """How the agent was run, when mcph ran it; ``None`` for a recorded trace."""
+    suite: str | None = None
+    """The suite whose checks (and task) the trace was held against, as the results name it."""
+    cell: Cell | None = None
+    """The runner, model and target of the run, when mcph ran the agent."""
 
     def count(self, verdict: Verdict) -> int:
         return sum(1 for check in self.checks if check.verdict is verdict)
@@ -39,17 +44,24 @@ class TraceResult:
         return self.count(Verdict.FAIL) > 0
 
 
-def check_traces(paths: Iterable[Path], suite: Suite | None = None, task_id: str | None = None) -> list[TraceResult]:
+def check_traces(
+    paths: Iterable[Path],
+    suite: Suite | None = None,
+    task_id: str | None = None,
+    *,
+    suite_name: str | None = None,
+) -> list[TraceResult]:
     """Hold each trace against the checks of ``suite`` (the defaults without one) and its task.
 
-    The task is the one named, or the only one the suite has. Raises :class:`EvalError` if a trace
-    cannot be read, or the task cannot be chosen; nothing is checked then.
+    The task is the one named, or the only one the suite has. ``suite_name`` is what the results call
+    the suite. Raises :class:`EvalError` if a trace cannot be read, or the task cannot be chosen;
+    nothing is checked then.
     """
     suite = suite or Suite()
     task = suite.task_named(task_id)
     settings = suite.settings_for(task)
     subjects = [(path, _read(path)) for path in paths]  # every trace is read first: a bad one stops it all
-    return [check_subject(str(path), subject, settings, task) for path, subject in subjects]
+    return [check_subject(str(path), subject, settings, task, suite=suite_name) for path, subject in subjects]
 
 
 def _read(path: Path) -> Subject:
@@ -61,7 +73,15 @@ def _read(path: Path) -> Subject:
     return Subject(analysis)
 
 
-def check_subject(path: str, subject: Subject, settings: CheckSettings, task: Task | None) -> TraceResult:
+def check_subject(
+    path: str,
+    subject: Subject,
+    settings: CheckSettings,
+    task: Task | None,
+    *,
+    suite: str | None = None,
+    cell: Cell | None = None,
+) -> TraceResult:
     """Hold what one trace says (and the run that made it, if there was one) against the checks."""
     analysis = subject.analysis
     return TraceResult(
@@ -73,4 +93,6 @@ def check_subject(path: str, subject: Subject, settings: CheckSettings, task: Ta
         settings=settings,
         checks=tuple(run_checks(subject, settings, task)),
         run=subject.run,
+        suite=suite,
+        cell=cell,
     )

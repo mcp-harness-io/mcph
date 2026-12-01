@@ -17,10 +17,10 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `schema_version` | integer | The version of this format, currently `1`. |
 | `mcph_version` | string | The version of mcph that wrote the report. |
 | `created` | string | When the report was made: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`. |
-| `suite` | string | The suite file that was used, as it was given. Missing when there was none. |
 | `passed` | boolean | No check of any trace failed. A check that was skipped, or is off, is not a failure. |
+| `cells` | list | The ways the tasks were run (a runner, a model and a target each: see below), in the order they were run. Missing for recorded traces, which were not run by mcph. |
 | `summary` | object | `traces` (how many were checked), `failed_traces`, and `checks`: the counts of every trace added up (see `counts`). |
-| `results` | list | One object for each trace, in the order they were given. |
+| `results` | list | One object for each trace, in the order they were given or run. |
 
 ### A result
 
@@ -30,12 +30,25 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `session_id` | string | The session id of the trace (see the [trace format](trace-format.md)). |
 | `started` | string | When the session of the trace started (UTC, as `created`). |
 | `duration_ms` | number | How long the session lasted. |
+| `suite` | string | The suite whose checks the trace was held against. For a run, the path of its file without the suffix, relative to the directory of `mcph.yaml` when it is inside it (`evals/orders`); for a recorded trace, the path as it was given. Missing when the trace was held against none. |
 | `task` | string | The task whose expectations the trace was held against. Missing when there was none. |
+| `cell` | string | The `id` of the cell (see `cells`) that the run was made in. Missing for a recorded trace. |
 | `passed` | boolean | No check of this trace failed. |
 | `counts` | object | How many checks ended each way: `passed`, `failed`, `skipped`, `off`. |
 | `settings` | object | What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found. |
-| `run` | object | How the agent was run, when mcph ran it for this trace (`mcph eval SUITE`). Missing for a trace that was recorded and given with `--trace`. See below. |
+| `run` | object | How the agent was run, when mcph ran it for this trace (`mcph eval`). Missing for a trace that was recorded and given with `--trace`. See below. |
 | `checks` | list | One object for each check, in the order the text of `mcph eval` has them: `agent_finished` first when there is a `run`, then the task checks, then the session checks. |
+
+### A cell
+
+A cell is one way of running the suites: a runner, a model and a target (see [Evaluating a server](eval-suites.md)). Every task of every suite is run once in each cell.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | `runner/target`, with the model between them when the matrix chose one: `sonnet/orders`, `claude/haiku/gateway`. The `cell` of a result refers to it. |
+| `runner` | string | The name of the runner in `eval.runners` of `mcph.yaml`. |
+| `target` | string | The server the agent got, or `gateway`. |
+| `model` | string | The model the agent was asked to use: the one the matrix chose, else the one the runner has. Missing when none was asked for (the agent's own choice). |
 
 ### A run
 
@@ -80,7 +93,6 @@ A trace held against one task, shortened to four of its checks:
   "schema_version": 1,
   "mcph_version": "0.4.0",
   "created": "2026-12-01T15:03:31.400Z",
-  "suite": "evals/orders.yaml",
   "passed": false,
   "summary": {
     "traces": 1,
@@ -98,6 +110,7 @@ A trace held against one task, shortened to four of its checks:
       "session_id": "20261130T101503Z-3f9a1c",
       "started": "2026-11-30T10:15:03.422Z",
       "duration_ms": 150.0,
+      "suite": "evals/orders.yaml",
       "passed": false,
       "counts": {
         "passed": 1,
@@ -145,6 +158,21 @@ A trace held against one task, shortened to four of its checks:
 }
 ```
 
+A run that mcph made, in the second of two cells, shortened to what tells the cells apart:
+
+```json
+{
+  "cells": [
+    {"id": "sonnet/orders", "runner": "sonnet", "target": "orders", "model": "sonnet"},
+    {"id": "haiku/orders", "runner": "haiku", "target": "orders", "model": "haiku"}
+  ],
+  "results": [
+    {"suite": "evals/orders", "task": "order-status", "cell": "sonnet/orders", "passed": true},
+    {"suite": "evals/orders", "task": "order-status", "cell": "haiku/orders", "passed": false}
+  ]
+}
+```
+
 ## JUnit XML
 
-`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and the session id and the task as properties. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run. For a trace that mcph made with an agent, the answer of the agent is the output of the suite (`system-out`), and the end of its standard error the error output (`system-err`). Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.
+`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and properties for the session id, the suite, the task and, for a run, the cell with its `runner`, `model` and `target`. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run. For a trace that mcph made with an agent, the answer of the agent is the output of the suite (`system-out`), and the end of its standard error the error output (`system-err`). Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.

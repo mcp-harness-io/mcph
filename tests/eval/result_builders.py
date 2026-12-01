@@ -2,7 +2,8 @@
 
 from datetime import UTC, datetime
 
-from mcph.eval import CheckResult, CheckSettings, RunRecord, TraceResult, Verdict
+from mcph.eval import CheckResult, CheckSettings, RunRecord, Runner, TraceResult, Verdict
+from mcph.eval.cell import Cell
 
 STARTED = datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC)
 
@@ -37,6 +38,12 @@ def record(**fields) -> RunRecord:
     return RunRecord(**{**values, **fields})
 
 
+def cell(runner: str = "agent", target: str = "orders", model: str | None = None) -> Cell:
+    """A cell of a matrix; the model is in its id the way a matrix puts it there."""
+    parts = [runner, *([model] if model else []), target]
+    return Cell(runner, target, model, "/".join(parts), Runner(command=["agent", "{mcp_config}"]))
+
+
 def result(
     *checks: CheckResult,
     path: str = "trace.jsonl",
@@ -46,6 +53,8 @@ def result(
     started: datetime = STARTED,
     duration_ms: float = 240.0,
     run: RunRecord | None = None,
+    suite: str | None = None,
+    cell: Cell | None = None,
 ) -> TraceResult:
     return TraceResult(
         path=path,
@@ -56,4 +65,6 @@ def result(
         settings=settings or CheckSettings(),
         checks=tuple(checks),
         run=run,
+        suite=suite,
+        cell=cell,
     )

@@ -1,7 +1,7 @@
 """The text of ``mcph eval``."""
 
 import pytest
-from result_builders import failed, off, passed, record, result, skipped
+from result_builders import cell, failed, off, passed, record, result, skipped
 
 from mcph.eval import format_results
 
@@ -175,3 +175,58 @@ def test_a_long_answer_is_cut_to_a_line():
 
     (line,) = [line for line in text.splitlines() if "answer:" in line]
     assert line.endswith("…") and len(line) < 220
+
+
+# --- the runs of a matrix -------------------------------------------------------------------------------------------------------------------
+
+
+def run_in(runner: str, task: str, *checks, suite: str = "evals/orders", **fields):
+    return result(*(checks or (passed("a"),)), suite=suite, task=task, run=record(), cell=cell(runner, **fields), path=f"{runner}-{task}.jsonl")
+
+
+def test_a_run_says_which_suite_which_task_and_which_cell_it_was_in_its_title():
+    text = format_results([run_in("sonnet", "order-status")])
+
+    assert text.splitlines()[0] == "Checks of sonnet-order-status.jsonl (suite evals/orders, task order-status, cell sonnet/orders)"
+
+
+def test_a_recorded_trace_has_no_suite_or_cell_in_its_title_even_when_it_was_held_against_a_suite():
+    assert format_results([result(passed("a"), suite="evals/orders", task="t")]).splitlines()[0] == "Checks of trace.jsonl (task t)"
+
+
+def test_runs_in_one_cell_have_no_grid_to_compare():
+    text = format_results([run_in("sonnet", "t1"), run_in("sonnet", "t2")])
+
+    assert "Results of each task in each cell" not in text
+
+
+def test_runs_in_several_cells_are_compared_side_by_side_before_the_last_line():
+    text = format_results(
+        [
+            run_in("sonnet", "order-status"),
+            run_in("sonnet", "cancel", failed("a", "x")),
+            run_in("haiku", "order-status", failed("a", "x")),
+            run_in("haiku", "cancel"),
+            run_in("sonnet", "refund", suite="evals/refunds"),
+            run_in("haiku", "refund", suite="evals/refunds"),
+        ]
+    )
+
+    assert text.endswith(
+        "Results of each task in each cell:\n"
+        "                             sonnet/orders  haiku/orders\n"
+        "  evals/orders order-status  OK             FAIL\n"
+        "  evals/orders cancel        FAIL           OK\n"
+        "  evals/refunds refund       OK             OK\n"
+        "\n"
+        "2 of 6 traces failed."
+    )
+
+
+def test_the_grid_has_a_column_for_each_cell_as_wide_as_its_name_and_no_space_at_the_end_of_a_line():
+    text = format_results([run_in("a", "t"), run_in("b", "t", model="the-long-name-of-a-model")])
+
+    grid = text.split("Results of each task in each cell:\n")[1].split("\n\n")[0].splitlines()
+    assert grid[0].split() == ["a/orders", "b/the-long-name-of-a-model/orders"]
+    assert grid[1].split() == ["evals/orders", "t", "OK", "OK"]
+    assert all(line == line.rstrip() for line in grid)

@@ -1,16 +1,20 @@
-"""End-to-end tests: ``mcph eval SUITE`` runs the tasks of a suite with an agent.
+"""End-to-end tests: ``mcph eval`` runs the tasks of suites with an agent, in the cells of a matrix.
 
 The agent is a real process that connects to a real server (the demo server) through the MCP
 configuration that mcph writes, so the proxy, the trace, the process group and the checks all work
 as they do in life. One agent is a small program of this directory (``fake_agent.py``); the other is a
 stand-in for ``claude`` (``fake_claude.py``) that writes what the real one writes, so that the sandbox
 of ``preset: claude`` is tested without the real program, its login, or its cost.
+
+How the tasks are run is the ``eval:`` section of ``mcph.yaml``; the suites say only what to check.
 """
 
 import json
 import os
+import re
 import sys
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -27,15 +31,25 @@ PROGRAM = Path(sys.executable).name
 """What the report calls the agent: the name of the interpreter that runs the small one (``python``, ``python3``...)."""
 
 
-def write_suite(project, **suite) -> str:
-    path = project.root / "suite.yaml"
+def write_suite(project, name: str = "suite.yaml", **suite) -> str:
+    path = project.root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(suite))
     return str(path)
 
 
 def agent(*extra: str, timeout: float = 90) -> dict:
-    """A ``runner`` that runs the small agent with the file that tells it how to start the server."""
+    """A runner that runs the small agent with the file that tells it how to start the server."""
     return {"command": [sys.executable, str(FAKE_AGENT), "{mcp_config}", *extra], "timeout": timeout}
+
+
+def configure(project, *, runners: dict, servers: list | None = None, **options) -> None:
+    """Write ``mcph.yaml``: the demo server (as ``orders``, unless there are others) and an ``eval`` section."""
+    project.write_config(*(servers or [project.demo_server("orders")]), eval={"runners": runners, **options})
+
+
+def two_servers(project) -> list:
+    return [project.demo_server("orders"), project.demo_server("billing", tools="pay")]
 
 
 def task(task_id: str = "lookup", **fields) -> dict:
@@ -44,6 +58,13 @@ def task(task_id: str = "lookup", **fields) -> dict:
 
 def traces(project) -> list[Path]:
     return sorted((project.root / ".mcph" / "traces").glob("*.jsonl"))
+
+
+def report_of(project, *args: str):
+    """Run ``mcph eval`` with ``--report``, and give the result and what the report says."""
+    report = project.root / "report.json"
+    result = project.mcph("eval", *args, "--report", str(report))
+    return result, json.loads(report.read_text()) if report.exists() else None
 
 
 def gone(pid: int, seconds: float = 8.0) -> bool:
@@ -61,10 +82,9 @@ def gone(pid: int, seconds: float = 8.0) -> bool:
 
 
 def test_a_task_is_run_with_an_agent_that_uses_the_server_and_its_session_is_checked(project):
-    project.write_config(project.demo_server("orders"))
+    configure(project, runners={"agent": agent("--call", "get_order", "--call", "list_orders")})
     suite = write_suite(
         project,
-        runner=agent("--call", "get_order", "--call", "list_orders"),
         tasks=[
             task(
                 expect_tools=["orders.get_order"],
@@ -78,22 +98,25 @@ def test_a_task_is_run_with_an_agent_that_uses_the_server_and_its_session_is_che
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 0, result.output
-    assert f"mcph eval: task lookup: running {PROGRAM}" in result.output
-    assert "mcph eval: task lookup: done in " in result.output
+    assert "mcph eval: 1 run: 1 cell (agent/orders) x 1 task" in result.output
+    assert f"mcph eval: [1/1] agent/orders suite lookup: running {PROGRAM}" in result.output
+    assert "mcph eval: [1/1] agent/orders suite lookup: done in " in result.output
+    assert "(suite suite, task lookup, cell agent/orders)" in result.output
     for line in ("OK     agent_finished", "OK     expect_tools", "OK     forbid_tools", "OK     max_tool_calls", "OK     answer"):
         assert line in result.output
     assert "  answer: answer: used get_order, list_orders of 2 tools" in result.output
     assert result.output.rstrip().endswith("passed, 2 off.")
+    assert "Results of each task in each cell" not in result.output  # one cell: nothing to compare
 
 
 def test_the_session_is_recorded_in_a_trace_next_to_mcph_yaml_that_is_kept_out_of_version_control(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent("--call", "get_order"), tasks=[task("lookup-1042")])
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, tasks=[task("lookup-1042")])
 
     result = project.mcph("eval", suite)
 
     (trace,) = traces(project)
-    assert trace.name.endswith("-lookup-1042.jsonl")
+    assert trace.name.endswith("-agent_orders-suite-lookup-1042.jsonl")
     events = read_trace(trace)
     assert is_complete(events) and check_trace(events) == []
     methods = [e.method for e in events if getattr(e, "method", None)]
@@ -103,83 +126,245 @@ def test_the_session_is_recorded_in_a_trace_next_to_mcph_yaml_that_is_kept_out_o
 
 
 def test_every_task_gets_its_own_session_and_the_tasks_run_one_after_the_other(project):
-    project.write_config(project.demo_server("orders"))
+    configure(project, runners={"agent": agent("--call", "get_order")})
     suite = write_suite(
         project,
-        runner=agent("--call", "get_order"),
         tasks=[task("first", expect_tools=["get_order"]), task("second", expect_tools=["list_orders"]), task("third")],
     )
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 1  # `second` expects a tool that the agent did not call
-    assert [t.name.split("-", 2)[-1] for t in traces(project)] == ["first.jsonl", "second.jsonl", "third.jsonl"]
-    assert result.output.index("task first: running") < result.output.index("task second: running") < result.output.index("task third: running")
+    assert [t.name.rsplit("-", 1)[-1] for t in traces(project)] == ["first.jsonl", "second.jsonl", "third.jsonl"]
+    assert result.output.index("suite first: running") < result.output.index("suite second: running") < result.output.index("suite third: running")
     assert "FAIL   expect_tools: list_orders was not called" in result.output
     assert result.output.rstrip().endswith("1 of 3 traces failed.")
 
 
 def test_one_task_can_be_run_by_its_id(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent("--call", "get_order"), tasks=[task("first"), task("second")])
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, tasks=[task("first"), task("second")])
 
     result = project.mcph("eval", suite, "--task", "second")
 
     assert result.exit_code == 0, result.output
-    assert [t.name.split("-", 2)[-1] for t in traces(project)] == ["second.jsonl"]
-    assert "task first" not in result.output
+    assert [t.name.rsplit("-", 1)[-1] for t in traces(project)] == ["second.jsonl"]
+    assert "suite first" not in result.output
 
 
 def test_the_agent_runs_in_an_empty_directory_and_the_prompt_is_for_the_command(project):
-    project.write_config(project.demo_server("orders"))
     command = [sys.executable, "-c", "import os, sys; print(os.getcwd()); print(sys.argv[1]); print(sys.argv[2:])", "{prompt}", "{task}", "{server}"]
-    suite = write_suite(project, runner={"command": [*command, "{mcp_config}"]}, tasks=[task("lookup", prompt="Where is it?")])
+    configure(project, runners={"agent": {"command": [*command, "{mcp_config}"]}})
+    suite = write_suite(project, tasks=[task("lookup", prompt="Where is it?")])
 
-    project.mcph("eval", suite, "--report", str(project.root / "report.json"))
+    _, report = report_of(project, suite)
 
-    answer = json.loads((project.root / "report.json").read_text())["results"][0]["run"]["answer"].splitlines()
+    answer = report["results"][0]["run"]["answer"].splitlines()
     assert Path(answer[0]).name.startswith("mcph-eval-") and not (Path(answer[0]) / "mcph.yaml").exists()
     assert answer[1] == "Where is it?"
     assert answer[2].startswith("['lookup', 'orders', ") and answer[2].endswith("mcp.json']")
 
 
+# --- the target ----------------------------------------------------------------------------------------------------------------
+
+
 def test_the_gateway_gives_the_agent_every_server_with_the_names_of_the_tools_prefixed(project):
-    project.write_config(project.demo_server("orders"), project.demo_server("billing", tools="pay"))
-    suite = write_suite(
-        project,
-        runner=agent("--call", "orders_get_order", "--call", "billing_pay"),
-        target="gateway",
-        tasks=[task(expect_tools=["orders.get_order", "billing.pay"], forbid_tools=["billing.get_order"])],
-    )
+    configure(project, servers=two_servers(project), runners={"agent": agent("--call", "orders_get_order", "--call", "billing_pay")}, target="gateway")
+    suite = write_suite(project, tasks=[task(expect_tools=["orders.get_order", "billing.pay"], forbid_tools=["billing.get_order"])])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 0, result.output
     assert "OK     expect_tools" in result.output
+    assert "cell agent/gateway)" in result.output
 
 
 def test_without_a_target_the_gateway_is_used_when_there_are_several_servers(project):
-    project.write_config(project.demo_server("orders"), project.demo_server("billing", tools="pay"))
-    suite = write_suite(project, runner=agent("--call", "orders_get_order"), tasks=[task(expect_tools=["orders.get_order"])])
-
-    assert project.mcph("eval", suite).exit_code == 0
-
-
-def test_one_server_of_several_can_be_the_target(project):
-    project.write_config(project.demo_server("orders"), project.demo_server("billing", tools="pay"))
-    suite = write_suite(project, runner=agent("--call", "pay"), target="billing", tasks=[task(expect_tools=["billing.pay"])])
+    configure(project, servers=two_servers(project), runners={"agent": agent("--call", "orders_get_order")})
+    suite = write_suite(project, tasks=[task(expect_tools=["orders.get_order"])])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 0, result.output
+    assert "cell agent/gateway)" in result.output
+
+
+def test_one_server_of_several_can_be_the_target(project):
+    configure(project, servers=two_servers(project), runners={"agent": agent("--call", "pay")}, target="billing")
+    suite = write_suite(project, tasks=[task(expect_tools=["billing.pay"])])
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 0, result.output
+    assert "cell agent/billing)" in result.output
+
+
+# --- the matrix: the same suites in several cells --------------------------------------------------------------------------------
+
+
+def test_a_matrix_of_runners_runs_every_task_in_every_cell_and_the_text_compares_them(project):
+    configure(
+        project,
+        runners={"direct": agent("--call", "get_order"), "lazy": agent("--call", "list_orders")},
+        matrix={"runner": ["direct", "lazy"]},
+    )
+    suite = write_suite(project, tasks=[task("lookup", expect_tools=["orders.get_order"])])
+
+    result, report = report_of(project, suite)
+
+    assert result.exit_code == 1  # `lazy` did not call get_order
+    assert "mcph eval: 2 runs: 2 cells (direct/orders, lazy/orders) x 1 task" in result.output
+    assert "(suite suite, task lookup, cell direct/orders)" in result.output
+    assert "(suite suite, task lookup, cell lazy/orders)" in result.output
+    grid = result.output.split("Results of each task in each cell:")[1]
+    assert "direct/orders  lazy/orders" in grid
+    assert re.search(r"suite lookup\s+OK\s+FAIL", grid)
+    assert result.output.rstrip().endswith("1 of 2 traces failed.")
+    assert sorted(t.name.split("-", 2)[-1] for t in traces(project)) == ["direct_orders-suite-lookup.jsonl", "lazy_orders-suite-lookup.jsonl"]
+    assert [c["id"] for c in report["cells"]] == ["direct/orders", "lazy/orders"]
+    assert report["cells"][0] == {"id": "direct/orders", "runner": "direct", "target": "orders"}
+    assert [(r["cell"], r["suite"], r["task"], r["passed"]) for r in report["results"]] == [
+        ("direct/orders", "suite", "lookup", True),
+        ("lazy/orders", "suite", "lookup", False),
+    ]
+
+
+def test_a_matrix_of_models_gives_each_run_its_model(project):
+    command = [sys.executable, str(FAKE_AGENT), "{mcp_config}", "--call", "get_order", "--model", "{model}"]
+    configure(project, runners={"agent": {"command": command}}, matrix={"model": ["small", "large"]})
+    suite = write_suite(project, tasks=[task("lookup", answer={"contains": "(model"})])
+
+    result, report = report_of(project, suite)
+
+    assert result.exit_code == 0, result.output
+    assert [c["id"] for c in report["cells"]] == ["agent/small/orders", "agent/large/orders"]
+    assert [c["model"] for c in report["cells"]] == ["small", "large"]
+    assert [r["run"]["answer"] for r in report["results"]] == [
+        "answer: used get_order of 2 tools (model small)",
+        "answer: used get_order of 2 tools (model large)",
+    ]
+    assert "{model}" in report["results"][0]["run"]["command"]  # the report has the command as the file has it
+
+
+def test_the_model_flag_replaces_the_models_of_the_matrix(project):
+    command = [sys.executable, str(FAKE_AGENT), "{mcp_config}", "--model", "{model}"]
+    configure(project, runners={"agent": {"command": command}}, matrix={"model": ["small", "large"]})
+    suite = write_suite(project, tasks=[task()])
+
+    result, report = report_of(project, suite, "--model", "tiny,huge")
+
+    assert result.exit_code == 0, result.output
+    assert [c["model"] for c in report["cells"]] == ["tiny", "huge"]
+
+
+def test_a_matrix_of_targets_runs_the_same_tasks_against_a_server_and_against_the_gateway(project):
+    configure(
+        project,
+        servers=two_servers(project),
+        runners={"agent": agent("--call-like", "get_order")},
+        matrix={"target": ["orders", "gateway"]},
+    )
+    suite = write_suite(project, tasks=[task(expect_tools=["orders.get_order"], forbid_tools=["billing.*"])])
+
+    result, report = report_of(project, suite)
+
+    assert result.exit_code == 0, result.output  # `orders.get_order` is the same call behind the gateway, whose name has a prefix
+    assert [c["id"] for c in report["cells"]] == ["agent/orders", "agent/gateway"]
+
+
+def test_the_flags_choose_the_runners_and_the_targets_instead_of_the_matrix(project):
+    configure(
+        project,
+        servers=two_servers(project),
+        runners={"a": agent("--call-like", "get_order"), "b": agent("--call-like", "get_order")},
+        matrix={"runner": ["a", "b"], "target": ["orders", "gateway"]},
+    )
+    suite = write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval", suite, "--runner", "b", "--target", "orders")
+
+    assert result.exit_code == 0, result.output
+    assert "mcph eval: 1 run: 1 cell (b/orders) x 1 task" in result.output
+
+
+def test_a_combination_that_the_matrix_excludes_is_not_run(project):
+    configure(
+        project,
+        servers=two_servers(project),
+        runners={"a": agent("--call-like", "get_order"), "b": agent("--call-like", "get_order")},
+        matrix={"runner": ["a", "b"], "target": ["orders", "gateway"], "exclude": [{"runner": "b", "target": "gateway"}]},
+    )
+    suite = write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 0, result.output
+    assert "3 runs: 3 cells (a/orders, a/gateway, b/orders) x 1 task" in result.output
+    grid = result.output.split("Results of each task in each cell:")[1]
+    assert re.search(r"suite lookup\s+OK\s+OK\s+OK", grid)
+
+
+def test_the_junit_xml_of_a_matrix_says_which_cell_each_suite_is(project):
+    command = [sys.executable, str(FAKE_AGENT), "{mcp_config}", "--model", "{model}"]
+    configure(project, runners={"agent": {"command": command}}, matrix={"model": ["small", "large"]})
+    suite = write_suite(project, tasks=[task()])
+    junit = project.root / "junit.xml"
+
+    result = project.mcph("eval", suite, "--junit", str(junit))
+
+    assert result.exit_code == 0, result.output
+    suites = ET.parse(junit).getroot().findall("testsuite")
+    properties = [{p.get("name"): p.get("value") for p in s.iter("property")} for s in suites]
+    assert [(p["suite"], p["task"], p["cell"], p["runner"], p["model"], p["target"]) for p in properties] == [
+        ("suite", "lookup", "agent/small/orders", "agent", "small", "orders"),
+        ("suite", "lookup", "agent/large/orders", "agent", "large", "orders"),
+    ]
+
+
+# --- where the suites are ------------------------------------------------------------------------------------------------------------
+
+
+def test_without_a_suite_the_suites_of_the_evals_directory_are_run_and_a_task_is_named_with_its_suite(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    write_suite(project, "evals/orders/lookup.yaml", tasks=[task("t", expect_tools=["orders.get_order"])])
+    write_suite(project, "evals/refunds.yaml", tasks=[task("t")])
+
+    result, report = report_of(project)
+
+    assert result.exit_code == 0, result.output
+    assert "mcph eval: 2 runs: 1 cell (agent/orders) x 2 tasks" in result.output
+    assert [(r["suite"], r["task"]) for r in report["results"]] == [("evals/orders/lookup", "t"), ("evals/refunds", "t")]
+    assert len({t.name for t in traces(project)}) == 2  # the same task id in two suites: two traces
+
+
+def test_the_suites_that_mcph_yaml_names_are_run_relative_to_it(project):
+    configure(project, runners={"agent": agent("--call", "get_order")}, suites=["checks/*.yaml", "single.yaml"])
+    write_suite(project, "checks/one.yaml", tasks=[task("a")])
+    write_suite(project, "checks/two.yml", tasks=[task("b")])  # a glob of *.yaml does not find a .yml
+    write_suite(project, "single.yaml", tasks=[task("c")])
+
+    _, report = report_of(project)
+
+    assert [(r["suite"], r["task"]) for r in report["results"]] == [("checks/one", "a"), ("single", "c")]
+
+
+def test_a_directory_that_is_given_is_searched_for_suites(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    write_suite(project, "elsewhere/deep/one.yaml", tasks=[task("a")])
+    write_suite(project, "elsewhere/.hidden/skipped.yaml", tasks=[task("b")])
+
+    result, report = report_of(project, str(project.root / "elsewhere"))
+
+    assert result.exit_code == 0, result.output
+    assert [(r["suite"], r["task"]) for r in report["results"]] == [("elsewhere/deep/one", "a")]
 
 
 # --- the files ------------------------------------------------------------------------------------------------------------
 
 
 def test_the_report_and_the_junit_xml_say_how_the_agent_was_run_and_what_it_answered(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent("--call", "get_order"), tasks=[task("lookup", prompt="Where is order 1042?")])
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, tasks=[task("lookup", prompt="Where is order 1042?")])
     report, junit = project.root / "report.json", project.root / "junit.xml"
 
     result = project.mcph("eval", suite, "--report", str(report), "--junit", str(junit))
@@ -188,7 +373,7 @@ def test_the_report_and_the_junit_xml_say_how_the_agent_was_run_and_what_it_answ
     entry = json.loads(report.read_text())["results"][0]
     run = entry["run"]
     assert run["prompt"] == "Where is order 1042?"
-    assert run["command"][0] == sys.executable and "{mcp_config}" in run["command"]  # as the suite has it
+    assert run["command"][0] == sys.executable and "{mcp_config}" in run["command"]  # as the file has it
     assert (run["exit_code"], run["timed_out"]) == (0, False) and run["duration_ms"] > 0
     assert run["answer"] == "answer: used get_order of 2 tools"
     assert "problem" not in run
@@ -203,8 +388,8 @@ def test_the_report_and_the_junit_xml_say_how_the_agent_was_run_and_what_it_answ
 
 
 def test_an_agent_that_fails_fails_agent_finished_with_the_end_of_what_it_wrote_to_stderr(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent("--mode", "fail"), tasks=[task()])
+    configure(project, runners={"agent": agent("--mode", "fail")})
+    suite = write_suite(project, tasks=[task()])
 
     result = project.mcph("eval", suite)
 
@@ -215,8 +400,8 @@ def test_an_agent_that_fails_fails_agent_finished_with_the_end_of_what_it_wrote_
 
 
 def test_an_agent_that_never_connects_has_an_empty_trace_and_the_checks_say_what_that_means(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent("--mode", "no-connect"), tasks=[task(expect_tools=["get_order"], answer={"contains": "never asked"})])
+    configure(project, runners={"agent": agent("--mode", "no-connect")})
+    suite = write_suite(project, tasks=[task(expect_tools=["get_order"], answer={"contains": "never asked"})])
 
     result = project.mcph("eval", suite)
 
@@ -228,9 +413,12 @@ def test_an_agent_that_never_connects_has_an_empty_trace_and_the_checks_say_what
 
 
 def test_an_agent_that_does_not_finish_in_time_is_stopped_with_the_server_it_started(project, tmp_path):
-    project.write_config(project.demo_server("orders", pid_file=tmp_path / "server.pid"))
-    pid_file = tmp_path / "agent.pid"
-    suite = write_suite(project, runner=agent("--call", "get_order", "--mode", "hang", "--pid-file", str(pid_file), timeout=6), tasks=[task()])
+    configure(
+        project,
+        servers=[project.demo_server("orders", pid_file=tmp_path / "server.pid")],
+        runners={"agent": agent("--call", "get_order", "--mode", "hang", "--pid-file", str(tmp_path / "agent.pid"), timeout=6)},
+    )
+    suite = write_suite(project, tasks=[task()])
     started = time.monotonic()
 
     result = project.mcph("eval", suite)
@@ -239,7 +427,7 @@ def test_an_agent_that_does_not_finish_in_time_is_stopped_with_the_server_it_sta
     assert result.exit_code == 1
     assert "did not finish in time" in result.output
     assert "FAIL   agent_finished: the command did not finish in 6 s and was stopped" in result.output
-    assert gone(int(pid_file.read_text()))
+    assert gone(int((tmp_path / "agent.pid").read_text()))
     assert gone(int((tmp_path / "server.pid").read_text()))
     (trace,) = traces(project)
     assert is_complete(read_trace(trace))  # the proxy was asked to stop, and ended its trace
@@ -247,9 +435,9 @@ def test_an_agent_that_does_not_finish_in_time_is_stopped_with_the_server_it_sta
 
 
 def test_a_program_that_the_agent_leaves_behind_is_stopped_after_it(project, tmp_path):
-    project.write_config(project.demo_server("orders"))
     child_file = tmp_path / "child.pid"
-    suite = write_suite(project, runner=agent("--call", "get_order", "--mode", "child", "--child-file", str(child_file)), tasks=[task()])
+    configure(project, runners={"agent": agent("--call", "get_order", "--mode", "child", "--child-file", str(child_file))})
+    suite = write_suite(project, tasks=[task()])
 
     result = project.mcph("eval", suite)
 
@@ -260,71 +448,143 @@ def test_a_program_that_the_agent_leaves_behind_is_stopped_after_it(project, tmp
 # --- what cannot start --------------------------------------------------------------------------------------------------------
 
 
-def test_a_suite_without_a_runner_cannot_run(project):
+def test_without_a_runner_in_mcph_yaml_nothing_can_run(project):
     project.write_config(project.demo_server("orders"))
 
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "the suite has no `runner`" in result.output
+    assert "there is no runner to run an agent with" in result.output
     assert traces(project) == []
+
+
+def test_several_runners_and_none_that_is_the_default_cannot_run_without_a_choice(project):
+    configure(project, runners={"a": agent(), "b": agent()})
+    suite = write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 2
+    assert "there are several runners and none is the default" in result.output
+    assert traces(project) == []
+
+
+def test_the_default_runner_is_the_one_that_mcph_yaml_names(project):
+    configure(project, runners={"a": agent("--mode", "fail"), "b": agent("--call", "get_order")}, runner="b")
+    suite = write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 0, result.output
+    assert "cell b/orders)" in result.output
+
+
+def test_a_runner_or_a_target_that_does_not_exist_is_refused_before_anything_is_run(project):
+    configure(project, runners={"agent": agent()})
+    suite = write_suite(project, tasks=[task()])
+
+    unknown_runner = project.mcph("eval", suite, "--runner", "ghost")
+    unknown_target = project.mcph("eval", suite, "--target", "billing")
+
+    assert unknown_runner.exit_code == 2
+    assert "'ghost' is not a runner of eval.runners in mcph.yaml (known: agent)" in unknown_runner.output
+    assert unknown_target.exit_code == 2
+    assert "the target 'billing' is not a server of mcph.yaml (known: orders, and gateway" in unknown_target.output
+    assert traces(project) == []
+
+
+def test_a_target_that_mcph_yaml_names_but_does_not_have_is_an_error_of_the_file(project):
+    configure(project, runners={"agent": agent()}, target="billing")
+
+    result = project.mcph("eval", write_suite(project, tasks=[task()]))
+
+    assert result.exit_code == 2
+    assert "eval: the target 'billing' is not a server of this file (known: orders, and gateway for all of them)" in result.output
 
 
 def test_a_task_without_a_prompt_cannot_be_run(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent(), tasks=[task("a"), {"id": "b"}])
+    configure(project, runners={"agent": agent()})
+    suite = write_suite(project, tasks=[task("a"), {"id": "b"}])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "there is nothing to ask the agent: the task b has no `prompt`" in result.output
+    assert "there is nothing to ask the agent: the task suite:b has no `prompt`" in result.output
     assert traces(project) == []  # nothing was run
 
 
-def test_a_suite_without_tasks_has_nothing_to_run(project):
-    project.write_config(project.demo_server("orders"))
+def test_suites_without_tasks_have_nothing_to_run(project):
+    configure(project, runners={"agent": agent()})
 
-    result = project.mcph("eval", write_suite(project, runner=agent()))
+    result = project.mcph("eval", write_suite(project))
 
-    assert result.exit_code == 2 and "the suite has no tasks to run" in result.output
+    assert result.exit_code == 2 and "the suites have no tasks to run" in result.output
+
+
+def test_a_task_that_no_suite_has_is_refused(project):
+    configure(project, runners={"agent": agent()})
+    suite = write_suite(project, tasks=[task("a")])
+
+    result = project.mcph("eval", suite, "--task", "b")
+
+    assert result.exit_code == 2
+    assert "the suites have no task 'b' (known: a)" in result.output
 
 
 def test_a_command_that_is_not_there_is_refused_before_anything_is_run(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner={"command": ["no-such-agent-program", "{mcp_config}"]}, tasks=[task()])
+    configure(project, runners={"agent": {"command": ["no-such-agent-program", "{mcp_config}"]}})
+    suite = write_suite(project, tasks=[task()])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "the command 'no-such-agent-program' was not found" in result.output
+    assert "the command 'no-such-agent-program' of the runner 'agent' was not found" in result.output
     assert traces(project) == []
 
 
-def test_a_target_that_is_not_a_server_of_mcph_yaml_is_refused(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner=agent(), target="billing", tasks=[task()])
+def test_a_model_that_a_command_wants_and_nothing_gives_is_refused_before_anything_is_run(project):
+    configure(project, runners={"agent": {"command": [sys.executable, str(FAKE_AGENT), "{mcp_config}", "--model", "{model}"]}})
+    suite = write_suite(project, tasks=[task()])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "the target 'billing' is not a server of" in result.output and "known: orders, and gateway" in result.output
+    assert "the runner 'agent' has {model} in its command, and no model is set for agent/orders" in result.output
+    assert traces(project) == []
 
 
-def test_a_command_that_never_uses_the_configuration_is_refused_when_the_suite_is_read(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner={"command": [sys.executable, "-c", "print(1)"]}, tasks=[task()])
+def test_there_are_no_suites_to_run_when_none_is_given_or_named_and_there_is_no_evals_directory(project):
+    configure(project, runners={"agent": agent()})
+
+    result = project.mcph("eval")
+
+    assert result.exit_code == 2
+    assert "there are no suites to run" in result.output and "no `evals` directory" in result.output
+
+
+def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(project):
+    configure(project, runners={"agent": agent()})
+    suite = write_suite(project, runner={"preset": "claude"}, tasks=[task()])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "the `command` never uses {mcp_config}" in result.output
+    assert "runner: not part of a suite" in result.output and "`eval:` section of mcph.yaml" in result.output
 
 
-def test_a_claude_command_without_strict_mcp_config_is_refused_when_the_suite_is_read(project):
-    project.write_config(project.demo_server("orders"))
-    suite = write_suite(project, runner={"command": ["claude", "-p", "{prompt}", "--mcp-config", "{mcp_config}"]}, tasks=[task()])
+def test_a_command_that_never_uses_the_configuration_is_an_error_of_mcph_yaml(project):
+    configure(project, runners={"agent": {"command": [sys.executable, "-c", "print(1)"]}})
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", write_suite(project, tasks=[task()]))
+
+    assert result.exit_code == 2
+    assert "eval.runners.agent: the `command` never uses {mcp_config}" in result.output
+
+
+def test_a_claude_command_without_strict_mcp_config_is_an_error_of_mcph_yaml(project):
+    configure(project, runners={"agent": {"command": ["claude", "-p", "{prompt}", "--mcp-config", "{mcp_config}"]}})
+
+    result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
     assert "runs `claude` without --strict-mcp-config" in result.output
@@ -332,12 +592,23 @@ def test_a_claude_command_without_strict_mcp_config_is_refused_when_the_suite_is
 
 
 def test_a_run_needs_the_mcph_yaml_that_names_the_servers(project):
-    suite = write_suite(project, runner=agent(), tasks=[task()])
+    suite = write_suite(project, tasks=[task()])
 
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
     assert "Config file not found" in result.output
+
+
+def test_the_choice_of_runners_is_only_for_running_tasks(project, tmp_path):
+    configure(project, runners={"agent": agent()})
+    trace = tmp_path / "t.jsonl"
+    trace.write_text("")
+
+    result = project.mcph("eval", "--trace", str(trace), "--runner", "agent", "--target", "orders")
+
+    assert result.exit_code == 2
+    assert "--runner, --target: only for running the tasks, not for checking a trace" in result.output
 
 
 # --- preset: claude, in a sandbox ----------------------------------------------------------------------------------------------
@@ -358,11 +629,13 @@ def fake_claude(tmp_path, monkeypatch):
 
 
 def claude_suite(project, **task_fields) -> str:
-    return write_suite(project, runner={"preset": "claude", "model": "haiku", "max_turns": 6, "max_budget_usd": 0.5}, tasks=[task(**task_fields)])
+    """The suite of one task, and an ``mcph.yaml`` with the claude preset (with the options that are tested)."""
+    runner = {"preset": "claude", "model": "haiku", "max_turns": 6, "max_budget_usd": 0.5}
+    configure(project, runners={"claude": runner})
+    return write_suite(project, tasks=[task(**task_fields)])
 
 
 def test_claude_is_run_in_the_sandbox_with_the_prompt_on_its_input_in_an_empty_directory(project, fake_claude, monkeypatch):
-    project.write_config(project.demo_server("orders"))
     monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order")
     monkeypatch.setenv("FAKE_CLAUDE_ANSWER", "Order 1042 is in transit.")
 
@@ -382,18 +655,29 @@ def test_claude_is_run_in_the_sandbox_with_the_prompt_on_its_input_in_an_empty_d
     assert Path(log["cwd"]).name.startswith("mcph-eval-") and not Path(log["cwd"]).exists()  # an empty directory, removed after
     assert "ran claude in " in result.output and ", 3 turns, $0.0123" in result.output
     assert "  answer: Order 1042 is in transit." in result.output
+    assert "mcph eval: 1 run: 1 cell (claude/orders) x 1 task; the runs of claude cost at most $0.50" in result.output
+
+
+def test_a_matrix_of_models_runs_claude_with_each_of_them(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order")
+    suite = claude_suite(project)
+
+    result, report = report_of(project, suite, "--model", "haiku,sonnet")
+
+    assert result.exit_code == 0, result.output
+    assert "2 runs: 2 cells (claude/orders, claude/sonnet/orders) x 1 task; the runs of claude cost at most $1.00" in result.output
+    commands = [r["run"]["command"] for r in report["results"]]
+    assert [c[c.index("--model") + 1] for c in commands] == ["haiku", "sonnet"]
+    assert [c["model"] for c in report["cells"]] == ["haiku", "sonnet"]  # haiku is the model of the runner: it is not in the id
 
 
 def test_the_report_says_what_the_agent_had_which_is_the_proof_of_the_sandbox(project, fake_claude, monkeypatch):
-    project.write_config(project.demo_server("orders"))
     monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order")
-    report = project.root / "report.json"
 
-    result = project.mcph("eval", claude_suite(project), "--report", str(report))
+    result, report = report_of(project, claude_suite(project))
 
     assert result.exit_code == 0, result.output
-    agent_facts = json.loads(report.read_text())["results"][0]["run"]["agent"]
-    assert agent_facts == {
+    assert report["results"][0]["run"]["agent"] == {
         "agent": "claude",
         "version": "9.9.9",
         "model": "fake-model",
@@ -405,7 +689,6 @@ def test_the_report_says_what_the_agent_had_which_is_the_proof_of_the_sandbox(pr
 
 
 def test_an_agent_that_has_a_server_of_the_users_is_stopped_before_it_acts_and_the_run_is_refused(project, fake_claude, monkeypatch, tmp_path):
-    project.write_config(project.demo_server("orders"))
     marker = tmp_path / "acted"
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "leak")
     monkeypatch.setenv("FAKE_CLAUDE_PAUSE", "30")  # what it would do next is far off: it has to be stopped before
@@ -423,7 +706,6 @@ def test_an_agent_that_has_a_server_of_the_users_is_stopped_before_it_acts_and_t
 
 
 def test_the_sandbox_that_cannot_be_checked_is_refused_too(project, fake_claude, monkeypatch):
-    project.write_config(project.demo_server("orders"))
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "no-init")
 
     result = project.mcph("eval", claude_suite(project))
@@ -433,7 +715,6 @@ def test_the_sandbox_that_cannot_be_checked_is_refused_too(project, fake_claude,
 
 
 def test_a_claude_that_could_not_connect_to_the_server_under_test_is_stopped_and_fails_agent_finished(project, fake_claude, monkeypatch, tmp_path):
-    project.write_config(project.demo_server("orders"))
     marker = tmp_path / "acted"
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "not-connected")
     monkeypatch.setenv("FAKE_CLAUDE_PAUSE", "30")
@@ -448,7 +729,6 @@ def test_a_claude_that_could_not_connect_to_the_server_under_test_is_stopped_and
 
 
 def test_a_claude_that_runs_out_of_turns_fails_agent_finished_and_has_no_answer(project, fake_claude, monkeypatch):
-    project.write_config(project.demo_server("orders"))
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "max-turns")
     monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order")
 
@@ -461,7 +741,6 @@ def test_a_claude_that_runs_out_of_turns_fails_agent_finished_and_has_no_answer(
 
 
 def test_a_claude_that_crashes_before_it_says_anything_fails_agent_finished_with_its_stderr(project, fake_claude, monkeypatch):
-    project.write_config(project.demo_server("orders"))
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "crash")
 
     result = project.mcph("eval", claude_suite(project))
@@ -472,10 +751,10 @@ def test_a_claude_that_crashes_before_it_says_anything_fails_agent_finished_with
 
 
 def test_without_claude_on_the_path_the_preset_cannot_run(project, monkeypatch, tmp_path):
-    project.write_config(project.demo_server("orders"))
+    suite = claude_suite(project)
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
 
-    result = project.mcph("eval", claude_suite(project))
+    result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "the command 'claude' was not found" in result.output
+    assert "the command 'claude' of the runner 'claude' was not found" in result.output
