@@ -1,4 +1,5 @@
 import json
+import re
 import textwrap
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -9,6 +10,7 @@ from mcph.cli import app
 
 runner = CliRunner()
 
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 GOLDEN = Path(__file__).parent / "trace" / "golden"
 GATEWAY = str(GOLDEN / "session_gateway.jsonl")
 BASIC = str(GOLDEN / "session_basic.jsonl")
@@ -317,5 +319,6 @@ def test_the_report_is_not_written_when_the_run_could_not_start(tmp_path):
 def test_the_help_has_the_options_for_the_files():
     result = eval_("--help")
 
+    output = ANSI.sub("", result.output)  # Typer forces colors when it detects GitHub Actions
     assert result.exit_code == 0
-    assert "--report" in result.output and "--junit" in result.output
+    assert "--report" in output and "--junit" in output
