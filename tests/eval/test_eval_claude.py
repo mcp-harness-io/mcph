@@ -1,6 +1,7 @@
 """The sandbox of ``preset: claude``: its command line, and the reading of what claude says it has."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,11 @@ def init_event(**fields) -> bytes:
         "tools": ["mcp__orders__get_order"],
         "mcp_servers": [{"name": "orders", "status": "connected", "source": "dynamic"}],
     }
+    return json.dumps({**event, **fields}).encode()
+
+
+def result_event(**fields) -> bytes:
+    event = {"type": "result", "subtype": "success", "is_error": False, "result": "ok", "num_turns": 1, "total_cost_usd": 0.001}
     return json.dumps({**event, **fields}).encode()
 
 
@@ -166,6 +172,33 @@ def test_a_server_that_only_has_the_name_of_the_server_under_as_a_prefix_is_not_
         output.feed(init_event(tools=["mcp__orders-extra__x"], mcp_servers=[{"name": "orders-extra", "status": "connected"}]))
 
 
+def test_a_tool_of_a_server_whose_name_starts_like_the_one_under_test_is_a_stranger():
+    output = ClaudeOutput("orders")
+
+    with pytest.raises(SandboxViolation, match=r"1 tools that are not of the server under test \(mcp__orders-extra__refund\)"):
+        output.feed(init_event(tools=["mcp__orders__get_order", "mcp__orders-extra__refund"]))  # no server but orders is listed
+
+
+def test_at_most_eight_of_the_tools_that_are_not_of_the_server_are_named():
+    names = [f"t{number}" for number in range(9)]
+
+    with pytest.raises(SandboxViolation) as eight:
+        ClaudeOutput("orders").feed(init_event(tools=["mcp__orders__a", *names[:8]]))
+    with pytest.raises(SandboxViolation) as nine:
+        ClaudeOutput("orders").feed(init_event(tools=["mcp__orders__a", *names]))
+
+    assert "8 tools that are not of the server under test (t0, t1, t2, t3, t4, t5, t6, t7)" in str(eight.value)
+    assert "9 tools that are not of the server under test (t0, t1, t2, t3, t4, t5, t6, t7, ...)" in str(nine.value)
+    assert "t8" not in str(nine.value)
+
+
+def test_an_entry_whose_name_is_not_text_is_a_stranger_and_is_shown_as_it_is():
+    entries = [{"name": "orders", "status": "connected"}, {"name": 42, "source": "user"}]
+
+    with pytest.raises(SandboxViolation, match=re.escape("{'name': 42, 'source': 'user'} (user)")):
+        ClaudeOutput("orders").feed(init_event(mcp_servers=entries))
+
+
 def test_a_server_that_is_listed_without_a_source_is_still_named():
     output = ClaudeOutput("orders")
 
@@ -201,6 +234,25 @@ def test_every_init_event_is_checked_not_only_the_first():
 
     with pytest.raises(SandboxViolation, match="jira"):
         output.feed(init_event(mcp_servers=[{"name": "jira"}, {"name": "orders", "status": "connected"}]))
+
+
+def test_the_last_result_is_the_one_that_counts():
+    output = ClaudeOutput("orders")
+    output.feed(init_event())
+    output.feed(result_event(result="first", num_turns=1))
+    output.feed(result_event(result="second", num_turns=2))
+
+    answer, problem, details = output.finish(0, killed=False)
+
+    assert (answer, problem, details["turns"]) == ("second", None, 2)
+
+
+def test_a_result_that_is_not_a_success_is_no_answer_though_it_does_not_say_it_is_an_error():
+    output = ClaudeOutput("orders")
+    output.feed(init_event())
+    output.feed(result_event(subtype="error_during_execution", is_error=False, result="partial"))
+
+    assert output.finish(0, killed=False)[:2] == (None, "claude ended without an answer (error_during_execution)")
 
 
 def test_the_first_event_is_the_one_the_details_come_from():

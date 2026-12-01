@@ -2,6 +2,8 @@
 
 import asyncio
 import os
+import signal
+import subprocess
 import sys
 import textwrap
 import time
@@ -329,3 +331,217 @@ def test_a_process_group_that_is_not_ours_to_signal_is_still_there(monkeypatch):
 
     assert agent._alive(12345) is True
     agent._signal(12345, 15)  # and asking it to stop is not an error
+
+
+# --- what a command prints: the edges ---------------------------------------------------------------------------------------------
+
+
+def test_a_line_as_long_as_a_big_tool_result_is_read(tmp_path):
+    finished = run(python("print('x' * 300_000)"), tmp_path)
+
+    assert finished.answer == "x" * 300_000 and finished.problem is None
+
+
+def test_what_a_command_prints_is_kept_as_its_answer_up_to_a_megabyte(tmp_path):
+    finished = run(python("for number in range(300): print('y' * 1000)"), tmp_path)
+
+    assert len(finished.answer.splitlines()) == 300
+
+
+def test_the_line_that_brings_the_answer_to_its_limit_is_the_last_one_kept(monkeypatch):
+    monkeypatch.setattr(agent, "ANSWER_LIMIT", 12)
+    output = TextOutput()
+
+    for line in (b"aaaaa\n", b"bbbbb\n", b"ccccc\n"):
+        output.feed(line)
+
+    assert output.finish(0, killed=False)[0] == "aaaaa\nbbbbb"
+
+
+def test_what_is_not_text_in_an_answer_is_replaced_and_does_not_fail_the_run(tmp_path):
+    finished = run(python("import sys; sys.stdout.buffer.write(b'caf\\xe9 ok\\n')"), tmp_path)
+
+    assert finished.answer == "caf\ufffd ok" and finished.problem is None
+
+
+def test_what_is_not_text_on_the_standard_error_is_replaced_and_does_not_fail_the_run(tmp_path):
+    finished = run(python("import sys; sys.stderr.buffer.write(b'caf\\xe9 broke\\n')"), tmp_path)
+
+    assert finished.stderr_tail == "caf\ufffd broke" and finished.problem is None
+
+
+def test_the_duration_is_how_long_the_command_took_in_milliseconds(tmp_path):
+    finished = run(python("import time; time.sleep(0.5)"), tmp_path)
+
+    assert 400 <= finished.duration_ms < 5000
+
+
+# --- stopped at once, and the way it is asked to ------------------------------------------------------------------------------------
+
+
+def test_a_command_that_runs_out_of_time_is_asked_to_stop_at_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "GROUP_PATIENCE", 8.0)  # what is left to end by itself would take this long
+    started = time.monotonic()
+
+    finished = run(python("import time; time.sleep(60)"), tmp_path, timeout=0.4)
+
+    assert finished.timed_out is True
+    assert time.monotonic() - started < 4
+
+
+def test_an_interrupted_run_kills_the_agent_at_once_even_when_it_ignores_the_request_to_stop(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "GROUP_PATIENCE", 8.0)
+    monkeypatch.setattr(agent, "STOP_PATIENCE", 8.0)
+    pids = tmp_path / "pid"
+    code = f"""
+        import os, signal, time
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        open({str(pids)!r}, "w").write(str(os.getpid()))
+        time.sleep(60)
+    """
+
+    async def interrupted() -> float:
+        task = asyncio.create_task(run_command(python(code), cwd=tmp_path, env=os.environ, timeout=60, output=TextOutput()))
+        while not (pids.exists() and pids.read_text()):
+            await asyncio.sleep(0.02)
+        started = time.monotonic()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return time.monotonic() - started
+
+    assert asyncio.run(interrupted()) < 4
+    assert gone(pid_of(pids))
+
+
+def test_a_violation_kills_the_agent_at_once_even_when_it_ignores_the_request_to_stop(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "STOP_PATIENCE", 4.0)
+    acted = tmp_path / "acted"
+    code = f"""
+        import signal, time
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        print("the first event", flush=True)
+        time.sleep(2.0)
+        open({str(acted)!r}, "w").write("the agent ran on")
+        time.sleep(60)
+    """
+
+    with pytest.raises(SandboxViolation):
+        run(python(code), tmp_path, timeout=3.0, output=Feeding(raises=SandboxViolation("too much")))
+
+    assert not acted.exists()
+
+
+def test_an_output_that_says_the_run_must_stop_asks_the_command_to_stop_and_does_not_kill_it(tmp_path):
+    marker = tmp_path / "marker"
+    code = f"""
+        import signal, sys, time
+        def asked(*_):
+            open({str(marker)!r}, "w").write("asked to stop")
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, asked)
+        print("ready", flush=True)
+        time.sleep(60)
+    """
+
+    finished = run(python(code), tmp_path, output=Feeding(raises=AgentStopped("it could not connect")))
+
+    assert finished.problem == "it could not connect"
+    assert marker.read_text() == "asked to stop"
+
+
+def test_a_line_that_is_too_long_to_read_asks_the_command_to_stop(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "LINE_LIMIT", 1000)
+    code = """
+        import signal, time
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        print('x' * 5000, flush=True)
+        time.sleep(60)
+    """
+
+    finished = run(python(code), tmp_path, timeout=3.0)
+
+    assert finished.problem == "the agent wrote a line of output that is too long to read"
+    assert finished.timed_out is False
+
+
+def test_a_command_that_ignores_the_request_to_stop_is_killed_when_it_has_had_its_time(tmp_path):
+    ready = tmp_path / "ready"
+    code = f"""
+        import signal, time
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        open({str(ready)!r}, "w").write("x")
+        time.sleep(60)
+    """
+
+    async def stopped() -> int | None:
+        process = await asyncio.create_subprocess_exec(
+            *python(code), stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+        )
+        try:
+            while not ready.exists():
+                await asyncio.sleep(0.02)
+            await agent._stop(process)
+            return process.returncode
+        finally:
+            agent._signal(process.pid, signal.SIGKILL)
+
+    assert asyncio.run(stopped()) == -signal.SIGKILL
+
+
+def test_a_program_left_behind_is_asked_to_stop_before_it_is_killed(tmp_path):
+    ready, outcome = tmp_path / "ready", tmp_path / "outcome"
+    child = f"""
+        import signal, sys, time
+        def asked(*_):
+            open({str(outcome)!r}, "w").write("asked to stop")
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, asked)
+        open({str(ready)!r}, "w").write("x")
+        time.sleep(60)
+    """
+    code = f"""
+        import pathlib, subprocess, sys, time
+        subprocess.Popen(
+            [sys.executable, "-c", {textwrap.dedent(child)!r}],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        while not pathlib.Path({str(ready)!r}).exists():
+            time.sleep(0.02)
+    """
+
+    run(python(code), tmp_path)
+
+    assert outcome.read_text() == "asked to stop"
+
+
+def test_a_process_group_is_alive_while_it_runs_and_not_when_it_has_ended():
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    try:
+        assert agent._alive(process.pid) is True
+    finally:
+        process.kill()
+        process.wait()
+
+    assert agent._alive(process.pid) is False
+
+
+# --- nothing is left ------------------------------------------------------------------------------------------------------------------
+
+
+def test_no_task_of_the_run_is_left_when_it_returns_though_a_program_still_holds_the_output(tmp_path):
+    code = """
+        import subprocess, sys
+        subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.0)"], start_new_session=True)
+        print("done", flush=True)
+    """
+
+    async def left() -> list:
+        await run_command(python(code), cwd=tmp_path, env=os.environ, timeout=20, output=TextOutput())
+        await asyncio.sleep(0.05)  # what was cancelled has time to end
+        remaining = [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
+        await asyncio.sleep(1.5)  # the program ends, and the pipes it held are closed while the loop still runs
+        return remaining
+
+    assert asyncio.run(left()) == []

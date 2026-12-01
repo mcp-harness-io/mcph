@@ -114,11 +114,10 @@ async def run_command(
 
     async def write_stdin() -> None:
         assert process.stdin is not None and stdin_text is not None
-        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):  # the command may end without reading it
             process.stdin.write(stdin_text.encode())
             await process.stdin.drain()
-        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
-            process.stdin.close()
+        process.stdin.close()
 
     async def read_stdout() -> None:
         nonlocal stopped, violation
@@ -227,8 +226,8 @@ async def _stop(process: asyncio.subprocess.Process) -> None:
 async def _reap(group: int) -> None:
     """Leave no process of the group behind: let them end, then ask, then kill."""
     for patience, signum in ((GROUP_PATIENCE, None), (STOP_PATIENCE, signal.SIGTERM), (STOP_PATIENCE, signal.SIGKILL)):
-        if signum is not None and _alive(group):
-            _signal(group, signum)
+        if signum is not None:
+            _signal(group, signum)  # (a group that is gone is no error)
         deadline = time.monotonic() + patience
         while _alive(group) and time.monotonic() < deadline:
             await asyncio.sleep(0.05)
