@@ -93,8 +93,8 @@ def http_upstream(monkeypatch):
     """Stand in for the connection to the server; records what it was asked for."""
     asked = {}
 
-    def fake_open(server, store, *, timeout, log):
-        asked.update(server=server, store=store, timeout=timeout, log=log)
+    def fake_open(server, store, *, timeout, log, base_dir=None):
+        asked.update(server=server, store=store, timeout=timeout, log=log, base_dir=base_dir)
         return HttpUpstream(client=None, secrets=("the-token",))  # type: ignore[arg-type]
 
     monkeypatch.setattr(configured, "open_http_upstream", fake_open)
@@ -109,6 +109,14 @@ def test_an_http_server_is_relayed_and_its_secrets_are_for_the_trace(tmp_path, h
     assert plan.upstream == Upstream(transport="http", name="docs", url="http://x/mcp")
     assert plan.secrets == ("the-token",)
     assert http_upstream["timeout"] == 9 and http_upstream["server"].name == "docs"
+
+
+def test_the_connection_is_prepared_with_the_directory_of_the_config_for_the_env_file_of_the_server(
+    tmp_path, http_upstream
+):
+    plan_for(http_server(), tmp_path)
+
+    assert http_upstream["base_dir"] == tmp_path
 
 
 def test_without_a_store_the_default_one_is_used(tmp_path, http_upstream):
@@ -158,7 +166,7 @@ def test_a_bearer_token_that_cannot_be_had_is_a_proxy_error(tmp_path, monkeypatc
 
 
 def test_a_connection_that_cannot_be_prepared_is_a_proxy_error_with_its_message(tmp_path, monkeypatch):
-    def refuse(server, store, *, timeout, log):
+    def refuse(server, store, *, timeout, log, base_dir=None):
         raise ServerError("the stored thing is unusable")
 
     monkeypatch.setattr(configured, "open_http_upstream", refuse)

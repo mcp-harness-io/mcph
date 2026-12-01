@@ -172,3 +172,66 @@ def test_without_auth_the_message_suggests_adding_auth(project, start_http_serve
         "authentication required: the server answered 401 "
         "(add `auth` to this server in mcph.yaml)"
     ) in result.output
+
+
+# --- the token in the env_file of the server -------------------------------------------------------------
+
+
+def check_with_env_file(project, url, monkeypatch, *, in_file, in_environment=None):
+    """Run doctor against ``url`` with the token in ``.env`` of the server, and perhaps in the environment too."""
+    if in_environment is None:
+        monkeypatch.delenv(VARIABLE, raising=False)
+    else:
+        monkeypatch.setenv(VARIABLE, in_environment)
+    (project.root / ".env").write_text(f"{VARIABLE}={in_file}\n")
+    entry = project.http_entry("docs", url, token_variable=VARIABLE)
+    entry["env_file"] = ".env"
+    project.write_config(entry)
+    return project.doctor()
+
+
+def test_a_token_that_is_only_in_the_env_file_of_the_server_lets_doctor_in(project, start_http_server, monkeypatch):
+    url = start_http_server(auth=1)
+
+    result = check_with_env_file(project, url, monkeypatch, in_file=SECRET)
+
+    assert result.exit_code == 0, result.output
+    assert re.search(r"docs\n +OK +connected in \d+ ms", result.output)
+    assert SECRET not in result.output
+
+
+def test_the_environment_wins_over_the_env_file_a_stale_file_does_not_hide_a_new_token(
+    project, start_http_server, monkeypatch
+):
+    url = start_http_server(auth=1)
+
+    result = check_with_env_file(project, url, monkeypatch, in_file="stale-token", in_environment=SECRET)
+
+    assert result.exit_code == 0, result.output
+    assert "stale-token" not in result.output
+
+
+def test_the_environment_wins_over_the_env_file_even_when_it_is_the_environment_that_is_wrong(
+    project, start_http_server, monkeypatch
+):
+    url = start_http_server(auth=1)
+
+    result = check_with_env_file(project, url, monkeypatch, in_file=SECRET, in_environment="not-a-valid-token")
+
+    assert result.exit_code == 1, result.output
+    assert f"ERROR  the server rejected the token in ${VARIABLE} (HTTP 401)" in result.output
+    assert "not-a-valid-token" not in result.output
+
+
+def test_a_token_that_is_nowhere_says_where_it_was_looked_for(project, start_http_server, monkeypatch):
+    url = start_http_server(auth=1)
+    monkeypatch.delenv(VARIABLE, raising=False)
+    (project.root / ".env").write_text("SOMETHING_ELSE=1\n")
+    entry = project.http_entry("docs", url, token_variable=VARIABLE)
+    entry["env_file"] = ".env"
+    project.write_config(entry)
+
+    result = project.doctor()
+
+    assert result.exit_code == 1, result.output
+    assert f"environment variable {VARIABLE} is not set, nor in .env (needed by auth.token)" in result.output

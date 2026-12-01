@@ -388,6 +388,25 @@ def test_a_client_of_either_revision_gets_through_with_a_bearer_token(bearer_ent
     assert tool_names(project, "docs", mode=mode, **{VARIABLE: SECRET}) == ["get_order", "list_orders"]
 
 
+def test_a_bearer_token_that_is_only_in_the_env_file_of_the_entry_is_sent_to_a_client_without_variables(
+    project, start_http_server, served, monkeypatch
+):
+    """The case of a GUI client: it starts the proxy without the variables of your shell."""
+    monkeypatch.delenv(VARIABLE, raising=False)
+    (project.root / ".env").write_text(f"{VARIABLE}={SECRET}\n")
+    entry = project.http_entry("docs", start_http_server(auth=1), token_variable=VARIABLE)
+    entry["env_file"] = ".env"
+    project.write_config(entry)
+    client = served("docs")  # nothing about the token in its environment
+
+    handshake(client)
+    called = client.request(2, "tools/call", {"name": "get_order", "arguments": {}})
+
+    assert called["result"]["content"][0]["text"] == "get_order called"
+    assert client.finish() == 0
+    assert SECRET not in client.stderr and SECRET not in client.trace.read_text()  # hidden, wherever it came from
+
+
 def test_a_wrong_bearer_token_is_explained_to_the_client(bearer_entry, served):
     client = served("docs", env={VARIABLE: "not-a-valid-token"})
 

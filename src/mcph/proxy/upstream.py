@@ -201,22 +201,24 @@ def open_http_upstream(
     *,
     timeout: float,
     log: Callable[[str], None] = say,
+    base_dir: Path | None = None,
 ) -> HttpUpstream:
     """Prepare the connection to an ``http`` server of ``mcph.yaml``.
 
     Called before the relay's event loop exists (the stored login is read in a short one
-    of its own).
+    of its own). ``base_dir`` is the directory of ``mcph.yaml``, which the ``env_file`` of
+    the server is relative to.
 
     Raises :class:`~mcph.mcp_client.ServerError` if its bearer token cannot be had (the
-    variable is not set, or does not hold a usable token): that cannot change while the
-    proxy runs. A login that is missing or has expired can, so it is not checked here:
+    variable is set neither in the environment nor in the ``env_file``, or does not hold a
+    usable token): that cannot change while the proxy runs. A login that is missing or has expired can, so it is not checked here:
     the first request that needs it is answered with what to do.
     """
     auth: httpx2.Auth | None = None
     stored_auth: StoredTokenAuth | None = None
     secrets: list[str] = []
     if isinstance(server.auth, BearerAuthConfig):
-        token = _read_token(server)
+        token = _read_token(server, base_dir)
         assert token is not None
         auth = BearerAuth(token)
         secrets.append(token)

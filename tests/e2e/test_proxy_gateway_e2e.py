@@ -479,6 +479,24 @@ def test_a_bearer_token_is_sent_to_the_server_that_needs_it_and_is_hidden_in_the
     assert sent[-1].redacted >= 1 and sent[-1].payload["params"]["arguments"]["note"] == "***"
 
 
+def test_a_bearer_token_that_is_only_in_the_env_file_of_its_entry_is_used_by_the_gateway(
+    project, tmp_path, start_http_server, gateway, monkeypatch
+):
+    monkeypatch.delenv(VARIABLE, raising=False)
+    (project.root / ".env").write_text(f"{VARIABLE}={SECRET}\n")
+    billing = project.http_entry("billing", start_http_server(auth=1, tools="get_order,pay"), token_variable=VARIABLE)
+    billing["env_file"] = ".env"
+    project.write_config(project.demo_server("orders"), billing)
+    client = gateway()  # without the variable
+    handshake(client)
+
+    called = client.request(3, "tools/call", {"name": "billing_pay", "arguments": {}})
+
+    assert called["result"]["content"][0]["text"] == "pay called"
+    assert client.finish() == 0
+    assert SECRET not in client.trace.read_text() and SECRET not in client.stderr
+
+
 def test_a_wrong_bearer_token_stops_the_gateway_with_the_reason(project, tmp_path, start_http_server):
     url = start_http_server(auth=1)
     project.write_config(project.demo_server("orders"), project.http_entry("billing", url, token_variable=VARIABLE))

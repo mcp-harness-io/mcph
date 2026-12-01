@@ -42,12 +42,13 @@ servers:
   - name: docs
     transport: http
     url: http://localhost:8080/mcp
+    env_file: .env             # where ${DOCS_TOKEN} is looked for if the environment does not have it
     auth:                      # optional: send a bearer token
       type: bearer
       token: ${DOCS_TOKEN}     # the token comes from this environment variable
 ```
 
-A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)). The bearer token of an `http` server is written the same way: `token: ${DOCS_TOKEN}`.
+A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)). The bearer token of an `http` server is written the same way: `token: ${DOCS_TOKEN}`, and its own `env_file` is where mcph looks for the variable when the environment it runs in does not have it, which is the case for a client that starts mcph without your shell's variables.
 
 Then check them:
 
@@ -188,7 +189,7 @@ The traffic is passed on byte for byte, in both directions: the proxy changes no
 ```
 
 - **A `stdio` server** is run as above, byte for byte, with the `command` and `args` of the entry, in the directory of `mcph.yaml`, and with its environment: the minimal one plus `env_file` and `env`, as `mcph doctor run` starts it. A client that has none of your shell's variables still gets them from `mcph.yaml` and your `.env`.
-- **An `http` server** is reached over Streamable HTTP with the `auth` of the entry. With none, nothing is sent. With `type: bearer`, the token is `token: ${NAME}` from the environment *of the proxy*: a client that does not have your shell's variables needs the variable in its own `env` setting, and if it is not set the proxy stops with a message before anything starts. With `type: oauth`, run `mcph auth login NAME` first: the proxy sends the stored token and renews it with its refresh token whenever it has expired, also in the middle of a session. A login made or renewed in another terminal is used at once.
+- **An `http` server** is reached over Streamable HTTP with the `auth` of the entry. With none, nothing is sent. With `type: bearer`, the token is `token: ${NAME}` from the environment *of the proxy* or, if that does not have it, from the `env_file` of the entry: a client that does not have your shell's variables needs nothing in its own `env` setting when the entry has an `env_file` with the variable, and if it is set nowhere the proxy stops with a message before anything starts. With `type: oauth`, run `mcph auth login NAME` first: the proxy sends the stored token and renews it with its refresh token whenever it has expired, also in the middle of a session. A login made or renewed in another terminal is used at once.
 - **The relay is transparent.** There is one session at the server for the whole session of the client, and the messages go through as they are, including the server's own requests to the client (sampling, roots, elicitation). The trace says `reserialized`: the messages are parsed and sent on again, so the HTTP details are the proxy's.
 - **A server that is down, or refuses a request, is answered, never waited on.** The client gets an error that says why and what to do, and the same text goes to stderr: `mcph proxy: cannot reach http://localhost:8080: ConnectError: All connection attempts failed`, `mcph proxy: not logged in (run `mcph auth login docs`)`, `mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)`.
 - **It ends** when the client closes its input, after the server has answered what is still open (at most five seconds, so that `echo request | mcph proxy --server docs` gets its answer), and the session at the server is ended properly. A SIGINT, SIGTERM or SIGHUP ends it at once. The exit code is `0`, or `128 + N` for a signal, or the server's own for a `stdio` server.
@@ -414,10 +415,11 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
   - `name`: unique; letters, digits, `_` and `-`.
   - `transport`: `stdio` or `http`.
   - `command`, `args` (`stdio`): how to start the server.
-  - `env`, `env_file` (`stdio`, optional): the server's environment variables (see [Environment variables of a server](#environment-variables-of-a-server)).
+  - `env` (`stdio`, optional): the server's environment variables, in which `${NAME}` takes a variable.
+  - `env_file` (optional): dotenv files that hold variables, for a `stdio` server to get and for an `http` server (with a bearer token) to take the variables of its `${...}` from (see [Environment variables of a server](#environment-variables-of-a-server)).
   - `url` (`http`): the Streamable HTTP endpoint of a server you have already started, such as `http://localhost:8080/mcp`. mcph does not start it.
   - `auth` (`http`, optional), one of:
-    - `type: bearer` and `token`, a reference such as `${DOCS_TOKEN}` to the environment variable that holds the bearer token (the same references as in `env` values, so it can also sit in other text). mcph takes the token from its own environment, never from the YAML: a token written there is refused. It is sent as `Authorization: Bearer ...` to the server's URL only, and never printed. In YAML's `{...}` style put it in quotes: `auth: {type: bearer, token: "${DOCS_TOKEN}"}`. Earlier versions wrote this as `token_env: DOCS_TOKEN`, which is now an error that says what to write instead.
+    - `type: bearer` and `token`, a reference such as `${DOCS_TOKEN}` to the environment variable that holds the bearer token (the same references as in `env` values, so it can also sit in other text). mcph takes the token from its own environment or, if that does not have the variable, from the `env_file` of the server, never from the YAML: a token written there is refused. It is sent as `Authorization: Bearer ...` to the server's URL only, and never printed. In YAML's `{...}` style put it in quotes: `auth: {type: bearer, token: "${DOCS_TOKEN}"}`. Earlier versions wrote this as `token_env: DOCS_TOKEN`, which is now an error that says what to write instead.
     - `type: oauth`, optional `scopes` and optional `ignore_issuer_trailing_slash`: sign in through the browser with `mcph auth login <server>` (see [OAuth login](#oauth-login)).
   - `primary`: optional `true` for the server you are developing (at most one).
 - `extends`: optional list of the packs whose rules doctor uses: a directory or `builtin:<name>` (see [Rules and packs](#rules-and-packs)). Without any pack there is no rule; `builtin:core` has the rules that ship with mcph.
@@ -428,9 +430,9 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
 
 ### Environment variables of a server
 
-A `stdio` server starts with a minimal environment (`HOME`, `PATH`, ...), so your shell's variables, API keys included, do not reach it by themselves. There are two ways to give it what it needs, and you can use both.
+A `stdio` server starts with a minimal environment (`HOME`, `PATH`, ...), so your shell's variables, API keys included, do not reach it by themselves. The bearer token of an `http` server is a variable too. There are two ways to give a server what it needs, and you can use both.
 
-**From the environment mcph runs in**, with `${NAME}` in an `env` value:
+**From the environment mcph runs in**, with `${NAME}` in an `env` value (or in a `token`):
 
 ```yaml
 servers:
@@ -448,10 +450,17 @@ servers:
 $ API_KEY=abc123 mcph doctor run
 ```
 
-**From a dotenv file**, with `env_file`, so the secrets never touch `mcph.yaml`:
+**From a dotenv file**, with `env_file`, so the secrets never touch `mcph.yaml`. Every server has files of its own, and an `http` server with a bearer token can have one too:
 
 ```yaml
+  - name: orders
+    # ...
     env_file: .env             # or a list of files: [base.env, local.env]
+  - name: docs
+    transport: http
+    url: https://docs.example.com/mcp
+    env_file: docs.env         # the variables that ${...} in the token may use
+    auth: {type: bearer, token: "${DOCS_TOKEN}"}
 ```
 
 ```ini
@@ -460,7 +469,8 @@ API_KEY=abc123
 LOG_LEVEL=DEBUG
 ```
 
-- `${NAME}` is replaced by the variable `NAME` of the environment mcph runs in. It can sit in other text (`Bearer ${TOKEN}`), `$$` is a literal `$`, and a variable that is not set is an error that names it. Values are never printed. In YAML's `{...}` style, put the value in quotes: `env: {API_KEY: "${API_KEY}"}`.
-- `env_file` is a path, or a list of paths, relative to the directory of `mcph.yaml` (`~` and absolute paths work). It uses dotenv syntax (`KEY=value`, `#` comments, quotes, `export KEY=value`) and nothing in it is expanded. It usually holds secrets, so keep it out of Git with `.gitignore`. It is read when the server starts; a file that is missing is an error for that server.
-- Where a variable is set twice, the one in the file wins over `env`, and a later file wins over an earlier one. An `env` entry that a file overrides is not evaluated, so `API_KEY: ${API_KEY}` is no error when `.env` has an `API_KEY`. It also means that a stale `.env` beats a variable you export in your shell.
+- `${NAME}` is replaced by the variable `NAME` of the environment mcph runs in and, if that does not have it, by the variable `NAME` of the `env_file` files of the entry. It can sit in other text (`Bearer ${TOKEN}`), `$$` is a literal `$`, and a variable that is set nowhere is an error that names it and the files that were looked in. Values are never printed. In YAML's `{...}` style, put the value in quotes: `env: {API_KEY: "${API_KEY}"}`.
+- `env_file` is a path, or a list of paths, relative to the directory of `mcph.yaml` (`~` and absolute paths work). It uses dotenv syntax (`KEY=value`, `#` comments, quotes, `export KEY=value`) and nothing in it is expanded. It usually holds secrets, so keep it out of Git with `.gitignore`. It is read when the server starts (for an `http` server, when mcph reads its token); a file that is missing is an error for that server.
+- **The precedence is the one of Docker Compose.** For `${...}` the environment wins over the files: a key or a token that you export beats the one in `.env`, which is only used when the environment does not have the variable, so a stale `.env` cannot hide a new value. For a `stdio` server the `env` entries win over the variables of the files (as `environment:` wins over `env_file:` in Compose), and a later file wins over an earlier one. A variable of a file that `env` does not name is passed on as it is.
+- An `http` server has no process to give variables to: its `env_file` only holds what the `${...}` of its bearer token may use, so it is an error without `auth: {type: bearer}`.
 - This is for the servers in `mcph.yaml`. `mcph proxy -- <command>` passes its own environment on to the server unchanged: give that server its variables in the client's own `env` setting.

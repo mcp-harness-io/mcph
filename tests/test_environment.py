@@ -6,13 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from mcph.config import StdioServerConfig
+from mcph.config import BearerAuthConfig, HttpServerConfig, StdioServerConfig
 from mcph.environment import (
     EnvError,
     check_references,
     expand,
+    file_variables,
     process_environment,
     read_env_file,
+    reference_variables,
     server_environment,
     variables,
 )
@@ -24,6 +26,16 @@ def server(env=None, env_file=()) -> StdioServerConfig:
         transport="stdio",
         command="uv",
         env=env or {},
+        env_file=list(env_file),
+    )
+
+
+def http_server(env_file=()) -> HttpServerConfig:
+    return HttpServerConfig(
+        name="docs",
+        transport="http",
+        url="http://localhost:8080/mcp",
+        auth=BearerAuthConfig(type="bearer", token="${DOCS_TOKEN}"),
         env_file=list(env_file),
     )
 
@@ -225,28 +237,73 @@ def test_the_variables_of_a_file_are_added(tmp_path):
     assert result == {"LOG_LEVEL": "WARNING", "API_KEY": "from-file", "OTHER": "2"}
 
 
-def test_a_variable_in_the_file_wins_over_env(tmp_path):
-    write(tmp_path, ".env", "LOG_LEVEL=DEBUG\n")
+def test_an_env_entry_wins_over_the_same_variable_in_a_file(tmp_path):
+    """As ``environment`` wins over ``env_file`` in Docker Compose."""
+    write(tmp_path, ".env", "LOG_LEVEL=DEBUG\nOTHER=2\n")
     entry = server(env={"LOG_LEVEL": "WARNING", "API_KEY": "${API_KEY}"}, env_file=[".env"])
 
     result = server_environment(entry, tmp_path, {"API_KEY": "k"})
 
-    assert result == {"LOG_LEVEL": "DEBUG", "API_KEY": "k"}
+    assert result == {"LOG_LEVEL": "WARNING", "OTHER": "2", "API_KEY": "k"}
 
 
-def test_an_env_entry_that_a_file_overrides_is_not_evaluated(tmp_path):
+def test_the_environment_wins_over_the_file_for_a_reference_and_the_value_is_what_the_server_gets(tmp_path):
+    """As the shell wins over ``.env`` for ``${...}`` in Docker Compose."""
+    write(tmp_path, ".env", "API_KEY=stale\n")
+    entry = server(env={"API_KEY": "${API_KEY}"}, env_file=[".env"])
+
+    assert server_environment(entry, tmp_path, {"API_KEY": "fresh"}) == {"API_KEY": "fresh"}
+
+
+def test_a_reference_that_only_the_file_can_satisfy_is_taken_from_the_file(tmp_path):
+    write(tmp_path, ".env", "SECRET=from-file\n")
+    entry = server(env={"API_KEY": "${SECRET}", "TWICE": "${SECRET}-${SECRET}"}, env_file=[".env"])
+
+    result = server_environment(entry, tmp_path, {})
+
+    assert result == {"SECRET": "from-file", "API_KEY": "from-file", "TWICE": "from-file-from-file"}
+
+
+def test_a_file_variable_is_passed_on_as_it_is_the_environment_does_not_override_it(tmp_path):
+    write(tmp_path, ".env", "OTHER=2\n")
+
+    result = server_environment(server(env_file=[".env"]), tmp_path, {"OTHER": "from the shell"})
+
+    assert result == {"OTHER": "2"}  # the environment is where references look, not what the server gets
+
+
+def test_every_env_entry_is_evaluated_even_when_the_file_has_that_variable(tmp_path):
     write(tmp_path, ".env", "API_KEY=from-file\n")
-    entry = server(env={"API_KEY": "${API_KEY}"}, env_file=[".env"])  # not set in the environment
+    entry = server(env={"API_KEY": "${NOT_ANYWHERE}"}, env_file=[".env"])
 
-    assert server_environment(entry, tmp_path, {}) == {"API_KEY": "from-file"}
+    with pytest.raises(EnvError, match=r"environment variable NOT_ANYWHERE is not set, nor in \.env \(needed by env\.API_KEY\)"):
+        server_environment(entry, tmp_path, {})
 
 
-def test_other_env_entries_are_still_evaluated_and_say_what_is_missing(tmp_path):
+def test_a_variable_that_is_set_nowhere_says_where_it_was_looked_for(tmp_path):
     write(tmp_path, ".env", "API_KEY=from-file\n")
     entry = server(env={"API_KEY": "${API_KEY}", "TOKEN": "${TOKEN}"}, env_file=[".env"])
 
-    with pytest.raises(EnvError, match=r"environment variable TOKEN is not set \(needed by env\.TOKEN\)"):
+    with pytest.raises(EnvError, match=r"environment variable TOKEN is not set, nor in \.env \(needed by env\.TOKEN\)"):
         server_environment(entry, tmp_path, {})
+
+
+def test_every_file_is_named_when_there_are_several(tmp_path):
+    write(tmp_path, "base.env", "A=1\n")
+    write(tmp_path, "local.env", "B=2\n")
+    entry = server(env={"TOKEN": "${TOKEN}"}, env_file=["base.env", "local.env"])
+
+    with pytest.raises(EnvError, match=r"is not set, nor in base\.env or local\.env \(needed by env\.TOKEN\)"):
+        server_environment(entry, tmp_path, {})
+
+
+def test_without_a_file_the_message_is_the_one_it_always_was(tmp_path):
+    entry = server(env={"TOKEN": "${TOKEN}"})
+
+    with pytest.raises(EnvError) as excinfo:
+        server_environment(entry, tmp_path, {})
+
+    assert str(excinfo.value) == "environment variable TOKEN is not set (needed by env.TOKEN)"
 
 
 def test_a_later_file_wins_over_an_earlier_one(tmp_path):
@@ -297,6 +354,47 @@ def test_a_missing_file_is_reported_with_its_full_path(tmp_path):
         server_environment(server(env_file=["missing.env"]), tmp_path, {})
 
     assert str(excinfo.value) == f"env_file {tmp_path / 'missing.env'} does not exist"
+
+
+# --- what the references of an entry may refer to ---------------------------------------------------
+
+
+def test_the_references_of_an_entry_without_files_refer_to_the_environment_only(tmp_path):
+    assert reference_variables(http_server(), tmp_path, {"A": "1"}) == {"A": "1"}
+
+
+def test_the_references_of_an_http_entry_refer_to_the_environment_and_then_to_its_files(tmp_path):
+    write(tmp_path, ".env", "DOCS_TOKEN=from-file\nONLY_IN_FILE=f\n")
+
+    sources = reference_variables(http_server(env_file=[".env"]), tmp_path, {"DOCS_TOKEN": "from-env", "ONLY_IN_ENV": "e"})
+
+    assert sources["DOCS_TOKEN"] == "from-env"  # the environment wins
+    assert sources["ONLY_IN_FILE"] == "f" and sources["ONLY_IN_ENV"] == "e"
+    assert "NOWHERE" not in sources
+
+
+def test_the_environment_of_this_process_is_what_references_refer_to_by_default(tmp_path, monkeypatch):
+    write(tmp_path, ".env", "DOCS_TOKEN=from-file\n")
+    monkeypatch.setenv("DOCS_TOKEN", "from the process")
+
+    assert reference_variables(http_server(env_file=[".env"]), tmp_path)["DOCS_TOKEN"] == "from the process"
+
+
+def test_a_file_of_an_http_entry_that_is_missing_is_reported_with_its_full_path(tmp_path):
+    with pytest.raises(EnvError) as excinfo:
+        reference_variables(http_server(env_file=["missing.env"]), tmp_path, {})
+
+    assert str(excinfo.value) == f"env_file {tmp_path / 'missing.env'} does not exist"
+
+
+def test_the_files_of_an_entry_are_read_relative_to_the_directory_of_the_config_and_a_later_file_wins(tmp_path):
+    (tmp_path / "config").mkdir()
+    write(tmp_path / "config", "base.env", "A=base\nB=base\n")
+    write(tmp_path / "config", "local.env", "B=local\n")
+
+    result = file_variables(http_server(env_file=["config/base.env", "config/local.env"]), tmp_path)
+
+    assert result == {"A": "base", "B": "local"}
 
 
 # --- the whole environment of a server that mcph starts -----------------------------------------

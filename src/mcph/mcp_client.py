@@ -7,7 +7,6 @@ changes stay contained here.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import tempfile
 import time
@@ -31,7 +30,7 @@ from mcph.config import (
     ServerConfig,
     StdioServerConfig,
 )
-from mcph.environment import EnvError, expand, server_environment, variables
+from mcph.environment import EnvError, expand, reference_variables, server_environment, variables
 from mcph.oauth_refresh import REFRESH_MARGIN_SECONDS, RefreshError, refresh
 from mcph.token_store import StoredToken, TokenStore, TokenStoreError
 
@@ -122,7 +121,7 @@ async def snapshot_server(
 ) -> ServerSnapshot:
     """Check a server of either transport; ``cwd`` is where stdio servers run."""
     if isinstance(server, HttpServerConfig):
-        return await snapshot_http_server(server, timeout=timeout)
+        return await snapshot_http_server(server, timeout=timeout, base_dir=cwd)
     return await snapshot_stdio_server(server, cwd=cwd, timeout=timeout)
 
 
@@ -173,12 +172,15 @@ async def snapshot_http_server(
     *,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     store: TokenStore | None = None,
+    base_dir: Path | None = None,
 ) -> ServerSnapshot:
     """Connect to a running Streamable HTTP server, handshake and list its tools.
 
     mcph does not start or stop the server. If the server has ``auth``, a bearer
     token is sent with every request: read from the environment variable the
-    config names, or, for ``type: oauth``, the token ``mcph auth login`` stored in
+    config names (or, if that is not set, from the ``env_file`` of the server, which
+    is relative to ``base_dir``, the directory of ``mcph.yaml``), or, for
+    ``type: oauth``, the token ``mcph auth login`` stored in
     ``store`` (refreshed first if it has expired or is about to, when the login
     left a refresh token). It never appears in an error. Raises
     :class:`ServerError` if the token is missing or expired and cannot be
@@ -188,7 +190,7 @@ async def snapshot_http_server(
     carries what the server advertises (:attr:`ServerError.auth`).
     """
     try:
-        token = await _resolve_token(server, store or TokenStore(), timeout)
+        token = await _resolve_token(server, store or TokenStore(), timeout, base_dir)
     except ServerError as error:
         if isinstance(server.auth, OAuthAuthConfig):
             # Not logged in (or the login is unusable): ask the server what it needs,
@@ -213,12 +215,15 @@ async def snapshot_http_server(
 
 
 async def _resolve_token(
-    server: HttpServerConfig, store: TokenStore, timeout: float = DEFAULT_TIMEOUT_SECONDS
+    server: HttpServerConfig,
+    store: TokenStore,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    base_dir: Path | None = None,
 ) -> str | None:
     """The token to send to ``server``, or ``None`` if it has no ``auth``."""
     if isinstance(server.auth, OAuthAuthConfig):
         return await read_stored_token(server, store, timeout)
-    return _read_token(server)
+    return _read_token(server, base_dir)
 
 
 async def read_stored_token(
@@ -253,12 +258,18 @@ async def read_stored_token(
     return stored.access_token
 
 
-def _read_token(server: HttpServerConfig) -> str | None:
-    """The bearer token of the server's ``auth.token``, or ``None`` if it has none."""
+def _read_token(server: HttpServerConfig, base_dir: Path | None = None) -> str | None:
+    """The bearer token of the server's ``auth.token``, or ``None`` if it has none.
+
+    The variables it refers to come from the environment of this process and, if that does
+    not have them, from the ``env_file`` of the server (relative to ``base_dir``, by default the
+    current directory).
+    """
     if not isinstance(server.auth, BearerAuthConfig):
         return None
     try:
-        value = expand(server.auth.token, os.environ, where="auth.token")
+        sources = reference_variables(server, base_dir or Path.cwd())
+        value = expand(server.auth.token, sources, where="auth.token", files=server.env_file)
     except EnvError as exc:
         raise ServerError(str(exc)) from exc
     token = value.strip()

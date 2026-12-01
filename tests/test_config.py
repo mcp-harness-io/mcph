@@ -432,19 +432,60 @@ def test_env_file_must_be_a_name_or_a_list_of_names(tmp_path, value):
     assert "servers[0].env_file" in message
 
 
-def test_an_http_server_has_no_env_file(tmp_path):
+HTTP_BEARER = """\
+servers:
+  - name: docs
+    transport: http
+    url: http://localhost:8080/mcp
+    auth: {type: bearer, token: "${DOCS_TOKEN}"}
+"""
+
+
+def test_an_http_server_with_a_bearer_token_can_have_an_env_file(tmp_path):
+    config = load(tmp_path, HTTP_BEARER + "    env_file: .env\n")
+
+    assert config.servers[0].env_file == [".env"]
+
+
+def test_an_http_server_can_have_a_list_of_env_files_like_a_stdio_server(tmp_path):
+    config = load(tmp_path, HTTP_BEARER + "    env_file: [base.env, ~/local.env]\n")
+
+    assert config.servers[0].env_file == ["base.env", "~/local.env"]
+
+
+def test_an_http_server_has_no_env_file_unless_it_is_given_one(tmp_path):
+    assert load(tmp_path, HTTP_BEARER).servers[0].env_file == []
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("''", "a file name must not be empty"),
+        ("[.env, .env]", "'.env' is listed twice"),
+        ("5", "env_file"),
+    ],
+    ids=["empty name", "listed twice", "not a name"],
+)
+def test_the_env_file_of_an_http_server_is_checked_like_that_of_a_stdio_server(tmp_path, value, message):
+    assert message in error_for(tmp_path, HTTP_BEARER + f"    env_file: {value}\n")
+
+
+@pytest.mark.parametrize(
+    "auth",
+    [
+        "",
+        "    auth: {type: oauth}\n",
+    ],
+    ids=["no auth", "oauth"],
+)
+def test_an_env_file_of_an_http_server_that_has_no_bearer_token_is_an_error_that_says_what_it_is_for(tmp_path, auth):
     message = error_for(
         tmp_path,
-        """\
-        servers:
-          - name: docs
-            transport: http
-            url: http://localhost:8080/mcp
-            env_file: .env
-        """,
+        "servers:\n  - name: docs\n    transport: http\n    url: http://localhost:8080/mcp\n" + auth + "    env_file: .env\n",
     )
 
-    assert "servers[0].env_file: Extra inputs are not permitted" in message
+    assert "servers[0]: env_file holds the variables of a bearer token" in message
+    assert "`auth: {type: bearer, token: ${NAME}}`" in message
 
 
 def test_references_in_env_values_are_accepted_without_looking_them_up(tmp_path):
