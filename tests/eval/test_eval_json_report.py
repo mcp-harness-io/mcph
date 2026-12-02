@@ -7,14 +7,33 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from result_builders import STARTED, cell, failed, off, passed, record, result, runs, skipped, varied_results
+from result_builders import (
+    NOTES,
+    ORDER_HANDLING,
+    STARTED,
+    cell,
+    failed,
+    off,
+    passed,
+    record,
+    result,
+    runs,
+    scored,
+    skipped,
+    unjudged,
+    varied_results,
+)
 
 from mcph import __version__
 from mcph.eval import (
     SCHEMA_VERSION,
     CheckSettings,
+    CriterionVerdict,
     EvalError,
+    Judgment,
+    Need,
     Repetition,
+    Rubric,
     RunReport,
     Verdict,
     build_run_report,
@@ -24,7 +43,9 @@ from mcph.eval import (
     read_run_report,
     report_json_schema,
     report_results,
+    score_rubric,
 )
+from mcph.eval.score import EVIDENCE
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 SCHEMA_FILE = Path(__file__).parents[2] / "docs" / "run-report.schema.json"
@@ -699,3 +720,165 @@ def test_a_run_that_the_report_has_no_outcome_for_is_an_error():
 
     with pytest.raises(EvalError, match=r"a run of the task 'cancel-after-shipping' in the cell 'sonnet/orders', and no outcome for it"):
         report_results(RunReport.model_validate(data))
+
+
+# --- rubrics --------------------------------------------------------------------------------------------------------------------------
+
+NOT_MET, CANNOT_TELL = CriterionVerdict.NOT_MET, CriterionVerdict.CANNOT_TELL
+
+
+def checks_of(*checks):
+    return written(result(*checks))["results"][0]["checks"]
+
+
+def test_a_rubric_that_failed_has_its_score_its_threshold_the_problems_and_every_criterion():
+    (entry,) = checks_of(scored(grounded=NOT_MET, reads_before_writes=NOT_MET))
+
+    assert entry == {
+        "id": "rubric.order-handling",
+        "verdict": "fail",
+        "problems": [
+            "score 0.25, at least 0.70 asked",
+            "grounded (required): not met. evidence for grounded",
+            "reads_before_writes: not met. evidence for reads_before_writes",
+        ],
+        "score": 0.25,
+        "threshold": 0.7,
+        "criteria": [
+            {"id": "states_outcome", "weight": 2, "verdict": "met", "evidence": "evidence for states_outcome"},
+            {"id": "grounded", "weight": 4, "required": True, "verdict": "not_met", "evidence": "evidence for grounded"},
+            {"id": "reads_before_writes", "weight": 2, "verdict": "not_met", "evidence": "evidence for reads_before_writes"},
+        ],
+    }
+
+
+def test_a_rubric_that_passed_has_a_score_and_criteria_and_no_problems():
+    (entry,) = checks_of(scored())
+
+    assert entry["verdict"] == "pass" and entry["score"] == 1.0
+    assert "problems" not in entry and "reason" not in entry
+    assert [c["verdict"] for c in entry["criteria"]] == ["met", "met", "met"]
+
+
+def test_the_problems_in_the_report_have_the_evidence_cut_to_a_line_and_the_criteria_have_all_of_it():
+    long = "wrong " * 100
+    judgments = {c.id: Judgment(NOT_MET if c.id == "grounded" else CriterionVerdict.MET, long) for c in ORDER_HANDLING.criteria}
+
+    (entry,) = checks_of(score_rubric("order-handling", ORDER_HANDLING, judgments))
+
+    assert [c["evidence"] for c in entry["criteria"]] == [long, long, long]
+    assert len(entry["problems"][1]) == len("grounded (required): not met. ") + EVIDENCE
+
+
+def test_a_rubric_that_only_measures_has_no_threshold_and_a_criterion_that_counts_nothing_is_still_there():
+    (entry,) = checks_of(scored("notes", NOTES, polite=NOT_MET))
+
+    assert "threshold" not in entry
+    assert entry["score"] == 0.5 and [c["weight"] for c in entry["criteria"]] == [1, 1]
+
+
+def test_only_a_required_criterion_says_so_and_a_weight_keeps_the_form_it_was_written_in():
+    rubric = Rubric.model_validate(
+        {"criteria": [{"id": "a", "question": "q", "weight": 2}, {"id": "b", "question": "q", "weight": 0.5, "required": True}]}
+    )
+
+    (entry,) = checks_of(scored("r", rubric))
+
+    assert entry["criteria"] == [
+        {"id": "a", "weight": 2, "verdict": "met", "evidence": "evidence for a"},
+        {"id": "b", "weight": 0.5, "required": True, "verdict": "met", "evidence": "evidence for b"},
+    ]
+    assert '"weight": 2,' in format_run_report(build_run_report([result(scored("r", rubric))], now=NOW))  # not 2.0
+
+
+def test_a_criterion_that_was_not_asked_has_the_reason_and_one_that_the_judge_could_not_tell_has_the_evidence():
+    (entry,) = checks_of(scored(states_outcome=CANNOT_TELL, missing={Need.PROMPT: "no prompt"}))
+
+    assert entry["verdict"] == "pass" and entry["score"] == 1.0
+    assert entry["criteria"][0] == {"id": "states_outcome", "weight": 2, "verdict": "cannot_tell", "evidence": "evidence for states_outcome"}
+
+    (entry,) = checks_of(scored(missing={Need.ANSWER: "the agent gave no answer"}))
+
+    assert entry["verdict"] == "skipped" and entry["reason"] == "the required criterion grounded could not be decided"
+    assert entry["criteria"][0] == {"id": "states_outcome", "weight": 2, "verdict": "skipped", "reason": "the agent gave no answer"}
+    assert entry["criteria"][1]["required"] is True and "evidence" not in entry["criteria"][1]
+
+
+def test_a_rubric_that_nothing_answered_has_no_score_in_the_report():
+    rubric = NOTES.model_copy(update={"criteria": [c.model_copy(update={"needs": [Need.ANSWER]}) for c in NOTES.criteria]})
+
+    (entry,) = checks_of(scored("notes", rubric, missing={Need.ANSWER: "no answer"}))
+
+    assert entry["verdict"] == "skipped" and "score" not in entry
+    assert [c["verdict"] for c in entry["criteria"]] == ["skipped", "skipped"]
+
+
+def test_a_rubric_that_was_left_off_has_only_the_reason():
+    assert checks_of(unjudged("order-handling")) == [{"id": "rubric.order-handling", "verdict": "off", "reason": "not judged: --no-judge"}]
+
+
+def test_a_check_that_is_no_rubric_has_no_score_threshold_or_criteria():
+    (entry,) = checks_of(passed("a"))
+
+    assert not {"score", "threshold", "criteria"} & set(entry)
+
+
+def test_a_rubric_counts_as_one_check_in_the_counts():
+    report = written(result(passed("a"), scored(grounded=NOT_MET), scored("notes", NOTES), unjudged("tone"), skipped("s", "why")))
+
+    assert report["results"][0]["counts"] == {"passed": 2, "failed": 1, "skipped": 1, "off": 1}
+    assert report["results"][0]["passed"] is False
+
+
+def test_a_rubric_reads_back_into_the_result_it_was():
+    checks = (
+        scored(grounded=NOT_MET, reads_before_writes=NOT_MET),
+        scored(states_outcome=CANNOT_TELL),
+        scored(missing={Need.ANSWER: "a recorded trace has no answer"}),
+        scored("notes", NOTES, polite=NOT_MET),
+        unjudged("tone"),
+    )
+    built = build_run_report([result(*checks)], now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    (back,) = report_results(read)
+    assert back.checks == checks
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_a_rubric():
+    data = written(result(scored(grounded=NOT_MET)))
+    data["results"][0]["checks"][0]["extra"] = 1
+    data["results"][0]["checks"][0]["criteria"][0]["extra"] = 1
+
+    read = RunReport.model_validate(data)
+
+    assert read.results[0].checks[0].criteria[0].id == "states_outcome"
+
+
+def test_a_verdict_of_a_criterion_that_is_not_known_is_refused():
+    data = written(result(scored()))
+    data["results"][0]["checks"][0]["criteria"][0]["verdict"] = "maybe"
+
+    with pytest.raises(ValidationError, match="verdict"):
+        RunReport.model_validate(data)
+
+
+def test_a_report_of_an_older_mcph_that_has_no_rubrics_reads_as_before():
+    data = written(result(passed("a"), failed("b", "x")))
+
+    read = RunReport.model_validate(data)
+
+    assert [(c.score, c.threshold, c.criteria) for c in read.results[0].checks] == [(None, None, None)] * 2
+    assert report_results(read)[0].checks[1].problems == ("x",)
+
+
+def test_the_schema_has_the_score_the_threshold_and_the_criteria_of_a_check():
+    schema = report_json_schema()
+
+    assert {"score", "threshold", "criteria"} <= set(schema["$defs"]["CheckEntry"]["properties"])
+    assert set(schema["$defs"]["CheckEntry"]["required"]) == {"id", "verdict"}
+    assert set(schema["$defs"]["CriterionEntry"]["required"]) == {"id", "weight", "verdict"}
+    assert schema["$defs"]["CriterionVerdict"]["enum"] == ["met", "not_met", "cannot_tell", "skipped"]
+

@@ -25,7 +25,7 @@ from typing import Any
 from mcph.config import Config
 from mcph.eval.agent import Output, TextOutput, run_command
 from mcph.eval.cell import Cell
-from mcph.eval.checks import Subject
+from mcph.eval.checks import Subject, require_judge
 from mcph.eval.claude import ClaudeOutput, claude_command
 from mcph.eval.codex import CodexOutput, codex_command, toml_value
 from mcph.eval.config import GATEWAY, SuiteConfig
@@ -125,6 +125,8 @@ class Plan:
     runs: tuple[Run, ...]
     targets: Mapping[str, Target]
     """The target of each name that a cell has."""
+    no_judge: bool = False
+    """The rubrics of the tasks are left off (``--no-judge``): they are listed as off and do not count."""
 
     def describe(self) -> str:
         """What is about to happen, in a line, and what the runs of ``claude`` can cost at most."""
@@ -154,15 +156,17 @@ def plan_run(
     targets: Sequence[str] = (),
     repeat: int | None = None,
     task_id: str | None = None,
+    no_judge: bool = False,
 ) -> Plan:
     """The runs for every task of ``suites`` (or the one named) in every cell of the matrix of each.
 
     ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite, and ``repeat``
     the number of times that every task is run, whatever the task and its suite say (otherwise a task is
-    run as often as it says itself, or as its suite does). Raises :class:`EvalError` when a suite file
-    cannot be read, there is nothing to run, a task has no prompt, a runner cannot work (its program is
-    not on this machine, or it wants a model that nothing gives it), or a target cannot be had. Nothing
-    has been started then.
+    run as often as it says itself, or as its suite does). A task that names rubrics is refused, unless
+    ``no_judge`` leaves them off. Raises :class:`EvalError` when a suite file cannot be read, there is
+    nothing to run, a task has no prompt or needs a judge, a runner cannot work (its program is not on
+    this machine, or it wants a model that nothing gives it), or a target cannot be had. Nothing has been
+    started then.
     """
     servers = [server.name for server in config.servers]
     planned: list[tuple[SuiteFile, list[Cell], SuiteConfig]] = []
@@ -180,6 +184,8 @@ def plan_run(
         raise EvalError(f"{names} {has} no tasks to run")
     if without := [f"{name}:{task.id}" for name, tasks in tasks_of.items() for task in tasks if task.prompt is None]:
         raise EvalError(f"there is nothing to ask the agent: the task {', '.join(without)} has no `prompt`")
+    if not no_judge:
+        require_judge((name, task) for name, tasks in tasks_of.items() for task in tasks)
     cells_to_run = [cell for suite, cells, _ in planned if tasks_of[suite.name] for cell in cells]
     commands = {cell: _command_of(cell) for cell in cells_to_run}
     needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
@@ -190,7 +196,7 @@ def plan_run(
                 times = repeat or task.repeat or entry.repeat
                 required = entry.pass_rate if task.pass_rate is None else task.pass_rate
                 runs += [Run(cell, suite, task, commands[cell], Repetition(index, times, required)) for index in range(1, times + 1)]
-    return Plan(tuple(runs), needed)
+    return Plan(tuple(runs), needed, no_judge)
 
 
 def plan_prompt(
@@ -276,7 +282,7 @@ async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) 
         label += f" ({run.repetition.index} of {repeats})" if repeats > 1 else ""
         progress(f"{label}: running {Path(run.command[0]).name}")
         name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}" + (f"-r{run.repetition.index}" if repeats > 1 else "")
-        result = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name))
+        result = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name), plan.no_judge)
         record = result.run
         assert record is not None
         progress(f"{label}: done in {record.duration_ms / 1000:.1f} s" + (f" ({record.problem})" if record.problem else ""))
@@ -284,7 +290,7 @@ async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) 
     return results
 
 
-async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> TraceResult:
+async def _run_task(config: Config, run: Run, target: Target, trace: Path, no_judge: bool = False) -> TraceResult:
     task, runner = run.task, run.cell.runner_settings
     assert task.prompt is not None
     with tempfile.TemporaryDirectory(prefix="mcph-eval-") as directory:
@@ -338,6 +344,7 @@ async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> Tr
         suite=run.suite.name,
         cell=run.cell,
         repetition=run.repetition,
+        no_judge=no_judge,
     )
 
 

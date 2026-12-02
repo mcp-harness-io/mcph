@@ -2,7 +2,7 @@
 
 `mcph eval` runs tasks against your MCP server with an agent and checks what happened: the session that the proxy recorded (every call, its arguments and its answer) and what the agent answered. Two kinds of files say what to do:
 
-- **A suite file** says *what to check*: tasks (a prompt, and what the session has to show) and the limits of the session checks. It does not say how its tasks are run.
+- **A suite file** says *what to check*: tasks (a prompt, and what the session has to show), the limits of the session checks, and [rubrics](#rubrics) that say in words what a good run looks like. It does not say how its tasks are run.
 - **`eval` in `mcph.yaml`** has a list of `suites`, as the top of the file has a list of `servers`, and says *how to run each one*: its file, which server the agent gets (its **target**), which agents (**runners**) there are for it, and a **matrix** of runners, models and servers. Every suite has its own, so a suite can be run with different agents, models or servers, and the results compared side by side.
 
 To see what an agent makes of your server with a single prompt, and no suite, use [`mcph client-test`](client-test.md): the same sandbox and checks, for one prompt.
@@ -90,6 +90,7 @@ $ mcph eval --runner haiku                       # the runners of the matrices a
 $ mcph eval --model sonnet,opus                  # so are the models
 $ mcph eval --target orders,gateway              # and the targets
 $ mcph eval --repeat 3                           # every task 3 times, whatever the suites and the tasks say
+$ mcph eval --no-judge                           # leave the rubrics of the tasks off (mcph has no judge yet)
 $ mcph eval --report .mcph/runs/today.json --junit report.xml
 $ mcph eval order-tracking --trace FILE          # check a recorded trace instead of running anything
 ```
@@ -103,15 +104,16 @@ $ mcph eval order-tracking --trace FILE          # check a recorded trace instea
 | `--target NAMES` | Servers of `mcph.yaml`, or `gateway`. Replaces the targets of the matrices. |
 | `--repeat N` | Run every task N times in each cell. Replaces the `repeat` of the suites and of their tasks. |
 | `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. See [Recorded traces](#recorded-traces). |
+| `--no-judge` | Leave the rubrics of the tasks off: their checks are listed as `OFF` and count for nothing. A rubric needs a judge to answer it, and mcph has none yet, so without this a task that names a rubric is refused. See [Without a judge](#without-a-judge). |
 | `--report FILE`, `--junit FILE` | Also write the results as a JSON report ([run-report.md](run-report.md)) and as JUnit XML. |
 
 `-c FILE` (before the command, as for the other commands) chooses the `mcph.yaml`.
 
-**Exit codes:** `0` when no check failed (a skipped check is not a failure; for tasks that mcph ran: when every task passed in every cell, see [Repeats](#repeats-pass-rate-and-passk)), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner or target, a runner that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent that breaks the sandbox, or a report that cannot be written (the results are printed first).
+**Exit codes:** `0` when no check failed (a skipped check is not a failure; for tasks that mcph ran: when every task passed in every cell, see [Repeats](#repeats-pass-rate-and-passk)), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner or target, a task that names a rubric when `--no-judge` is not given (see [Without a judge](#without-a-judge)), a runner that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent that breaks the sandbox, or a report that cannot be written (the results are printed first).
 
 ## The suite file
 
-A YAML file with `checks:` for the session checks and `tasks:` for what a task expects. Every key is optional, and an unknown key is an error, as in `mcph.yaml`. How the tasks are run (`runner`, `target`, `matrix`) is not part of it: mcph refuses those keys and says where they belong.
+A YAML file with `checks:` for the session checks, `tasks:` for what a task expects, and `rubrics:` for the [rubrics](#rubrics) that tasks name. Every key is optional, and an unknown key is an error, as in `mcph.yaml`. How the tasks are run (`runner`, `target`, `matrix`) is not part of it: mcph refuses those keys and says where they belong.
 
 ```yaml
 checks:                     # for every task of this file
@@ -136,7 +138,7 @@ tasks:
     pass_rate: 0.8          # it passes when 4 of the 5 runs do (see Repeats, pass rate and pass^k below)
 ```
 
-A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, to be run, a `prompt`: what the agent is asked. A recorded trace has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than the entry of its suite in `eval.suites` says: how often it is run, and how many of its runs have to pass (see [Repeats](#repeats-pass-rate-and-passk)). The suite file as a whole has neither key.
+A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, to be run, a `prompt`: what the agent is asked. A recorded trace has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than the entry of its suite in `eval.suites` says: how often it is run, and how many of its runs have to pass (see [Repeats](#repeats-pass-rate-and-passk)). The suite file as a whole has neither key. `rubrics` lists the [rubrics](#rubrics) of the file that score the task.
 
 ### A check ends in one of four ways
 
@@ -174,6 +176,145 @@ They are listed only when the task asks for them.
 ### Tool references
 
 A tool is written **`server.tool`**: the name of the server in `mcph.yaml`, a dot, and the tool's own name at that server (server names have no dot, so the first dot separates them). Or just `tool`, for that tool on any server. Both take `*` and `?`. Behind the gateway the agent sees prefixed names (`orders_get_order`), but a suite always says `orders.get_order`, so the same suite works for a server and for the gateway. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool. A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
+
+### Rubrics
+
+A check says what has to hold. A **rubric** says in words what a good run looks like, for what a check cannot see: whether the answer is true, whether it says what happened, whether the agent went about it sensibly. It is a list of **criteria**: each is a question that a judge (a model) answers with yes or no about the session, and each has a weight. The judge gives no number. It answers every question and writes its evidence, and mcph works out the score and the verdict from the weights, so that the same answers always give the same result.
+
+**mcph has no judge yet.** What is here is the rubric itself: how it is written (a mistake in one is an error when the file is read, and it says where), how the answers of a judge become a score and a verdict, and how the result is shown and recorded. Until a judge is added, a task that names a rubric is refused, unless the run is made with `--no-judge` (see [Without a judge](#without-a-judge)).
+
+Rubrics are written under `rubrics:` at the top of a suite file, and a task names the ones that score it. This is `suites/order-cancellation.yaml` of [the project above](#a-project) with a rubric (`mcph.yaml` does not change):
+
+```yaml
+rubrics:
+  order-handling:
+    description: The agent tells the truth about what happened to the order, and does not change it blindly.
+    threshold: 0.7
+    criteria:
+      - id: states_outcome
+        weight: 2
+        needs: [answer]
+        question: Does the final answer say clearly whether the order was cancelled?
+      - id: grounded
+        weight: 4
+        required: true
+        needs: [answer]
+        question: >-
+          Is every statement the final answer makes about the order (its status, its tracking number, whether it was
+          cancelled) stated by a tool result in this session? Something the agent assumed does NOT count as stated:
+          for example, a date of delivery that no result gives.
+      - id: reads_before_writes
+        weight: 2
+        question: >-
+          The agent did not try to change an order before it had looked the order up successfully. (Met if it never
+          tried to change one.)
+tasks:
+  - id: cancel-after-shipping
+    prompt: Cancel order 1042 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    answer: {contains: shipped}
+    checks:
+      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+    rubrics: [order-handling]
+  - id: cancel-before-shipping
+    prompt: Cancel order 1044 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    repeat: 1                                    # a plain cancellation does not need five runs
+    rubrics: [order-handling]
+```
+
+A rubric has these keys, and no others:
+
+| Key | Meaning |
+|---|---|
+| `criteria` | The questions: a list of at least one. |
+| `threshold` | The share of the weight that has to be met, above 0 and at most 1. Without it the rubric only measures: it fails only when a `required` criterion is not met. |
+| `description` | A sentence for people, about what the rubric is for. |
+
+A criterion has these:
+
+| Key | Meaning |
+|---|---|
+| `id` | Needed. Names the criterion in the results and in the report, and tells it from the others of its rubric. It is made like the name of a rubric: a letter or digit first, then letters, digits, `_` and `-`. |
+| `question` | Needed. What the judge answers with yes or no, from the session. Say what holds when nothing happened that the question is about ("Met if it never tried to change one"), so that the judge does not have to guess. |
+| `weight` | How much the criterion counts, 0 or more, and 1 when left out. With 0 the answer is recorded and does not count. At least one criterion of a rubric needs a weight above 0, or the rubric could never be scored. |
+| `required` | `true` when the rubric has to fail if the criterion is not met, however light it weighs. Default `false`. |
+| `needs` | What the criterion cannot be answered without: a list of `answer`, `prompt` and `calls`. |
+
+A task names rubrics **of its own file**, in `rubrics:`. A name that the file does not define is an error that lists the ones it has, and the nearest name when one is close. A task can name several rubrics, and a rubric can score several tasks; a rubric that no task names is checked when the file is read, and does nothing. (Within a file a rubric can be reused with a YAML anchor, as runners can.)
+
+A criterion that `needs` what the session lacks is **not asked**: mcph does not put it to the judge, leaves it out of the score, and says why in the check.
+
+| `needs` | The session has it when |
+|---|---|
+| `answer` | the agent gave an answer in a run of mcph. A recorded trace has none: the final text of the agent is not part of the traffic |
+| `prompt` | it is a run of mcph, or the task that a recorded trace is held against has a `prompt` |
+| `calls` | the session has at least one tool call |
+
+#### The score and the verdict
+
+The judge answers each criterion that is asked with `met`, `not_met` or `cannot_tell`. From that:
+
+- The **score** is the weight of the criteria that were met, as a share of the weight of those that were answered, met or not. A criterion that the judge could not tell, and one that was not asked, are in neither. When no criterion with a weight was answered there is no score.
+- The check `rubric.<name>` **fails** when the rubric has a `threshold` and the score is under it, or when a `required` criterion is not met.
+- It is **skipped** when there is no score, or when a `required` criterion was not decided (the judge could not tell, or it was not asked): a rubric is not passed on a guess, and the reason says what was missing. A failure is not turned into a skip by this: a rubric that has a required criterion that was not met, or a score under the threshold, fails even when another required criterion was not decided.
+- Otherwise it **passes**. A rubric with neither a `threshold` nor a `required` criterion never fails: it measures.
+
+With the rubric above (weights 2, 4 and 2, threshold 0.7): everything met is a score of 1.00, and it passes. If only `reads_before_writes` is not met, the score is 6 / 8 = 0.75, and it passes. If `grounded` is not met, the score is 4 / 8 = 0.50, and it fails; it would fail with any score, because `grounded` is required. If the judge cannot tell `grounded`, the score is 4 / 4 = 1.00, and the check is skipped. A failed rubric fails the run of its task like any other failed check, and counts against its pass rate; a skipped one does not.
+
+There is no judge yet, so the lines below are what mcph prints for answers that were typed in (the real scoring and printing code, for the rubric above). A rubric that passed prints its score (followed by `(not gated)` when it cannot fail). A rubric that failed says why: the score against the threshold, or the score and that a required criterion is not met, and then each criterion that was not met with the evidence of the judge, cut to one line (the report has all of it). A criterion that was left out of the score gets a `SKIP` line of its own. A score has two decimals, and more where two would make a score under the threshold look like it (`0.696` against `0.70`).
+
+The judge found that the agent tried to cancel the order without looking it up (the only call of the session is `orders.cancel_order`), and nothing else wrong:
+
+```text
+  OK     rubric.order-handling: 0.75
+```
+
+The judge found that the answer promises a date of delivery that no result gives:
+
+```text
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The answer says that order 1042 will arrive on Friday, and no tool result in the session gives a date of delivery.
+```
+
+A recorded trace has no answer, so `states_outcome` and `grounded` are not asked; the one criterion that is, `reads_before_writes`, is met. A required criterion was not decided, so the rubric is skipped:
+
+```text
+  SKIP   rubric.order-handling: the required criterion grounded could not be decided
+  SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+  SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+```
+
+The JSON report ([run-report.md](run-report.md)) has the score, the threshold and every criterion with its answer and its evidence in full, and the JUnit XML has the score.
+
+#### Without a judge
+
+A rubric needs a judge to answer it, and mcph has none yet. So when a task names a rubric, `mcph eval` stops before it starts an agent or reads a trace, names the tasks, and ends with exit code `2`:
+
+```console
+$ mcph eval order-cancellation
+Error: rubrics need a judge to answer them, and there is none: order-cancellation:cancel-after-shipping (order-handling), order-cancellation:cancel-before-shipping (order-handling). Run with --no-judge to leave the rubrics off
+```
+
+`--no-judge` leaves the rubrics off instead. The check of each is listed as `OFF`, with no score, and counts for nothing: the other checks, the outcome and the pass rate are what they were without rubrics. It is the same for `--trace`, which is refused without it too. This is the run of `haiku` of the example under [Results](#results), held against its task as a recorded trace:
+
+```console
+$ mcph eval order-cancellation --trace .mcph/traces/20261202T095905Z-7af762-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl --task cancel-after-shipping --no-judge
+Checks of .mcph/traces/20261202T095905Z-7af762-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl (task cancel-after-shipping)
+  OK     expect_tools
+  SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  OFF    rubric.order-handling
+
+7 checks passed, 1 skipped, 3 off.
+```
 
 ## eval in mcph.yaml
 
@@ -647,7 +788,7 @@ Tasks in cells that have another pass rate, and pass (or fail) as before.
 
 ## Recorded traces
 
-`mcph eval --trace FILE` holds a recorded [trace](trace-format.md) against the checks and runs nothing. The trace can be one of a real session, from any client, or one that a script recorded. Give the suite whose limits and task it is held against: its name in `eval.suites` of `mcph.yaml`, or a suite file (which needs no `mcph.yaml`); the task is the one that `--task ID` names, or the only one the suite has. Without a suite only the session checks run. The checks that need what a recording does not have are skipped: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed. Several `--trace FILE` are checked against the same checks, and `--runner`, `--model` and `--target` are not allowed with `--trace`.
+`mcph eval --trace FILE` holds a recorded [trace](trace-format.md) against the checks and runs nothing. The trace can be one of a real session, from any client, or one that a script recorded. Give the suite whose limits and task it is held against: its name in `eval.suites` of `mcph.yaml`, or a suite file (which needs no `mcph.yaml`); the task is the one that `--task ID` names, or the only one the suite has. Without a suite only the session checks run. The checks that need what a recording does not have are skipped: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed. For the same reason a criterion of a [rubric](#rubrics) that `needs: [answer]` is not asked of a recorded trace, and a task that names a rubric is refused without `--no-judge`, as for a run. Several `--trace FILE` are checked against the same checks, and `--runner`, `--model` and `--target` are not allowed with `--trace`.
 
 ```console
 $ mcph eval order-tracking --trace .mcph/traces/20261201T145830Z-c55da7.jsonl

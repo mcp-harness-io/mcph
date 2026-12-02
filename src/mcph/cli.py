@@ -812,6 +812,14 @@ def eval(
             show_default=False,
         ),
     ] = None,
+    no_judge: Annotated[
+        bool,
+        typer.Option(
+            "--no-judge",
+            help="Leave the rubrics of the tasks off: they are listed as OFF and do not count. A rubric needs a "
+            "judge to answer it, so without this a task that names one is refused.",
+        ),
+    ] = False,
     report: Annotated[
         Path | None,
         typer.Option(
@@ -850,6 +858,11 @@ def eval(
     else, not your own MCP servers. The preset `codex` runs `codex exec`
     the same way, as far as codex lets mcph check what it has.
 
+    A task may name rubrics of its suite file: weighted yes/no criteria
+    that a judge answers, giving a score. mcph has no judge to give them
+    yet, so --no-judge leaves the rubrics off (listed as OFF); without it
+    a task that names one is refused before anything runs.
+
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed (when every task passed in every cell, if
@@ -869,7 +882,7 @@ def eval(
             if len(given) > 1:
                 raise EvalError("a trace is held against one suite: give one name or one file")
             suite, suite_name = _suite_to_hold(ctx, given[0]) if given else (None, None)
-            results = check_traces(trace, suite, task, suite_name=suite_name)
+            results = check_traces(trace, suite, task, suite_name=suite_name, no_judge=no_judge)
         else:
             config = _load_config_or_exit(ctx)
             plan = plan_run(
@@ -880,6 +893,7 @@ def eval(
                 targets=_names(target),
                 repeat=repeat,
                 task_id=task,
+                no_judge=no_judge,
             )
             typer.echo(f"mcph eval: {plan.describe()}", err=True)
             results = run_plan(config, plan, progress=lambda message: typer.echo(f"mcph eval: {message}", err=True))

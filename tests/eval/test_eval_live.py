@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from mcph.config import Config, load_config
-from mcph.eval import EvalError, Suite, Task
+from mcph.eval import EvalError, Suite, Task, Verdict
 from mcph.eval import live
 from mcph.eval.agent import Finished, TextOutput
 from mcph.eval.claude import ClaudeOutput
@@ -20,7 +20,7 @@ from mcph.eval.live import Target, chosen_suites, fill, plan_run, target_of
 from mcph.trace import TraceWriter, Upstream, analyze, check_trace, is_complete, read_trace
 
 COMMAND = {"command": ["agent", "{mcp_config}"]}
-FILE_KEYS = ("checks", "tasks")
+FILE_KEYS = ("checks", "rubrics", "tasks")
 
 
 def config_of(tmp_path, *names: str, **suites: dict) -> Config:
@@ -834,6 +834,58 @@ def test_a_plan_has_the_tasks_as_they_were_in_the_suite(tmp_path, agent_on_path)
     (run,) = plan_of(config).runs
 
     assert run.task == Task(id="a", prompt="x", max_tool_calls=3)
+
+
+# --- the rubrics of the tasks -----------------------------------------------------------------------------------------------------------
+
+
+RUBRIC = {"criteria": [{"id": "grounded", "question": "Is every statement stated by a tool result?"}]}
+
+
+def test_a_task_that_names_a_rubric_is_refused_before_anything_else_is_looked_at(tmp_path):
+    # no `agent` on the path: the refusal comes before the runners are looked at
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "rubrics": {"r": RUBRIC}, "tasks": [task_with("a", rubrics=["r"]), task_with("b")]},
+        two={"runners": {"a": COMMAND}, "rubrics": {"q": RUBRIC}, "tasks": [task_with("c", rubrics=["q"])]},
+    )
+
+    with pytest.raises(EvalError) as caught:
+        plan_of(config)
+
+    assert str(caught.value) == (
+        "rubrics need a judge to answer them, and there is none: one:a (r), two:c (q). Run with --no-judge to leave the rubrics off"
+    )
+
+
+def test_only_the_tasks_that_are_run_need_a_judge(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "rubrics": {"r": RUBRIC}, "tasks": [task_with("a", rubrics=["r"]), task_with("b")]})
+
+    assert [run.task.id for run in plan_of(config, task_id="b").runs] == ["b"]
+    with pytest.raises(EvalError, match=r"there is none: s:a \(r\)"):
+        plan_of(config, task_id="a")
+
+
+def test_with_no_judge_the_plan_is_made_and_says_so(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "rubrics": {"r": RUBRIC}, "tasks": [task_with("a", rubrics=["r"])]})
+
+    plan = plan_of(config, no_judge=True)
+
+    assert plan.no_judge is True and [run.task.rubrics for run in plan.runs] == [["r"]]
+    assert plan_of(config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})).no_judge is False
+
+
+def test_the_rubrics_of_a_run_are_listed_as_off_when_there_is_no_judge(tmp_path, monkeypatch):
+    Stub(monkeypatch)
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "rubrics": {"r": RUBRIC}, "tasks": [task_with("t", rubrics=["r"])]})
+    monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(live, "TRACE_PATIENCE", 0.2)
+    plan = plan_of(config, no_judge=True)
+
+    (result,) = live.run_plan(config, plan)
+
+    last = result.checks[-1]
+    assert (last.id, last.verdict, last.reason) == ("rubric.r", Verdict.OFF, "not judged: --no-judge")
 
 
 # --- one run, with the agent stubbed ----------------------------------------------------------------------------------------------------

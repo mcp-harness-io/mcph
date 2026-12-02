@@ -24,6 +24,7 @@ from mcph.eval import (
     TASK_CHECKS,
     AnswerCheck,
     CheckSettings,
+    EvalError,
     ExpectedArgs,
     Subject,
     Task,
@@ -31,6 +32,7 @@ from mcph.eval import (
     matches,
     run_checks,
 )
+from mcph.eval.checks import require_judge
 
 ORDER_SCHEMA = {
     "type": "object",
@@ -1045,3 +1047,70 @@ def test_a_run_that_gave_no_answer_has_the_answer_check_skipped_and_the_reason_i
     found = only(ran(tmp_path, *order_tools(), answer=None), "answer", task=task_with_answer(contains=["x"]))
 
     assert found.verdict is Verdict.SKIPPED and found.reason == "the agent gave no answer"
+
+
+# --- the rubrics of a task ------------------------------------------------------------------------------------------------------
+
+
+def test_a_rubric_of_a_task_is_a_check_that_is_off_with_no_judge_and_comes_after_the_session_checks(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+
+    found = run_checks(subject, CheckSettings(), task_of(max_tool_calls=3, rubrics=["order-handling", "tone"]), no_judge=True)
+
+    assert [r.id for r in found][:2] == ["max_tool_calls", "no_tool_errors"]
+    assert [r.id for r in found][-3:] == ["valid_frames", "rubric.order-handling", "rubric.tone"]
+    off = found[-2:]
+    assert [r.verdict for r in off] == [Verdict.OFF, Verdict.OFF]
+    assert {r.reason for r in off} == {"not judged: --no-judge"}
+    assert all(r.score is None and r.criteria == () and r.problems == () for r in off)
+
+
+def test_a_task_without_rubrics_has_no_rubric_check_and_no_judge_changes_nothing(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+    task = task_of(max_tool_calls=3)
+
+    assert run_checks(subject, CheckSettings(), task, no_judge=True) == run_checks(subject, CheckSettings(), task)
+    assert run_checks(subject, CheckSettings(), None, no_judge=True) == run_checks(subject, CheckSettings())
+
+
+def test_a_task_that_names_a_rubric_is_refused_without_no_judge_because_nothing_could_answer_it(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+
+    with pytest.raises(EvalError) as caught:
+        run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling"]))
+
+    assert str(caught.value) == (
+        "rubrics need a judge to answer them, and there is none: t (order-handling). Run with --no-judge to leave the rubrics off"
+    )
+
+
+def test_the_refusal_names_every_task_with_its_suite_and_its_rubrics():
+    places = [("one", Task(id="a", rubrics=["x", "y"])), ("two", Task(id="b")), (None, Task(id="c", rubrics=["z"]))]
+
+    with pytest.raises(EvalError) as caught:
+        require_judge(places)
+
+    assert "there is none: one:a (x, y), c (z). Run with --no-judge" in str(caught.value)
+
+
+def test_the_refusal_names_the_first_five_tasks_and_counts_the_rest():
+    places = [("s", Task(id=f"t{number}", rubrics=["r"])) for number in range(8)]
+
+    with pytest.raises(EvalError) as caught:
+        require_judge(places)
+
+    message = str(caught.value)
+    assert "s:t0 (r), s:t1 (r), s:t2 (r), s:t3 (r), s:t4 (r) and 3 more. Run with" in message
+    assert "s:t5" not in message
+
+
+def test_exactly_five_tasks_are_all_named():
+    places = [("s", Task(id=f"t{number}", rubrics=["r"])) for number in range(5)]
+
+    with pytest.raises(EvalError, match=r"s:t4 \(r\)\. Run with"):
+        require_judge(places)
+
+
+def test_tasks_without_rubrics_need_no_judge():
+    require_judge([("s", Task(id="a")), (None, Task(id="b"))])
+    require_judge([])

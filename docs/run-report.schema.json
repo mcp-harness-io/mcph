@@ -76,6 +76,45 @@
           ],
           "default": null,
           "title": "Reason"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "criteria": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CriterionEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Criteria"
         }
       },
       "required": [
@@ -111,6 +150,83 @@
       },
       "title": "Counts",
       "type": "object"
+    },
+    "CriterionEntry": {
+      "description": "One criterion of a rubric, as it was answered.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Weight"
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required"
+        },
+        "verdict": {
+          "$ref": "#/$defs/CriterionVerdict"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "id",
+        "weight",
+        "verdict"
+      ],
+      "title": "CriterionEntry",
+      "type": "object"
+    },
+    "CriterionVerdict": {
+      "description": "What became of one criterion of a rubric.",
+      "enum": [
+        "met",
+        "not_met",
+        "cannot_tell",
+        "skipped"
+      ],
+      "title": "CriterionVerdict",
+      "type": "string"
     },
     "OutcomeEntry": {
       "description": "What the runs of one task of a suite in one cell of it came to.",

@@ -6,10 +6,11 @@ import textwrap
 from collections.abc import Sequence
 from pathlib import Path
 
-from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.checks import CheckResult, CriterionVerdict, Verdict
 from mcph.eval.outcome import Outcome, outcomes
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
+from mcph.eval.score import EVIDENCE, format_score
 from mcph.trace import Analysis, format_analysis
 from mcph.trace.text import clip, format_duration, plural
 
@@ -134,6 +135,11 @@ def _how_it_went(run: RunRecord) -> str:
 
 
 def _check_lines(check: CheckResult) -> list[str]:
+    """The lines of one check; for a rubric, then one for each criterion that was not answered."""
+    return [*_verdict_lines(check), *_unanswered_lines(check)]
+
+
+def _verdict_lines(check: CheckResult) -> list[str]:
     if check.verdict is Verdict.FAIL:
         shown = check.problems[:_MAX_PROBLEMS]
         lines = [_line(Verdict.FAIL, f"{check.id}: {problem}") for problem in shown]
@@ -142,7 +148,23 @@ def _check_lines(check: CheckResult) -> list[str]:
         return lines
     if check.verdict is Verdict.SKIPPED:
         return [_line(Verdict.SKIPPED, f"{check.id}: {check.reason}")]
+    if check.verdict is Verdict.PASS and check.score is not None:  # a rubric: its score, and that it gates nothing
+        gated = check.threshold is not None or any(criterion.required for criterion in check.criteria)
+        return [_line(Verdict.PASS, f"{check.id}: {format_score(check.score)}" + ("" if gated else " (not gated)"))]
     return [_line(check.verdict, check.id)]
+
+
+def _unanswered_lines(check: CheckResult) -> list[str]:
+    """The criteria of a rubric that were left out of its score: mcph did not ask, or the judge could not tell."""
+    lines = []
+    for criterion in check.criteria:
+        name = f"{criterion.id} (required)" if criterion.required else criterion.id
+        if criterion.verdict is CriterionVerdict.SKIPPED:
+            lines.append(_line(Verdict.SKIPPED, f"{check.id}: {name}: not asked, {criterion.reason}"))
+        elif criterion.verdict is CriterionVerdict.CANNOT_TELL:
+            evidence = clip(criterion.evidence, EVIDENCE)
+            lines.append(_line(Verdict.SKIPPED, f"{check.id}: {name}: cannot tell." + (f" {evidence}" if evidence else "")))
+    return lines
 
 
 def _line(verdict: Verdict, text: str) -> str:

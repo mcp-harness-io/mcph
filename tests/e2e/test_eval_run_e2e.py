@@ -629,6 +629,47 @@ def test_a_runner_that_one_of_the_suites_has_not_is_refused_naming_that_suite(pr
     assert traces(project) == []
 
 
+# --- rubrics: scored by a judge, which mcph does not have yet ----------------------------------------------------------------------
+
+
+RUBRIC = {
+    "threshold": 0.7,
+    "criteria": [{"id": "grounded", "weight": 4, "required": True, "question": "Is every statement stated by a tool result?"}],
+}
+
+
+def test_a_suite_with_a_rubric_is_refused_before_the_agent_is_started(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, rubrics={"order-handling": RUBRIC}, tasks=[task(rubrics=["order-handling"])])
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 2
+    assert result.output.strip() == (
+        "Error: rubrics need a judge to answer them, and there is none: order-tracking:lookup (order-handling). "
+        "Run with --no-judge to leave the rubrics off"
+    )
+    assert traces(project) == []  # nothing was run
+
+
+def test_with_no_judge_the_task_is_run_and_its_rubrics_are_off_in_the_text_the_report_and_after_a_report_print(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(
+        project, rubrics={"order-handling": RUBRIC}, tasks=[task(expect_tools=["orders.get_order"], rubrics=["order-handling"])]
+    )
+    junit = project.root / "report.xml"
+
+    result, report = report_of(project, suite, "--no-judge", "--junit", str(junit))
+
+    assert result.exit_code == 0, result.output
+    assert "  OK     expect_tools" in result.output and "  OFF    rubric.order-handling" in result.output
+    checks = report["results"][0]["checks"]
+    assert checks[-1] == {"id": "rubric.order-handling", "verdict": "off", "reason": "not judged: --no-judge"}
+    assert "rubric" not in junit.read_text()  # a check that is off is not a test
+    printed = project.mcph("report", "print", str(project.root / "report.json"))
+    assert "  OFF    rubric.order-handling" in printed.output
+
+
 # --- the files ------------------------------------------------------------------------------------------------------------
 
 

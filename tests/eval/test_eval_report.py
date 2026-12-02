@@ -3,9 +3,10 @@
 from pathlib import Path
 
 import pytest
-from result_builders import cell, failed, off, passed, record, result, skipped
+from result_builders import NOTES, cell, failed, off, passed, record, result, scored, skipped, unjudged
 
-from mcph.eval import Repetition, format_prompt_result, format_results
+from mcph.eval import CheckResult, CriterionResult, CriterionVerdict, Need, Repetition, Verdict, format_prompt_result, format_results
+from mcph.eval.score import EVIDENCE
 from mcph.trace import analyze, read_trace
 
 BASIC = Path(__file__).parents[1] / "trace" / "golden" / "session_basic.jsonl"
@@ -458,3 +459,127 @@ def test_the_name_of_the_program_keeps_its_case():
     text = format_prompt_result(result(passed("a"), path=shown.path, run=run, cell=cell("claude")), analysis)
 
     assert text.startswith("Ran My-Agent in ")
+
+
+# --- rubrics ----------------------------------------------------------------------------------------------------------------------
+
+MET, NOT_MET, CANNOT_TELL = CriterionVerdict.MET, CriterionVerdict.NOT_MET, CriterionVerdict.CANNOT_TELL
+
+
+def lines_of(*checks: CheckResult) -> list[str]:
+    """The lines of the checks of a trace, without its title, and the summary."""
+    return format_results([result(*checks)]).split("\n\n")[0].splitlines()[1:]
+
+
+def test_a_rubric_that_passed_has_its_score_in_its_line():
+    assert lines_of(scored(reads_before_writes=NOT_MET)) == ["  OK     rubric.order-handling: 0.75"]  # (2 + 4) / 8
+
+
+def test_a_rubric_that_failed_has_a_line_for_the_score_and_one_for_each_criterion_that_was_not_met():
+    lines = lines_of(scored(grounded=NOT_MET, reads_before_writes=NOT_MET))
+
+    assert lines == [
+        "  FAIL   rubric.order-handling: score 0.25, at least 0.70 asked",
+        "  FAIL   rubric.order-handling: grounded (required): not met. evidence for grounded",
+        "  FAIL   rubric.order-handling: reads_before_writes: not met. evidence for reads_before_writes",
+    ]
+
+
+def test_a_rubric_that_failed_only_on_a_required_criterion_says_so_with_its_score():
+    rubric = NOTES.model_copy(update={"threshold": 0.4})
+    required = rubric.model_copy(update={"criteria": [rubric.criteria[0].model_copy(update={"required": True}), rubric.criteria[1]]})
+
+    assert lines_of(scored("notes", required, polite=NOT_MET)) == [
+        "  FAIL   rubric.notes: score 0.50, but a required criterion is not met",
+        "  FAIL   rubric.notes: polite (required): not met. evidence for polite",
+    ]
+
+
+def test_a_rubric_that_only_measures_says_that_it_gates_nothing_and_one_that_gates_does_not():
+    assert lines_of(scored("notes", NOTES, polite=NOT_MET)) == ["  OK     rubric.notes: 0.50 (not gated)"]
+    assert lines_of(scored("notes", NOTES.model_copy(update={"threshold": 0.4}), polite=NOT_MET)) == ["  OK     rubric.notes: 0.50"]
+    assert lines_of(scored()) == ["  OK     rubric.order-handling: 1.00"]  # a threshold and a required criterion
+
+
+def test_a_rubric_with_only_a_required_criterion_gates_too():
+    rubric = NOTES.model_copy(update={"criteria": [NOTES.criteria[0].model_copy(update={"required": True}), NOTES.criteria[1]]})
+
+    assert lines_of(scored("notes", rubric)) == ["  OK     rubric.notes: 1.00"]
+
+
+def test_a_criterion_that_was_left_out_of_the_score_is_a_skip_line_with_the_reason_or_the_evidence():
+    found = scored(states_outcome=CANNOT_TELL, grounded=CANNOT_TELL, missing={Need.PROMPT: "no prompt"})
+
+    assert lines_of(found) == [
+        "  SKIP   rubric.order-handling: the required criterion grounded could not be decided",
+        "  SKIP   rubric.order-handling: states_outcome: cannot tell. evidence for states_outcome",
+        "  SKIP   rubric.order-handling: grounded (required): cannot tell. evidence for grounded",
+    ]
+
+
+def test_a_criterion_that_was_not_asked_says_so_and_why():
+    found = scored(missing={Need.ANSWER: "a recorded trace has no answer"})
+
+    assert lines_of(found) == [
+        "  SKIP   rubric.order-handling: the required criterion grounded could not be decided",
+        "  SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer",
+        "  SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer",
+    ]
+
+
+def test_criteria_left_out_of_a_rubric_that_passed_or_failed_are_listed_after_its_lines():
+    passing = scored("notes", NOTES, polite=CANNOT_TELL)
+    failing = scored(grounded=NOT_MET, states_outcome=CANNOT_TELL)
+
+    assert lines_of(passing) == ["  OK     rubric.notes: 1.00 (not gated)", "  SKIP   rubric.notes: polite: cannot tell. evidence for polite"]
+    assert lines_of(failing) == [
+        "  FAIL   rubric.order-handling: score 0.33, at least 0.70 asked",
+        "  FAIL   rubric.order-handling: grounded (required): not met. evidence for grounded",
+        "  SKIP   rubric.order-handling: states_outcome: cannot tell. evidence for states_outcome",
+    ]
+
+
+def test_a_criterion_that_the_judge_could_not_tell_and_gave_no_evidence_for_has_no_stray_text():
+    found = CheckResult(
+        "rubric.r", Verdict.PASS, score=1.0, criteria=(CriterionResult("a", 1, MET), CriterionResult("b", 1, CANNOT_TELL))
+    )
+
+    assert lines_of(found)[1] == "  SKIP   rubric.r: b: cannot tell."
+
+
+def test_a_rubric_that_nothing_could_answer_says_so_in_one_line_and_has_a_line_for_each_criterion():
+    found = scored("notes", NOTES.model_copy(update={"criteria": [c.model_copy(update={"needs": [Need.ANSWER]}) for c in NOTES.criteria]}), missing={Need.ANSWER: "no answer"})
+
+    assert lines_of(found) == [
+        "  SKIP   rubric.notes: no criterion that counts was answered",
+        "  SKIP   rubric.notes: polite: not asked, no answer",
+        "  SKIP   rubric.notes: short: not asked, no answer",
+    ]
+
+
+def test_a_rubric_that_was_left_off_is_a_line_with_off():
+    assert lines_of(unjudged("order-handling")) == ["  OFF    rubric.order-handling"]
+
+
+def test_the_evidence_of_a_criterion_that_could_not_be_told_is_cut_to_a_line():
+    long = "The answer " + "really " * 60 + "is wrong.\n\nMore."
+    found = CheckResult(
+        "rubric.r",
+        Verdict.PASS,
+        score=1.0,
+        criteria=(CriterionResult("a", 1, MET), CriterionResult("b", 1, CANNOT_TELL, evidence=long)),
+    )
+
+    line = lines_of(found)[1]
+
+    prefix = "  SKIP   rubric.r: b: cannot tell. "
+    assert line.startswith(prefix + "The answer really really") and line.endswith("…")
+    assert len(line) == len(prefix) + EVIDENCE and "\n" not in line
+
+
+def test_the_summary_counts_a_rubric_as_one_check_whatever_its_lines():
+    text = format_results([result(passed("a"), scored(grounded=NOT_MET, reads_before_writes=NOT_MET), unjudged("tone"))])
+
+    assert text.endswith("1 of 2 checks failed, 1 off.")
+    assert format_results([result(passed("a"), scored(), scored("notes", NOTES))]).endswith("3 checks passed.")
+    assert format_results([result(scored(missing={Need.ANSWER: "x"}))]).endswith("No check ran, 1 skipped.")

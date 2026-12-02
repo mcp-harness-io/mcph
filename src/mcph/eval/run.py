@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mcph.eval.cell import Cell
-from mcph.eval.checks import CheckResult, Subject, Verdict, run_checks
+from mcph.eval.checks import CheckResult, Subject, Verdict, require_judge, run_checks
 from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
 from mcph.eval.suite import CheckSettings, EvalError, Suite, Task
@@ -53,18 +53,22 @@ def check_traces(
     task_id: str | None = None,
     *,
     suite_name: str | None = None,
+    no_judge: bool = False,
 ) -> list[TraceResult]:
     """Hold each trace against the checks of ``suite`` (the defaults without one) and its task.
 
     The task is the one named, or the only one the suite has. ``suite_name`` is what the results call
-    the suite. Raises :class:`EvalError` if a trace cannot be read, or the task cannot be chosen;
+    the suite. A task that names rubrics is refused, unless ``no_judge`` leaves them off. Raises
+    :class:`EvalError` if a trace cannot be read, the task cannot be chosen, or it needs a judge;
     nothing is checked then.
     """
     suite = suite or Suite()
     task = suite.task_named(task_id)
+    if task is not None and not no_judge:
+        require_judge([(suite_name, task)])
     settings = suite.settings_for(task)
     subjects = [(path, _read(path)) for path in paths]  # every trace is read first: a bad one stops it all
-    return [check_subject(str(path), subject, settings, task, suite=suite_name) for path, subject in subjects]
+    return [check_subject(str(path), subject, settings, task, suite=suite_name, no_judge=no_judge) for path, subject in subjects]
 
 
 def _read(path: Path) -> Subject:
@@ -85,6 +89,7 @@ def check_subject(
     suite: str | None = None,
     cell: Cell | None = None,
     repetition: Repetition | None = None,
+    no_judge: bool = False,
 ) -> TraceResult:
     """Hold what one trace says (and the run that made it, if there was one) against the checks."""
     analysis = subject.analysis
@@ -95,7 +100,7 @@ def check_subject(
         duration_ms=analysis.duration_ms,
         task=task.id if task is not None else None,
         settings=settings,
-        checks=tuple(run_checks(subject, settings, task)),
+        checks=tuple(run_checks(subject, settings, task, no_judge=no_judge)),
         run=subject.run,
         suite=suite,
         cell=cell,
