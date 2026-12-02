@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from trace_builders import answered, listing, tool, write_trace
 
-from mcph.eval import CheckSettings, EvalError, Suite, Task, Verdict, check_traces
+from mcph.eval import CheckSettings, EvalError, Rubric, Suite, Task, Verdict, check_traces
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 GATEWAY = GOLDEN / "session_gateway.jsonl"
@@ -198,3 +198,44 @@ def test_a_trace_written_by_the_trace_writer_is_checked_like_any_other(tmp_path)
 
     assert checked.failed is False
     assert checked.count(Verdict.PASS) == 6
+
+
+# --- rubrics -------------------------------------------------------------------------------------------------------------------
+
+
+RUBRIC = Rubric.model_validate({"criteria": [{"id": "grounded", "question": "Is every statement stated by a tool result?"}]})
+
+
+def suite_with_rubrics() -> Suite:
+    return suite_of(rubrics={"r": RUBRIC}, tasks=[Task(id="scored", rubrics=["r"]), Task(id="plain")])
+
+
+def test_a_task_that_names_a_rubric_is_refused_before_a_trace_is_read(tmp_path):
+    missing = tmp_path / "no-such-trace.jsonl"
+
+    with pytest.raises(EvalError, match=r"rubrics need a judge to answer them, and there is none: s:scored \(r\)\. Run with --no-judge"):
+        check_traces([missing], suite_with_rubrics(), "scored", suite_name="s")
+
+
+def test_the_suite_name_is_left_out_of_the_refusal_when_there_is_none():
+    with pytest.raises(EvalError, match=r"there is none: scored \(r\)\. Run with"):
+        check_traces([BASIC], suite_with_rubrics(), "scored")
+
+
+def test_a_task_without_rubrics_of_a_suite_that_has_them_needs_no_judge():
+    (checked,) = check_traces([BASIC], suite_with_rubrics(), "plain")
+
+    assert not any(c.id.startswith("rubric.") for c in checked.checks)
+
+
+def test_with_no_judge_the_rubrics_of_the_task_are_listed_as_off_and_do_not_fail_the_trace():
+    (checked,) = check_traces([GATEWAY], suite_with_rubrics(), "scored", no_judge=True)
+
+    last = checked.checks[-1]
+    assert (last.id, last.verdict, last.reason) == ("rubric.r", Verdict.OFF, "not judged: --no-judge")
+    assert checked.failed is False and checked.count(Verdict.OFF) == 3
+
+
+def test_no_judge_changes_nothing_for_a_trace_held_against_no_task_or_a_suite_without_rubrics():
+    assert check_traces([GATEWAY], no_judge=True) == check_traces([GATEWAY])
+    assert check_traces([GATEWAY], suite_of(tasks=[Task(id="a")]), no_judge=True) == check_traces([GATEWAY], suite_of(tasks=[Task(id="a")]))

@@ -477,6 +477,7 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
         "targets": ["orders"],
         "repeat": 4,
         "task_id": "t",
+        "no_judge": False,
     }
 
 
@@ -510,3 +511,105 @@ def test_the_exit_code_is_1_when_a_task_does_not_reach_the_pass_rate_its_suite_a
     result = eval_(config=suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n"))
 
     assert result.exit_code == exit_code
+
+
+# --- rubrics --------------------------------------------------------------------------------------------------------------------
+
+RUBRIC_SUITE = """
+rubrics:
+  order-handling:
+    threshold: 0.7
+    criteria:
+      - {id: grounded, weight: 4, required: true, question: "Is every statement stated by a tool result?"}
+tasks:
+  - {id: scored, prompt: hi, rubrics: [order-handling]}
+  - {id: plain, prompt: hi}
+"""
+
+
+def test_the_help_has_the_option_that_leaves_rubrics_off():
+    output = ANSI.sub("", eval_("--help").output)
+
+    assert "--no-judge" in output and "Leave the rubrics of the tasks off" in output
+
+
+def test_a_trace_held_against_a_task_with_a_rubric_is_refused_without_no_judge(tmp_path):
+    suite = suite_file(tmp_path, RUBRIC_SUITE)
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "scored")
+
+    assert result.exit_code == 2
+    assert result.output == (
+        f"Error: rubrics need a judge to answer them, and there is none: {suite}:scored (order-handling). "
+        "Run with --no-judge to leave the rubrics off\n"
+    )
+
+
+def test_with_no_judge_a_trace_is_held_against_the_task_and_its_rubrics_are_off(tmp_path):
+    suite = suite_file(tmp_path, RUBRIC_SUITE)
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "scored", "--no-judge")
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert "  OFF    rubric.order-handling" in lines
+    assert lines[-1] == "6 checks passed, 3 off."
+
+
+def test_a_task_of_the_suite_that_names_no_rubric_needs_no_judge_and_the_flag_changes_nothing_for_it(tmp_path):
+    suite = suite_file(tmp_path, RUBRIC_SUITE)
+
+    plain = eval_("--trace", GATEWAY, suite, "--task", "plain")
+    flagged = eval_("--trace", GATEWAY, suite, "--task", "plain", "--no-judge")
+
+    assert plain.exit_code == 0 and flagged.output == plain.output
+    assert "rubric" not in plain.output
+
+
+def test_the_flag_changes_nothing_for_a_trace_held_against_no_suite():
+    assert eval_("--trace", GATEWAY, "--no-judge").output == eval_("--trace", GATEWAY).output
+
+
+def test_running_a_suite_with_a_rubric_is_refused_before_anything_starts_and_the_error_says_what_to_do(tmp_path):
+    config = suites_file(tmp_path, RUBRIC_SUITE, entry=', runners: {a: {command: [agent, "{mcp_config}"]}}')
+
+    result = eval_(config=config)
+
+    assert result.exit_code == 2
+    assert result.output == (
+        "Error: rubrics need a judge to answer them, and there is none: order-tracking:scored (order-handling). "
+        "Run with --no-judge to leave the rubrics off\n"
+    )
+
+
+def test_the_choice_of_a_task_without_a_rubric_runs_without_the_flag(tmp_path, monkeypatch):
+    from mcph import cli
+    from mcph.eval import live
+
+    config = suites_file(tmp_path, RUBRIC_SUITE, entry=', runners: {a: {command: [agent, "{mcp_config}"]}}')
+    monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
+
+    result = eval_("--task", "plain", config=config)
+
+    assert result.exit_code == 0, result.output
+
+
+def test_the_flag_is_given_to_the_plan(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mcph import cli
+
+    config = suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    planned = {}
+
+    def plan_run(config, suites, **options):
+        planned.update(options)
+        return SimpleNamespace(describe=lambda: "no runs")
+
+    monkeypatch.setattr(cli, "plan_run", plan_run)
+    monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
+
+    assert eval_("--no-judge", config=config).exit_code == 0
+    assert planned["no_judge"] is True
+

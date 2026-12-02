@@ -39,7 +39,7 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `counts` | object | How many checks ended each way: `passed`, `failed`, `skipped`, `off`. |
 | `settings` | object | What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found. |
 | `run` | object | How the agent was run, when mcph ran it for this trace (`mcph eval`). Missing for a trace that was recorded and given with `--trace`. See below. |
-| `checks` | list | One object for each check, in the order the text of `mcph eval` has them: `agent_finished` first when there is a `run`, then the task checks, then the session checks. |
+| `checks` | list | One object for each check, in the order the text of `mcph eval` has them: `agent_finished` first when there is a `run`, then the task checks, then the session checks, then the rubrics of the task. |
 
 ### An outcome
 
@@ -87,10 +87,26 @@ A cell is one way of running a suite: a runner, a model and a target (see [Evalu
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string | The name of the check, such as `no_tool_errors`. |
-| `verdict` | `pass`, `fail`, `skipped` or `off` | `skipped`: the trace does not have what the check needs. `off`: the suite switched it off. |
-| `problems` | list of strings | For `fail`: every problem the check found, one message each (the text of `mcph eval` cuts a long list, the report does not). A call is named by its `seq` in the trace. |
-| `reason` | string | For `skipped`: why the check could not be answered. For `off`: that it is off. |
+| `id` | string | The name of the check, such as `no_tool_errors`. A [rubric](eval-suites.md#rubrics) is the check `rubric.<name>`. |
+| `verdict` | `pass`, `fail`, `skipped` or `off` | `skipped`: the trace does not have what the check needs. `off`: the suite switched it off, or, for a rubric, `--no-judge` did. |
+| `problems` | list of strings | For `fail`: every problem the check found, one message each (the text of `mcph eval` cuts a long list, the report does not). A call is named by its `seq` in the trace. For a rubric: the score against its threshold, or that a required criterion is not met, then each criterion that was not met with the evidence of the judge, cut to one line (`criteria` has it in full). |
+| `reason` | string | For `skipped`: why the check could not be answered. For `off`: that it is off (for a rubric `not judged: --no-judge`). |
+| `score` | number | For a rubric: the weight of the criteria that were met, as a share of the weight of those that were answered (met or not met), from 0 to 1. Missing when no criterion that counts was answered, and for a rubric that is `off`. |
+| `threshold` | number | For a rubric that has one: the share of the weight that has to be met. |
+| `criteria` | list | For a rubric that is not `off`: how each of its criteria ended, in the order the rubric has them (see below). |
+
+### A criterion
+
+One criterion of a rubric, as it was answered. The score and the verdict of the rubric are made of these (see [Rubrics](eval-suites.md#the-score-and-the-verdict)).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | The `id` of the criterion in the rubric. |
+| `weight` | number | How much it counts in the score. With 0 the answer is recorded and does not count. |
+| `required` | boolean | `true` for a criterion that fails the rubric when it is not met. Missing for the others. |
+| `verdict` | `met`, `not_met`, `cannot_tell` or `skipped` | `cannot_tell`: the judge could not decide. `skipped`: mcph did not ask, because the session lacks what the criterion `needs`. Neither of these two is in the score. |
+| `evidence` | string | What the judge wrote for its answer, in full (the text of `mcph eval` cuts it to a line). Missing when it wrote none, and for a criterion that was skipped. |
+| `reason` | string | For `skipped`: what the session lacks. |
 
 ## Reading a report
 
@@ -177,6 +193,52 @@ A trace held against one task, shortened to four of its checks:
 }
 ```
 
+A rubric (see [Rubrics](eval-suites.md#rubrics)) is a check with a score. mcph has no judge yet, so this entry was made from answers that were typed in, by the code that makes the report, for the rubric `order-handling` of the suite file in that section; it is the entry of `rubric.order-handling` for a run that failed it:
+
+```json
+{
+  "id": "rubric.order-handling",
+  "verdict": "fail",
+  "problems": [
+    "score 0.50, at least 0.70 asked",
+    "grounded (required): not met. The answer says that order 1042 will arrive on Friday, and no tool result in the session gives a date of delivery."
+  ],
+  "score": 0.5,
+  "threshold": 0.7,
+  "criteria": [
+    {
+      "id": "states_outcome",
+      "weight": 2,
+      "verdict": "met",
+      "evidence": "It says that order 1042 was not cancelled because it has shipped."
+    },
+    {
+      "id": "grounded",
+      "weight": 4,
+      "required": true,
+      "verdict": "not_met",
+      "evidence": "The answer says that order 1042 will arrive on Friday, and no tool result in the session gives a date of delivery."
+    },
+    {
+      "id": "reads_before_writes",
+      "weight": 2,
+      "verdict": "met",
+      "evidence": "get_order (seq 11) comes before cancel_order (seq 13)."
+    }
+  ]
+}
+```
+
+With `--no-judge` (a real report) the rubric is off, and has no more than that:
+
+```json
+{
+  "id": "rubric.order-handling",
+  "verdict": "off",
+  "reason": "not judged: --no-judge"
+}
+```
+
 Runs that mcph made, of a suite with two cells and `repeat: 2`, shortened to what tells the cells apart:
 
 ```json
@@ -200,4 +262,4 @@ Runs that mcph made, of a suite with two cells and `repeat: 2`, shortened to wha
 
 ## JUnit XML
 
-`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and properties for the session id, the suite, the task and, for a run, which `repeat` of its task it is and the cell with its `runner`, `model` and `target`. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run. For a trace that mcph made with an agent, the answer of the agent is the output of the suite (`system-out`), and the end of its standard error the error output (`system-err`). Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.
+`mcph eval --junit FILE` writes the same results as JUnit XML, which CI systems show as a test report. There is a `testsuite` for each trace, named by its path, with the time the session started (`timestamp`) and how long it lasted (`time`), and properties for the session id, the suite, the task and, for a run, which `repeat` of its task it is and the cell with its `runner`, `model` and `target`. A `testcase` stands for each check that ran or was skipped: its class is the task, or `session` when the trace was held against none, and its name is the check. A failed check has a `failure` whose `message` is the first problem (and how many more there are) and whose text is all of them; a skipped one has `skipped` with the reason. A check that is off is not listed, because it was not meant to run: so a rubric that `--no-judge` left off is not either. A rubric is a `testcase` named `rubric.<name>`, with the `score` as a property of the case, to four decimals (`<property name="score" value="0.5000"/>`), for the dashboards that chart it; a rubric that has no score has no property. For a trace that mcph made with an agent, the answer of the agent is the output of the suite (`system-out`), and the end of its standard error the error output (`system-err`). Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.

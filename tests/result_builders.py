@@ -2,7 +2,22 @@
 
 from datetime import UTC, datetime
 
-from mcph.eval import CheckResult, CheckSettings, Repetition, RunRecord, RunReport, Runner, TraceResult, Verdict, build_run_report
+from mcph.eval import (
+    CheckResult,
+    CheckSettings,
+    CriterionVerdict,
+    Judgment,
+    Need,
+    Repetition,
+    Rubric,
+    RunRecord,
+    RunReport,
+    Runner,
+    TraceResult,
+    Verdict,
+    build_run_report,
+    score_rubric,
+)
 from mcph.eval.cell import Cell
 
 STARTED = datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC)
@@ -22,6 +37,43 @@ def skipped(check_id: str, reason: str) -> CheckResult:
 
 def off(check_id: str) -> CheckResult:
     return CheckResult(check_id, Verdict.OFF, reason="switched off in the suite")
+
+
+ORDER_HANDLING = Rubric.model_validate(
+    {
+        "threshold": 0.7,
+        "criteria": [
+            {"id": "states_outcome", "weight": 2, "needs": ["answer"], "question": "Does the final answer say whether the order was cancelled?"},
+            {"id": "grounded", "weight": 4, "required": True, "needs": ["answer"], "question": "Is every statement of the answer stated by a tool result?"},
+            {"id": "reads_before_writes", "weight": 2, "question": "Did the agent look the order up before it tried to change it?"},
+        ],
+    }
+)
+"""A rubric with a threshold and a required criterion: weights 2, 4 and 2."""
+
+NOTES = Rubric.model_validate(
+    {"criteria": [{"id": "polite", "question": "Is the answer polite?"}, {"id": "short", "question": "Is the answer short?"}]}
+)
+"""A rubric that only measures: no threshold, nothing required."""
+
+
+def scored(
+    name: str = "order-handling", rubric: Rubric = ORDER_HANDLING, missing: dict[Need, str] | None = None, **verdicts: CriterionVerdict
+) -> CheckResult:
+    """The check of ``rubric`` as a judge's verdicts make it: each criterion that is asked is met unless ``verdicts``
+    says another, and its evidence is ``evidence for <id>``."""
+    missing = missing or {}
+    judgments = {
+        criterion.id: Judgment(verdicts.get(criterion.id, CriterionVerdict.MET), f"evidence for {criterion.id}")
+        for criterion in rubric.criteria
+        if not any(need in missing for need in criterion.needs)
+    }
+    return score_rubric(name, rubric, judgments, missing)
+
+
+def unjudged(name: str) -> CheckResult:
+    """A rubric that ``--no-judge`` left off."""
+    return CheckResult(f"rubric.{name}", Verdict.OFF, reason="not judged: --no-judge")
 
 
 def record(**fields) -> RunRecord:
@@ -113,7 +165,9 @@ def varied_results() -> list[TraceResult]:
     """Results that differ in everything the text of ``mcph eval`` shows: repeated runs that passed and failed
     in two cells, a run that was stopped (with its turns and cost), checks that are skipped and off, a check
     with more problems than are written out, a long answer, settings that are not the defaults, a suite with
-    several cells (a model, the gateway), and recorded traces (with and without a task)."""
+    several cells (a model, the gateway), recorded traces (with and without a task), and rubrics: one that passed,
+    one that failed, one that only measures, one with criteria that were left out, one that was skipped, and one
+    that was left off."""
     stopped = record(timed_out=True, exit_code=None, answer=None, agent={"turns": 3, "cost_usd": 0.0421})
     settings = CheckSettings(latency_under=2000, no_repeats=5, allow_tool_errors=["orders.cancel_order"])
     return [
@@ -124,6 +178,7 @@ def varied_results() -> list[TraceResult]:
             passed("expect_tools"),
             skipped("answer", "the agent gave no answer"),
             off("latency_under"),
+            scored(missing={Need.ANSWER: "the agent gave no answer"}),
             suite="order-tracking",
             task="slow",
             run=stopped,
@@ -133,11 +188,25 @@ def varied_results() -> list[TraceResult]:
         ),
         result(
             failed("no_tool_errors", *[f"seq {n}  orders.get_order {{}}: tool error" for n in range(14)]),
+            scored(states_outcome=CriterionVerdict.CANNOT_TELL),
             suite="order-tracking",
             task="many-problems",
             run=record(answer="word " * 100, agent={"turns": 12, "cost_usd": 0.5}),
             cell=cell("agent", suite="order-tracking"),
         ),
-        result(passed("a"), failed("forbid_tools", "seq 4  orders.cancel_order {}: this tool must not be called"), task="recorded", path="trace-1.jsonl"),
-        result(passed("session_complete"), off("latency_under"), path="trace-2.jsonl"),
+        result(
+            passed("a"),
+            failed("forbid_tools", "seq 4  orders.cancel_order {}: this tool must not be called"),
+            scored(grounded=CriterionVerdict.NOT_MET, reads_before_writes=CriterionVerdict.NOT_MET),
+            task="recorded",
+            path="trace-1.jsonl",
+        ),
+        result(
+            passed("session_complete"),
+            off("latency_under"),
+            scored(),
+            scored("notes", NOTES, polite=CriterionVerdict.NOT_MET),
+            unjudged("tone"),
+            path="trace-2.jsonl",
+        ),
     ]

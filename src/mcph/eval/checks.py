@@ -5,7 +5,8 @@ problem it finds, or nothing when all is well. It may raise :class:`SkipCheck` w
 have what it needs: a check that cannot be answered is skipped, with the reason, and never passed.
 
 The **session checks** need no task and work on any trace. The **task checks** come from a task of a
-suite file and are only run for the ones the task gives.
+suite file and are only run for the ones the task gives. A **rubric** that a task names is a check too
+(``rubric.<name>``), which also has a score (``mcph.eval.score``).
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from jsonschema import validators
 from jsonschema.exceptions import best_match
 
 from mcph.eval.record import RunRecord
-from mcph.eval.suite import CheckSettings, Task
+from mcph.eval.suite import CheckSettings, EvalError, Task
 from mcph.trace import Analysis, Call
 from mcph.trace.text import (
     CLIP,
@@ -51,6 +52,31 @@ class Verdict(StrEnum):
     """The check is switched off in the suite."""
 
 
+class CriterionVerdict(StrEnum):
+    """What became of one criterion of a rubric."""
+
+    MET = "met"
+    NOT_MET = "not_met"
+    CANNOT_TELL = "cannot_tell"
+    """The judge could not decide from the session; the criterion is left out of the score."""
+    SKIPPED = "skipped"
+    """mcph did not ask: something the criterion needs is missing; ``reason`` says what."""
+
+
+@dataclass(frozen=True)
+class CriterionResult:
+    """One criterion of a rubric, as it was answered."""
+
+    id: str
+    weight: float
+    verdict: CriterionVerdict
+    required: bool = False
+    evidence: str = ""
+    """What the judge wrote for its answer."""
+    reason: str = ""
+    """Why a criterion was skipped."""
+
+
 @dataclass(frozen=True)
 class CheckResult:
     id: str
@@ -59,6 +85,13 @@ class CheckResult:
     """What a failed check found, one message each."""
     reason: str = ""
     """Why a check was skipped."""
+    score: float | None = None
+    """For a rubric that was answered: the weight of the criteria that were met, as a share of the weight of
+    those that were answered."""
+    threshold: float | None = None
+    """For a rubric: the share of the weight that had to be met, if it asked for one."""
+    criteria: tuple[CriterionResult, ...] = ()
+    """For a rubric that was answered: how each of its criteria ended."""
 
 
 class SkipCheck(Exception):
@@ -379,12 +412,43 @@ def _agent_finished(subject: Subject) -> list[str]:
     return [run.problem, *([f"the end of its standard error: {clip(run.stderr_tail, 300)}"] if run.stderr_tail else [])]
 
 
-def run_checks(subject: Subject, settings: CheckSettings, task: Task | None = None) -> list[CheckResult]:
+NO_JUDGE = "not judged: --no-judge"
+"""Why a rubric that was left off is off."""
+
+
+def rubric_id(name: str) -> str:
+    """The id of the check that stands for the rubric of that name: ``rubric.order-handling``."""
+    return f"rubric.{name}"
+
+
+_FEW_TASKS = 5
+"""How many tasks that need a judge are named in the error about it; the rest are counted."""
+
+
+def require_judge(places: Iterable[tuple[str | None, Task]]) -> None:
+    """Raise :class:`EvalError` when a task, each with the suite it is of (when it is known), names a rubric.
+
+    A rubric is answered by a judge, and mcph has none to give it; only ``--no-judge`` leaves it off.
+    """
+    needing = [
+        f"{f'{suite}:' if suite else ''}{task.id} ({', '.join(task.rubrics)})" for suite, task in places if task.rubrics
+    ]
+    if needing:
+        shown = ", ".join(needing[:_FEW_TASKS]) + (f" and {len(needing) - _FEW_TASKS} more" if len(needing) > _FEW_TASKS else "")
+        raise EvalError(
+            f"rubrics need a judge to answer them, and there is none: {shown}. Run with --no-judge to leave the rubrics off"
+        )
+
+
+def run_checks(
+    subject: Subject, settings: CheckSettings, task: Task | None = None, *, no_judge: bool = False
+) -> list[CheckResult]:
     """Hold a trace against the checks: first ``agent_finished`` when the agent was run for it, then
-    those of the ``task``, then the session checks.
+    those of the ``task``, then the session checks, then the rubrics of the task.
 
     A task check the task does not ask for is not listed; a session check that the settings switch
-    off is listed as off.
+    off is listed as off. A rubric is off with ``no_judge``; without it, a task that names a rubric
+    is refused (:func:`require_judge`).
     """
     results: list[CheckResult] = []
     if subject.run is not None:
@@ -399,6 +463,10 @@ def run_checks(subject: Subject, settings: CheckSettings, task: Task | None = No
             results.append(_run(session.id, session.check, subject, settings))
         else:
             results.append(CheckResult(session.id, Verdict.OFF, reason="switched off in the suite"))
+    if task is not None and task.rubrics:
+        if not no_judge:
+            require_judge([(None, task)])
+        results += [CheckResult(rubric_id(name), Verdict.OFF, reason=NO_JUDGE) for name in task.rubrics]
     return results
 
 

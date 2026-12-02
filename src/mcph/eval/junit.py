@@ -1,8 +1,9 @@
 """The results of ``mcph eval`` as JUnit XML, for the test reports of CI.
 
-A ``testsuite`` for each trace and a ``testcase`` for each check that ran or was skipped. A check that
-is off is not listed: it was not meant to run. For a trace that mcph made with an agent, the answer of
-the agent is the output of the suite and the end of its standard error the error output.
+A ``testsuite`` for each trace and a ``testcase`` for each check that ran or was skipped, a rubric included (with
+its score as a property). A check that is off is not listed: it was not meant to run. For a trace that mcph made
+with an agent, the answer of the agent is the output of the suite and the end of its standard error the error
+output.
 """
 
 from __future__ import annotations
@@ -68,6 +69,9 @@ def _suite(result: TraceResult) -> ET.Element:
 
 def _case(result: TraceResult, check: CheckResult) -> ET.Element:
     case = ET.Element("testcase", classname=_safe(result.task or "session"), name=_safe(check.id), time="0")
+    if check.score is not None:  # a rubric: its score, for the dashboards that chart it
+        properties = ET.SubElement(case, "properties")
+        ET.SubElement(properties, "property", name="score", value=f"{check.score:.4f}")
     if check.verdict is Verdict.FAIL:
         problems = [_safe(problem) for problem in check.problems]
         more = f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""

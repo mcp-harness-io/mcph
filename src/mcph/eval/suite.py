@@ -13,6 +13,9 @@ A suite is a YAML file; every key is optional::
         max_tool_calls: 4
         repeat: 5             # this task is run 5 times in each cell, and
         pass_rate: 0.8        # passes when 4 of the 5 runs do
+        rubrics: [order-handling]   # scored by this rubric of the file, defined under ``rubrics:``
+
+A rubric is a list of weighted yes/no criteria for a judge to answer (``mcph.eval.rubric``).
 
 How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
 suite can be run in several ways: it is the entry of the suite in ``eval.suites`` of ``mcph.yaml``
@@ -24,6 +27,7 @@ Unknown keys are errors, as in ``mcph.yaml``.
 
 from __future__ import annotations
 
+import difflib
 import os
 import re
 from dataclasses import dataclass
@@ -39,6 +43,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from mcph.eval.rubric import NAME as RUBRIC_NAME
+from mcph.eval.rubric import Rubric
 
 DEFAULT_MAX_REPEATS = 3
 """How many times the same call may be made before ``no_repeats`` finds it a loop."""
@@ -169,6 +176,8 @@ class Task(_Strict):
     pass_rate: float | None = Field(default=None, gt=0, le=1)
     """The share of its runs in a cell that has to pass, when that is other than what the entry of its suite
     says (by default every run)."""
+    rubrics: list[str] = Field(default_factory=list)
+    """The rubrics of the suite file, by name, that score this task. Each one is a check, ``rubric.<name>``."""
 
     @field_validator("id")
     @classmethod
@@ -180,6 +189,8 @@ class Task(_Strict):
 
 class Suite(_Strict):
     checks: CheckSettings = Field(default_factory=CheckSettings)
+    rubrics: dict[str, Rubric] = Field(default_factory=dict)
+    """What a good run looks like, by name; the tasks that name one are scored by it."""
     tasks: list[Task] = Field(default_factory=list)
 
     @model_validator(mode="before")
@@ -197,6 +208,26 @@ class Suite(_Strict):
                     "entry of the suite in `eval: suites:` of mcph.yaml has it for every task (see docs/eval-suites.md)"
                 )
         return data
+
+    @field_validator("rubrics")
+    @classmethod
+    def _rubric_names(cls, value: dict[str, Rubric]) -> dict[str, Rubric]:
+        for name in value:
+            if not RUBRIC_NAME.fullmatch(name):
+                raise ValueError(
+                    f"the name {name!r} must start with a letter or digit and have only letters, digits, '_' and '-'"
+                )
+        return value
+
+    @model_validator(mode="after")
+    def _tasks_name_rubrics_of_the_file(self) -> Suite:
+        for task in self.tasks:
+            for index, name in enumerate(task.rubrics):
+                if name in task.rubrics[:index]:
+                    raise ValueError(f"the task {task.id!r} is scored by the rubric {name!r} twice")
+                if name not in self.rubrics:
+                    raise ValueError(_unknown_rubric(task.id, name, list(self.rubrics)))
+        return self
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> Suite:
@@ -232,6 +263,18 @@ class Suite(_Strict):
                 f"(known: {', '.join(task.id for task in self.tasks)})"
             )
         return self.tasks[0] if self.tasks else None
+
+
+def _unknown_rubric(task_id: str, name: str, known: list[str]) -> str:
+    if not known:
+        return (
+            f"the task {task_id!r} is scored by the rubric {name!r}, and the file defines no rubrics: "
+            "they go under `rubrics:` at its top level"
+        )
+    message = f"the task {task_id!r} is scored by the rubric {name!r}, which the file does not define (it defines: {', '.join(known)})"
+    if closest := difflib.get_close_matches(name, known, n=1):
+        message += f": did you mean {closest[0]!r}?"
+    return message
 
 
 def load_suite(path: str | os.PathLike[str]) -> Suite:

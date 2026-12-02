@@ -4,9 +4,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from result_builders import cell, failed, off, passed, record, result, skipped
+from result_builders import NOTES, cell, failed, off, passed, record, result, scored, skipped, unjudged
 
-from mcph.eval import Repetition, check_traces, format_junit
+from mcph.eval import CriterionVerdict, Need, Repetition, check_traces, format_junit
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 
@@ -335,3 +335,73 @@ def test_the_number_of_the_run_of_a_repeated_task_is_a_property_of_its_suite():
 
 def test_a_recorded_trace_has_no_repeat_property():
     assert "repeat" not in properties_of(only_suite(passed("a"), suite="evals/orders"))
+
+
+# --- rubrics -----------------------------------------------------------------------------------------------------------------------
+
+
+def score_of(case: ET.Element) -> str | None:
+    properties = case.find("properties")
+    if properties is None:
+        return None
+    return {p.get("name"): p.get("value") for p in properties.findall("property")}["score"]
+
+
+def test_a_rubric_that_passed_is_a_case_with_its_score_as_a_property():
+    suite = only_suite(passed("a"), scored(reads_before_writes=CriterionVerdict.NOT_MET), task="t")
+
+    case = cases(suite)["rubric.order-handling"]
+    assert case.get("classname") == "t"
+    assert score_of(case) == "0.7500"  # (2 + 4) / 8
+    assert case.find("failure") is None and case.find("skipped") is None
+    assert suite.get("tests") == "2" and suite.get("failures") == "0"
+
+
+def test_a_rubric_that_failed_has_the_score_and_the_criteria_that_were_not_met_as_its_failure():
+    suite = only_suite(scored(grounded=CriterionVerdict.NOT_MET, reads_before_writes=CriterionVerdict.NOT_MET))
+
+    case = cases(suite)["rubric.order-handling"]
+    assert score_of(case) == "0.2500"
+    failure = case.find("failure")
+    assert failure.get("type") == "CheckFailed"
+    assert failure.get("message") == "score 0.25, at least 0.70 asked (and 2 more)"
+    assert failure.text.splitlines() == [
+        "score 0.25, at least 0.70 asked",
+        "grounded (required): not met. evidence for grounded",
+        "reads_before_writes: not met. evidence for reads_before_writes",
+    ]
+    assert suite.get("failures") == "1"
+
+
+def test_a_rubric_that_was_skipped_says_why_and_still_has_the_score_it_could_make():
+    suite = only_suite(scored(missing={Need.ANSWER: "a recorded trace has no answer"}))
+
+    case = cases(suite)["rubric.order-handling"]
+    assert case.find("skipped").get("message") == "the required criterion grounded could not be decided"
+    assert score_of(case) == "1.0000"
+    assert suite.get("skipped") == "1"
+
+
+def test_a_rubric_that_nothing_answered_is_skipped_and_has_no_score():
+    rubric = NOTES.model_copy(update={"criteria": [c.model_copy(update={"needs": [Need.ANSWER]}) for c in NOTES.criteria]})
+
+    case = cases(only_suite(scored("notes", rubric, missing={Need.ANSWER: "no answer"})))["rubric.notes"]
+
+    assert case.find("skipped") is not None and case.find("properties") is None
+
+
+def test_a_rubric_that_was_left_off_is_not_a_test_like_any_check_that_is_off():
+    suite = only_suite(passed("a"), unjudged("order-handling"))
+
+    assert list(cases(suite)) == ["a"] and suite.get("tests") == "1"
+
+
+def test_a_check_that_is_no_rubric_has_no_properties():
+    assert all(case.find("properties") is None for case in only_suite(passed("a"), failed("b", "x"), skipped("c", "why")).findall("testcase"))
+
+
+def test_a_rubric_makes_the_file_that_a_parser_accepts():
+    text = format_junit([result(scored(), scored("notes", NOTES), unjudged("tone"))])
+
+    assert ET.fromstring(text).find("testsuite").get("tests") == "2"
+

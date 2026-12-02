@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer, ValidationError
 
 from mcph import __version__
 from mcph.eval.cell import Cell
-from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, Verdict
 from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
@@ -52,6 +52,23 @@ class Counts(_Model):
     off: int = 0
 
 
+class CriterionEntry(_Model):
+    """One criterion of a rubric, as it was answered."""
+
+    id: str
+    weight: int | float
+    """How much the criterion counts in the score; 0 records the answer without counting it."""
+    required: bool | None = None
+    """``true`` for a criterion that fails the rubric when it is not met. Left out for the others."""
+    verdict: CriterionVerdict
+    """``met``, ``not_met``, ``cannot_tell`` (the judge could not decide: left out of the score) or ``skipped``
+    (mcph did not ask: ``reason`` says why: left out of the score)."""
+    evidence: str | None = None
+    """What the judge wrote for its answer."""
+    reason: str | None = None
+    """For a criterion that was skipped: what it needs and the session does not have."""
+
+
 class CheckEntry(_Model):
     id: str
     verdict: Verdict
@@ -59,6 +76,13 @@ class CheckEntry(_Model):
     """For a failed check: every problem it found."""
     reason: str | None = None
     """For a skipped check why it could not be answered, and for one that is off that it is."""
+    score: float | None = None
+    """For a rubric (a check called ``rubric.<name>``) that was answered: the weight of the criteria that were met,
+    as a share of the weight of those that were answered (0 to 1). Missing when no criterion that counts was answered."""
+    threshold: float | None = None
+    """For a rubric: the share of the weight that it asked to be met. Missing when it did not ask for one."""
+    criteria: list[CriterionEntry] | None = None
+    """For a rubric that was answered: how each of its criteria ended, in the order the rubric has them."""
 
 
 class RunEntry(_Model):
@@ -266,6 +290,20 @@ def _check(check: CheckResult) -> CheckEntry:
         verdict=check.verdict,
         problems=list(check.problems) if check.verdict is Verdict.FAIL else None,
         reason=check.reason or None,
+        score=check.score,
+        threshold=check.threshold,
+        criteria=[_criterion(criterion) for criterion in check.criteria] or None,
+    )
+
+
+def _criterion(criterion: CriterionResult) -> CriterionEntry:
+    return CriterionEntry(
+        id=criterion.id,
+        weight=criterion.weight,
+        required=True if criterion.required else None,
+        verdict=criterion.verdict,
+        evidence=criterion.evidence or None,
+        reason=criterion.reason or None,
     )
 
 
@@ -366,7 +404,26 @@ def _settings(data: dict[str, Any]) -> CheckSettings:
 
 
 def _check_result(check: CheckEntry) -> CheckResult:
-    return CheckResult(check.id, check.verdict, problems=tuple(check.problems or ()), reason=check.reason or "")
+    return CheckResult(
+        check.id,
+        check.verdict,
+        problems=tuple(check.problems or ()),
+        reason=check.reason or "",
+        score=check.score,
+        threshold=check.threshold,
+        criteria=tuple(_criterion_result(criterion) for criterion in check.criteria or ()),
+    )
+
+
+def _criterion_result(criterion: CriterionEntry) -> CriterionResult:
+    return CriterionResult(
+        criterion.id,
+        criterion.weight,
+        criterion.verdict,
+        required=bool(criterion.required),
+        evidence=criterion.evidence or "",
+        reason=criterion.reason or "",
+    )
 
 
 def _record(run: RunEntry | None) -> RunRecord | None:
