@@ -3,7 +3,8 @@
 Every task of a suite is run in every cell of its matrix (``mcph.eval.config``). For each run mcph writes
 an MCP client configuration whose one entry starts ``mcph proxy`` for the target of the cell, runs the
 command of the cell's runner in an empty temporary directory with that file, and holds the trace that the
-proxy recorded, and what the agent answered, against the checks.
+proxy recorded, and what the agent answered, against the checks. The ``codex`` preset has no flag for such a
+file, so it gets the same entry as ``{mcp_command}`` and ``{mcp_args}``, the values of two ``-c`` options.
 """
 
 from __future__ import annotations
@@ -19,12 +20,14 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from mcph.config import Config
 from mcph.eval.agent import Output, TextOutput, run_command
 from mcph.eval.cell import Cell
 from mcph.eval.checks import Subject
 from mcph.eval.claude import ClaudeOutput, claude_command
+from mcph.eval.codex import CodexOutput, codex_command, toml_value
 from mcph.eval.config import GATEWAY, SuiteConfig
 from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
@@ -39,7 +42,10 @@ from mcph.trace.text import plural
 TRACE_PATIENCE = 10.0
 """Seconds that the proxy has, once the agent is gone, to end its trace."""
 
-_PLACEHOLDER = re.compile(r"\{(" + "|".join(PLACEHOLDERS) + r")\}")
+PRESET_PLACEHOLDERS = ("mcp_command", "mcp_args")
+"""What only the command of a preset has: the server under test as the values of ``-c`` options (``codex``)."""
+
+_PLACEHOLDER = re.compile(r"\{(" + "|".join([*PLACEHOLDERS, *PRESET_PLACEHOLDERS]) + r")\}")
 
 
 @dataclass(frozen=True)
@@ -69,8 +75,9 @@ def target_of(name: str, config: Config) -> Target:
 
 
 def fill(argument: str, values: Mapping[str, str]) -> str:
-    """``argument`` with ``{prompt}``, ``{mcp_config}``, ``{server}``, ``{task}``, ``{workdir}`` and ``{model}`` replaced."""
-    return _PLACEHOLDER.sub(lambda found: values[found.group(1)], argument)
+    """``argument`` with ``{prompt}``, ``{mcp_config}``, ``{server}``, ``{task}``, ``{workdir}`` and ``{model}`` replaced
+    (and ``{mcp_command}`` and ``{mcp_args}``, where ``values`` has them: a command of a user does not)."""
+    return _PLACEHOLDER.sub(lambda found: values.get(found.group(1), found.group(0)), argument)
 
 
 def chosen_suites(config: Config, names: Sequence[str]) -> list[SuiteConfig]:
@@ -181,7 +188,12 @@ def plan_run(
 
 def _command_of(cell: Cell) -> tuple[str, ...]:
     settings = cell.runner_settings
-    command = claude_command(settings, cell.model) if settings.preset == "claude" else list(settings.command or [])
+    if settings.preset == "claude":
+        command = claude_command(settings, cell.model)
+    elif settings.preset == "codex":
+        command = codex_command(settings, cell.model)
+    else:
+        command = list(settings.command or [])
     if shutil.which(command[0]) is None:
         raise EvalError(
             f"the command {command[0]!r} of the runner {cell.runner!r} was not found: "
@@ -241,15 +253,22 @@ async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> Tr
             "workdir": str(workdir),
             "model": run.cell.model or "",
         }
-        sandboxed = runner.preset == "claude"
-        output: Output = ClaudeOutput(target.entry) if sandboxed else TextOutput()
+        output: Output
+        if runner.preset == "claude":
+            output = ClaudeOutput(target.entry)
+        elif runner.preset == "codex":
+            output = CodexOutput(target.entry)
+            entry = _server_entry(target, config, trace)
+            values |= {"mcp_command": toml_value(entry["command"]), "mcp_args": toml_value(entry["args"])}
+        else:
+            output = TextOutput()
         finished = await run_command(
             [fill(argument, values) for argument in run.command],
             cwd=workdir,
             env=os.environ,
             timeout=runner.timeout,
             output=output,
-            stdin_text=task.prompt if sandboxed else None,
+            stdin_text=task.prompt if runner.preset else None,  # a preset reads its prompt on the standard input
         )
     await _wait_for_trace(trace)
     _ensure_trace(trace, target)
@@ -276,16 +295,18 @@ async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> Tr
     )
 
 
-def _write_mcp_config(path: Path, target: Target, config: Config, trace: Path) -> None:
-    """The file that tells the agent how to start the server: the proxy, which records the session."""
+def _server_entry(target: Target, config: Config, trace: Path) -> dict[str, Any]:
+    """How the agent starts the server: the proxy, which records the session."""
     arguments = ["-m", "mcph"]
     if config.path is not None:
         arguments += ["-c", str(config.path)]
     arguments += [*target.proxy_args, "--trace-out", str(trace)]
-    path.write_text(
-        json.dumps({"mcpServers": {target.entry: {"command": sys.executable, "args": arguments}}}, indent=2),
-        encoding="utf-8",
-    )
+    return {"command": sys.executable, "args": arguments}
+
+
+def _write_mcp_config(path: Path, target: Target, config: Config, trace: Path) -> None:
+    """The file that tells the agent how to start the server (the MCP client configuration most agents take)."""
+    path.write_text(json.dumps({"mcpServers": {target.entry: _server_entry(target, config, trace)}}, indent=2), encoding="utf-8")
 
 
 async def _wait_for_trace(path: Path) -> None:

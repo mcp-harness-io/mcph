@@ -10,6 +10,8 @@
             sonnet:                 # the `claude` preset: claude -p, in a sandbox (see mcph.eval.claude)
               preset: claude
               model: sonnet
+            gpt:                    # the `codex` preset: codex exec, in a sandbox (see mcph.eval.codex)
+              preset: codex
             my-agent:               # any command that can be told where its MCP servers are
               command: [my-agent, --model, "{model}", --mcp-config, "{mcp_config}", "{prompt}"]
               model: small
@@ -35,8 +37,9 @@ class Runner(BaseModel):
     # Unknown keys are errors, as in the rest of ``mcph.yaml``.
     model_config = ConfigDict(extra="forbid")
 
-    preset: Literal["claude"] | None = None
-    """``claude``: ``claude -p`` in a sandbox, with only the server under test (see ``mcph.eval.claude``)."""
+    preset: Literal["claude", "codex"] | None = None
+    """``claude``: ``claude -p`` in a sandbox, with only the server under test (see ``mcph.eval.claude``).
+    ``codex``: ``codex exec``, in a sandbox as far as codex lets mcph make one (see ``mcph.eval.codex``)."""
     command: list[str] | None = None
     """The program and its arguments. ``{prompt}``, ``{mcp_config}`` (the file that tells the agent how
     to start the server), ``{server}`` (the name of its entry), ``{task}``, ``{workdir}`` and ``{model}``
@@ -44,7 +47,7 @@ class Runner(BaseModel):
     timeout: float = Field(default=120.0, gt=0)
     """Seconds a task may take, from the start of the command to its end."""
     model: str | None = Field(default=None, min_length=1)
-    """The model: ``--model`` for the preset, ``{model}`` in a command. A matrix may choose another."""
+    """The model: ``--model`` for a preset, ``{model}`` in a command. A matrix may choose another."""
     max_turns: int = Field(default=10, ge=1)
     """Only for ``preset: claude``: the turns the agent may take (``--max-turns``)."""
     max_budget_usd: float = Field(default=1.0, gt=0)
@@ -52,14 +55,19 @@ class Runner(BaseModel):
 
     @property
     def takes_a_model(self) -> bool:
-        """Whether a model can be chosen for it: the preset, or a command that has ``{model}``."""
-        return self.preset == "claude" or _uses(self.command, "{model}")
+        """Whether a model can be chosen for it: a preset, or a command that has ``{model}``."""
+        return self.preset is not None or _uses(self.command, "{model}")
 
     @model_validator(mode="after")
     def _a_preset_or_a_command(self) -> Runner:
         if (self.preset is None) == (self.command is None):
-            raise ValueError("give either a `preset` (claude) or a `command`")
+            raise ValueError("give either a `preset` (claude or codex) or a `command`")
         if self.command is None:
+            if self.preset == "codex" and (given := sorted(_CLAUDE_OPTIONS & self.model_fields_set)):
+                raise ValueError(
+                    f"{', '.join(given)}: only for `preset: claude`; `codex exec` has no limit of turns or cost to set "
+                    "(`timeout` is the limit of a run)"
+                )
             return self
         if given := sorted(_CLAUDE_OPTIONS & self.model_fields_set):
             raise ValueError(f"{', '.join(given)}: only for `preset: claude`, not for a `command`")
@@ -83,6 +91,12 @@ class Runner(BaseModel):
                 "with the server under test only, or add --strict-mcp-config (and see docs/eval-suites.md "
                 "for the other flags a sandbox needs)"
             )
+        if _runs_codex(words) and "--ignore-user-config" not in words:
+            raise ValueError(
+                "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
+                "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
+                "test only, or add --ignore-user-config (and see docs/eval-suites.md for the other flags a sandbox needs)"
+            )
         return self
 
 
@@ -98,3 +112,8 @@ def _words(command: list[str]) -> list[str]:
 def _runs_claude(words: list[str]) -> bool:
     """Whether the words start the ``claude`` program: as the program, an argument of ``env`` or ``npx``, or in a line for a shell."""
     return any(Path(word).name in ("claude", "claude.exe") for word in words)
+
+
+def _runs_codex(words: list[str]) -> bool:
+    """Whether the words start the ``codex`` program, as ``_runs_claude`` asks it of ``claude``."""
+    return any(Path(word).name in ("codex", "codex.exe") for word in words)

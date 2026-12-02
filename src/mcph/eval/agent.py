@@ -169,10 +169,11 @@ async def run_command(
         raise violation
     exit_code = None if timed_out or stopped else process.returncode
     answer, finish_problem, agent = output.finish(exit_code, killed=timed_out or stopped is not None)
+    exited = f"the command exited with {exit_code}" if exit_code else None
     problem = (
         stopped
         or (f"the command did not finish in {timeout:g} s and was stopped" if timed_out else None)
-        or (f"the command exited with {exit_code}" if exit_code else None)
+        or (f"{exited}: {finish_problem}" if exited and finish_problem else exited)  # the exit code first, then why
         or finish_problem
     )
     return Finished(

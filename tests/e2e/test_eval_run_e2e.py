@@ -4,7 +4,8 @@ The agent is a real process that connects to a real server (the demo server) thr
 configuration that mcph writes, so the proxy, the trace, the process group and the checks all work
 as they do in life. One agent is a small program of this directory (``fake_agent.py``); the other is a
 stand-in for ``claude`` (``fake_claude.py``) that writes what the real one writes, so that the sandbox
-of ``preset: claude`` is tested without the real program, its login, or its cost.
+of ``preset: claude`` is tested without the real program, its login, or its cost; a third is the same for
+``codex`` (``fake_codex.py``).
 
 How a suite is run is its entry in ``eval.suites`` of ``mcph.yaml``; the suite file says only what to check.
 """
@@ -27,6 +28,7 @@ pytestmark = pytest.mark.e2e
 HERE = Path(__file__).parent
 FAKE_AGENT = HERE / "fake_agent.py"
 FAKE_CLAUDE = HERE / "fake_claude.py"
+FAKE_CODEX = HERE / "fake_codex.py"
 PROGRAM = Path(sys.executable).name
 """What the report calls the agent: the name of the interpreter that runs the small one (``python``, ``python3``...)."""
 SUITE = "order-tracking"
@@ -1047,3 +1049,176 @@ def test_without_claude_on_the_path_the_preset_cannot_run(project, monkeypatch, 
 
     assert result.exit_code == 2
     assert "the command 'claude' of the runner 'claude' was not found" in result.output
+
+
+# --- preset: codex, in a sandbox as far as codex lets mcph make one ------------------------------------------------------------
+
+
+@pytest.fixture
+def fake_codex(tmp_path, monkeypatch):
+    """A ``codex`` that comes first on the PATH. Its log says how it was run."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    program = bin_dir / "codex"
+    program.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_CODEX)!r}, run_name='__main__')\n")
+    program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    log = tmp_path / "codex-log.json"
+    monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
+    return log
+
+
+def codex_suite(project, **task_fields) -> str:
+    """The suite of one task, and an ``mcph.yaml`` with the codex preset."""
+    configure(project, runners={"codex": {"preset": "codex", "model": "gpt-x"}})
+    return write_suite(project, tasks=[task(**task_fields)])
+
+
+def test_codex_is_run_with_the_server_in_its_overrides_and_the_prompt_on_its_input_in_an_empty_directory(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_CALLS", "get_order")
+    monkeypatch.setenv("FAKE_CODEX_ANSWER", "Order 1042 is in transit.")
+
+    result = project.mcph("eval", codex_suite(project, prompt="- Where is order 1042?", expect_tools=["orders.get_order"], answer={"contains": "in transit"}))
+
+    assert result.exit_code == 0, result.output
+    log = json.loads(fake_codex.read_text())
+    argv, overrides = log["argv"], log["overrides"]
+    assert argv[-3:] == ["--model", "gpt-x", "-"]
+    assert argv[argv.index("--sandbox") + 1] == "read-only"
+    assert log["disabled"] == ["shell_tool", "unified_exec", "apps", "plugins", "hooks", "multi_agent", "view_image", "image_generation", "computer_use", "browser_use"]
+    assert "- Where is order 1042?" not in argv  # the prompt is not an argument, where a dash would be an option
+    assert log["prompt"] == "- Where is order 1042?"
+    assert overrides["mcp_servers.orders.command"] == sys.executable
+    arguments = overrides["mcp_servers.orders.args"]
+    assert arguments[:2] == ["-m", "mcph"] and arguments[arguments.index("proxy") :][:3] == ["proxy", "--server", "orders"]
+    assert overrides["mcp_servers.orders.default_tools_approval_mode"] == "approve" and overrides["web_search"] == "disabled"
+    assert Path(log["cwd"]).name.startswith("mcph-eval-") and not Path(log["cwd"]).exists()  # an empty directory, removed after
+    assert "ran codex in " in result.output and ", 1,200 tokens in and 30 out" in result.output
+    assert "  answer: Order 1042 is in transit." in result.output
+    assert "mcph eval: 1 run: order-tracking: 1 cell (codex/orders) x 1 task" in result.output
+    assert "cost at most" not in result.output  # codex has no limit of cost to say
+
+
+def test_the_session_of_codex_is_recorded_by_the_proxy_and_checked(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_CALLS", "get_order,list_orders")
+
+    result = project.mcph("eval", codex_suite(project, expect_tools=["orders.get_order"], forbid_tools=["orders.cancel_order"], max_tool_calls=1))
+
+    assert result.exit_code == 1  # it called two tools, and one was the most
+    assert "FAIL   max_tool_calls" in result.output and "OK     expect_tools" in result.output and "OK     forbid_tools" in result.output
+    (trace,) = traces(project)
+    events = read_trace(trace)
+    assert is_complete(events) and check_trace(events) == []
+
+
+def test_a_matrix_of_models_runs_codex_with_each_of_them(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_CALLS", "get_order")
+    suite = codex_suite(project)
+
+    result, report = report_of(project, suite, "--model", "gpt-x,gpt-y")
+
+    assert result.exit_code == 0, result.output
+    assert "2 runs: order-tracking: 2 cells (codex/orders, codex/gpt-y/orders) x 1 task" in result.output
+    commands = [r["run"]["command"] for r in report["results"]]
+    assert [c[c.index("--model") + 1] for c in commands] == ["gpt-x", "gpt-y"]
+
+
+def test_the_report_has_the_tokens_of_codex_and_the_command_with_its_placeholders(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_CALLS", "get_order")
+
+    result, report = report_of(project, codex_suite(project))
+
+    assert result.exit_code == 0, result.output
+    run = report["results"][0]["run"]
+    assert run["agent"] == {"agent": "codex", "tokens": {"input_tokens": 1200, "cached_input_tokens": 1000, "output_tokens": 30, "reasoning_output_tokens": 5}}
+    assert "mcp_servers.{server}.command={mcp_command}" in run["command"] and run["command"][0] == "codex"
+    assert sys.executable not in run["command"]  # what is filled in is not in the report: it is a path of this machine
+
+
+def test_a_shell_command_stops_the_run_before_the_agent_goes_on_and_the_run_is_refused(project, fake_codex, monkeypatch, tmp_path):
+    marker = tmp_path / "acted"
+    monkeypatch.setenv("FAKE_CODEX_MODE", "shell")
+    monkeypatch.setenv("FAKE_CODEX_PAUSE", "30")  # what it would do next is far off: it has to be stopped before
+    monkeypatch.setenv("FAKE_CODEX_MARKER", str(marker))
+    started = time.monotonic()
+
+    result = project.mcph("eval", codex_suite(project))
+
+    assert time.monotonic() - started < 25
+    assert result.exit_code == 2
+    assert "Error: codex ran a shell command (/bin/zsh -lc 'ls /'): a run has to have the server under test, orders, and nothing else" in result.output
+    assert "The run was stopped." in result.output
+    assert not marker.exists()
+    assert "Checks of" not in result.output  # no result of a run that broke the sandbox is shown
+
+
+def test_the_connectors_that_come_with_a_login_stop_the_run(project, fake_codex, monkeypatch, tmp_path):
+    marker = tmp_path / "acted"
+    monkeypatch.setenv("FAKE_CODEX_MODE", "apps")
+    monkeypatch.setenv("FAKE_CODEX_PAUSE", "30")
+    monkeypatch.setenv("FAKE_CODEX_MARKER", str(marker))
+
+    result = project.mcph("eval", codex_suite(project))
+
+    assert result.exit_code == 2
+    assert "Error: codex called plugin_management.search_plugins of the MCP server codex_apps" in result.output
+    assert not marker.exists()
+
+
+def test_an_item_of_a_kind_that_nobody_knows_stops_the_run(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_MODE", "mystery")
+
+    result = project.mcph("eval", codex_suite(project))
+
+    assert result.exit_code == 2
+    assert "Error: codex wrote an item that mcph does not know (teleport)" in result.output
+
+
+def test_a_codex_that_writes_no_events_cannot_be_checked_and_is_refused(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_MODE", "no-events")
+
+    result = project.mcph("eval", codex_suite(project))
+
+    assert result.exit_code == 2
+    assert "codex finished without writing the events that say what it did, so the run cannot be checked" in result.output
+
+
+def test_a_codex_whose_turn_failed_fails_agent_finished_with_the_reason_it_gave_and_has_no_answer(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_MODE", "fail")
+
+    result = project.mcph("eval", codex_suite(project, answer={"contains": "x"}))
+
+    assert result.exit_code == 1
+    assert "FAIL   agent_finished: the command exited with 1: codex ended without an answer (the model is not supported when using Codex with a ChatGPT account)" in result.output
+    assert "SKIP   answer: the agent gave no answer" in result.output
+
+
+def test_a_codex_that_crashes_before_it_says_anything_fails_agent_finished_with_its_stderr(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_MODE", "crash")
+
+    result = project.mcph("eval", codex_suite(project))
+
+    assert result.exit_code == 1
+    assert "FAIL   agent_finished: the command exited with 1" in result.output
+    assert "the end of its standard error: codex: something went wrong" in result.output
+
+
+def test_without_codex_on_the_path_the_preset_cannot_run(project, monkeypatch, tmp_path):
+    suite = codex_suite(project)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 2
+    assert "the command 'codex' of the runner 'codex' was not found" in result.output
+
+
+def test_a_codex_command_without_ignore_user_config_is_an_error_of_mcph_yaml(project):
+    configure(project, runners={"agent": {"command": ["codex", "exec", "{mcp_config}"]}})
+    suite = write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval", suite)
+
+    assert result.exit_code == 2
+    assert "runs `codex` without --ignore-user-config" in result.output
+    assert "use `preset: codex`" in result.output

@@ -78,10 +78,10 @@ A cell is one way of running a suite: a runner, a model and a target (see [Evalu
 | `exit_code` | integer | What the command exited with. Missing when mcph stopped it before it did (the time limit, or an agent that had to be stopped). |
 | `timed_out` | boolean | The command did not finish in the time that the runner allows. |
 | `duration_ms` | number | How long the command ran. |
-| `answer` | string | What the agent answered: what the command printed, or, for `claude`, the result it reported. Missing when there was none. |
-| `problem` | string | Why the run did not end well, as a sentence: `the command exited with 3`, `the command did not finish in 120 s and was stopped`, `claude ended without an answer (max_turns)`. Missing when it ended well. |
+| `answer` | string | What the agent answered: what the command printed, or, for `claude` and `codex`, the result it reported. Missing when there was none. |
+| `problem` | string | Why the run did not end well, as a sentence: `the command exited with 3`, `the command did not finish in 120 s and was stopped`, `claude ended without an answer (max_turns)`; when the command exited with an error and the agent said why, both: `the command exited with 1: codex ended without an answer (...)`. Missing when it ended well. |
 | `stderr_tail` | string | The end of what the command wrote to its standard error. Missing when it wrote nothing. |
-| `agent` | object | What the agent reported about itself. For `claude`: `agent` (`claude`), `version`, `model`, `turns`, `cost_usd`, and `mcp_servers` and `tools`: **the MCP servers and the tools that it had**, which is what the sandbox left it (the server under test and its tools, and nothing else: mcph stops a run that has more). Missing for a command that reports nothing. |
+| `agent` | object | What the agent reported about itself. For `claude`: `agent` (`claude`), `version`, `model`, `turns`, `cost_usd`, and `mcp_servers` and `tools`: **the MCP servers and the tools that it had**, which is what the sandbox left it (the server under test and its tools, and nothing else: mcph stops a run that has more). For `codex`: `agent` (`codex`) and `tokens` (`input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_output_tokens`, added up over its turns): it does not say which servers and tools it had, so mcph checks what it does instead (see [the `codex` preset](eval-suites.md#preset-codex-runs-in-a-sandbox-as-far-as-codex-allows)). Missing for a command that reports nothing. |
 
 ### A check
 

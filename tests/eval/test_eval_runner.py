@@ -33,14 +33,33 @@ def test_the_options_of_the_claude_preset_are_read():
     assert (runner.model, runner.max_turns, runner.max_budget_usd, runner.timeout) == ("haiku", 4, 0.25, 30.0)
 
 
+def test_the_codex_preset_has_a_time_limit_and_nothing_else_to_set_but_the_model():
+    runner = Runner.model_validate({"preset": "codex", "model": "gpt-x", "timeout": 30})
+
+    assert runner == Runner(preset="codex", model="gpt-x", timeout=30)
+    assert (runner.timeout, runner.model, runner.command) == (30.0, "gpt-x", None)
+    assert Runner.model_validate({"preset": "codex"}).model is None
+
+
+@pytest.mark.parametrize("option", [("max_turns", 3), ("max_budget_usd", 2)])
+def test_the_limits_of_claude_are_not_for_the_codex_preset_that_has_none(option):
+    message = problem_with({"preset": "codex", **dict([option])})
+
+    assert f"{option[0]}: only for `preset: claude`; `codex exec` has no limit of turns or cost to set (`timeout` is the limit of a run)" in message
+
+
+def test_the_limits_of_claude_that_are_not_for_the_codex_preset_are_all_listed():
+    assert "max_budget_usd, max_turns: only for `preset: claude`" in problem_with({"preset": "codex", "max_turns": 3, "max_budget_usd": 2})
+
+
 @pytest.mark.parametrize("preset", ["gpt", "other", "claude-code", ""])
 def test_a_preset_that_is_not_known_is_an_error(preset):
-    assert "Input should be 'claude'" in problem_with({"preset": preset})
+    assert "Input should be 'claude' or 'codex'" in problem_with({"preset": preset})
 
 
 def test_a_runner_needs_a_preset_or_a_command_and_not_both():
     for data in ({}, {"timeout": 5}, {"preset": "claude", "command": ["x", "{mcp_config}"]}):
-        assert "give either a `preset` (claude) or a `command`" in problem_with(data)
+        assert "give either a `preset` (claude or codex) or a `command`" in problem_with(data)
 
 
 @pytest.mark.parametrize("given", [0, -1, "soon"])
@@ -121,6 +140,7 @@ def test_a_command_may_have_a_model_where_it_says_it_goes():
 
 def test_a_model_can_be_chosen_for_the_preset_and_for_a_command_that_has_the_placeholder_and_for_no_other():
     assert Runner(preset="claude").takes_a_model is True
+    assert Runner(preset="codex").takes_a_model is True
     assert Runner.model_validate(command("agent", "--model={model}", "{mcp_config}")).takes_a_model is True
     assert Runner.model_validate(command("agent", "{mcp_config}")).takes_a_model is False
 
@@ -161,3 +181,49 @@ def test_a_command_that_runs_claude_with_strict_mcp_config_is_accepted(words):
 @pytest.mark.parametrize("words", [["claude-agent", "{mcp_config}"], ["python", "claudette.py", "{mcp_config}"], ["my-claude", "{mcp_config}"]])
 def test_a_program_that_only_has_claude_in_its_name_is_not_claude(words):
     assert Runner.model_validate(command(*words)).command == words
+
+
+# --- codex in a command --------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ["codex", "exec", "--json", "-c", "x={mcp_config}"],
+        ["/usr/local/bin/codex", "exec", "{mcp_config}"],
+        ["env", "codex", "exec", "{mcp_config}"],
+        ["npx", "codex", "exec", "{mcp_config}"],
+        ["bash", "-c", "codex exec x {mcp_config}"],
+        ["codex.exe", "exec", "{mcp_config}"],
+    ],
+)
+def test_a_command_that_runs_codex_without_ignore_user_config_is_refused_whatever_way_it_starts_it(words):
+    message = problem_with(command(*words))
+
+    assert "runs `codex` without --ignore-user-config" in message
+    assert "would also load the MCP servers, plugins and hooks that are configured for you" in message
+    assert "use `preset: codex`" in message
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ["codex", "exec", "--ignore-user-config", "{mcp_config}"],
+        ["bash", "-c", "codex exec --ignore-user-config {mcp_config}"],
+    ],
+)
+def test_a_command_that_runs_codex_with_ignore_user_config_is_accepted(words):
+    assert Runner.model_validate(command(*words)).command == words
+
+
+@pytest.mark.parametrize("words", [["codex-agent", "{mcp_config}"], ["python", "codexify.py", "{mcp_config}"], ["my-codex", "{mcp_config}"]])
+def test_a_program_that_only_has_codex_in_its_name_is_not_codex(words):
+    assert Runner.model_validate(command(*words)).command == words
+
+
+def test_a_command_that_runs_both_is_held_to_the_rule_of_each_of_them():
+    claude_is_fine = "claude -p --strict-mcp-config x; codex exec {mcp_config}"
+    codex_is_fine = "claude -p x; codex exec --ignore-user-config {mcp_config}"
+
+    assert "runs `codex` without --ignore-user-config" in problem_with(command("bash", "-c", claude_is_fine))
+    assert "runs `claude` without --strict-mcp-config" in problem_with(command("bash", "-c", codex_is_fine))

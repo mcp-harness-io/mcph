@@ -110,10 +110,28 @@ def test_the_output_says_what_it_came_to_and_the_exit_code_of_a_command_that_end
     assert (finished.answer, finished.problem, finished.agent) == ("an answer", "claude said no", {"turns": 2})
 
 
-def test_a_command_that_exits_with_an_error_has_that_as_its_problem_before_what_the_output_says(tmp_path):
+def test_a_command_that_exits_with_an_error_has_that_as_its_problem_and_then_what_the_output_says(tmp_path):
     output = Feeding(finish=(None, "claude said no", {}))
 
-    assert run(python("import sys; sys.exit(1)"), tmp_path, output=output).problem == "the command exited with 1"
+    assert run(python("import sys; sys.exit(1)"), tmp_path, output=output).problem == "the command exited with 1: claude said no"
+
+
+def test_a_command_that_exits_with_an_error_and_has_nothing_else_to_say_has_only_the_exit_code(tmp_path):
+    assert run(python("import sys; sys.exit(1)"), tmp_path, output=Feeding()).problem == "the command exited with 1"
+
+
+def test_what_the_output_says_is_the_problem_of_a_command_that_exited_well(tmp_path):
+    output = Feeding(finish=(None, "claude said no", {}))
+
+    assert run(python("pass"), tmp_path, output=output).problem == "claude said no"
+
+
+def test_a_command_that_was_stopped_has_that_as_its_problem_whatever_the_output_says(tmp_path):
+    output = Feeding(finish=(None, "claude said no", {}))
+
+    finished = run(python("import time; time.sleep(30)"), tmp_path, timeout=0.5, output=output)
+
+    assert finished.problem == "the command did not finish in 0.5 s and was stopped"
 
 
 # --- what the command is given ----------------------------------------------------------------------------------------------------

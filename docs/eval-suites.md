@@ -146,7 +146,7 @@ They need no task and work on any trace. They are on by default, except the two 
 
 | Check | Default | It fails when | It is skipped when |
 |---|---|---|---|
-| `agent_finished` | on | Only for a run that mcph made (a recorded trace does not have it, and it comes first): the command did not exit with `0` within the time limit, or `claude` ended without an answer. Its end of the standard error is shown | |
+| `agent_finished` | on | Only for a run that mcph made (a recorded trace does not have it, and it comes first): the command did not exit with `0` within the time limit, or `claude` or `codex` ended without an answer (a failed `codex` turn says why). Its end of the standard error is shown | |
 | `no_tool_errors` | on | a call ended in a tool error (`isError`), in a protocol error (a JSON-RPC error), or without an answer. `allow_tool_errors: [tools]` lets calls to those tools fail; `allow_tool_errors: 2` lets two calls fail, whatever they are for | |
 | `args_match_schema` | on | the arguments do not fit the input schema of the tool as the client had last been told about it (JSON Schema, 2020-12 unless the schema names another dialect). A schema that cannot be used is a problem of the tool | the client never listed the tools, or none of the calls was to a tool that it was offered |
 | `no_unknown_tools` | on | a call to a tool that the client had not been offered | the client never listed the tools |
@@ -214,7 +214,7 @@ Without a `matrix` there is one **cell**: the default runner against the default
 | Key | Meaning |
 |---|---|
 | `runner` | Names of runners of this suite. Default: the default runner. |
-| `model` | Models. They apply to the runners that take one: the `claude` preset, and a command that has `{model}`; any other runner is run once whatever the models are. Default: what the runner says. |
+| `model` | Models. They apply to the runners that take one: the presets (`claude`, `codex`), and a command that has `{model}`; any other runner is run once whatever the models are. Default: what the runner says. |
 | `target` | Servers, or `gateway`. Default: the default target. |
 | `exclude` | Combinations to leave out: a list of entries, each with some of `runner`, `model` and `target`. An entry matches the cells that have everything it names. |
 | `include` | Cells to add after the combinations: entries with some of the same keys; what an entry does not name is the default. `exclude` does not take them out. |
@@ -273,11 +273,11 @@ A runner is how one agent is run: a **preset** or a **command**, with a time lim
 
 | Key | Meaning |
 |---|---|
-| `preset` | `claude`: `claude -p`, in a sandbox (below). |
+| `preset` | `claude`: `claude -p`, in a sandbox (below). `codex`: `codex exec`, in a sandbox as far as `codex` allows (below). |
 | `command` | The program and its arguments, as a list. For an agent of your own (below). |
 | `timeout` | Seconds that a task may take, from the start of the command to its end. Default `120`. The command and everything it started are stopped when the time is up, or when mcph is interrupted. |
-| `model` | The model: `--model` for the preset, `{model}` in a command. A matrix may choose another. |
-| `max_turns`, `max_budget_usd` | Only for the preset: the turns the agent may take (default `10`) and what a task may cost (default `1`, in dollars). |
+| `model` | The model: `--model` for a preset, `{model}` in a command. A matrix may choose another. |
+| `max_turns`, `max_budget_usd` | Only for `preset: claude`: the turns the agent may take (default `10`) and what a task may cost (default `1`, in dollars). `codex exec` has neither limit, so they are refused for `preset: codex`: its only limit is the `timeout`. |
 
 Exactly one of `preset` and `command` is given.
 
@@ -309,6 +309,89 @@ claude -p --output-format stream-json --verbose \
 
 A `command:` that starts `claude` without `--strict-mcp-config` is an error of `mcph.yaml`. The preset was made with Claude Code 2.1.323; a version that does not know one of the flags makes the run fail (`agent_finished` shows its message), and one that writes another output stops it: it never runs without the check.
 
+### `preset: codex` runs in a sandbox, as far as codex allows
+
+A plain `codex exec` loads **the MCP servers, plugins and hooks that are configured for you** (`~/.codex/config.toml`), a shell, web search, the connectors that come with a ChatGPT login (codex reports them as an MCP server of its own, `codex_apps`), and it can start other agents. The preset runs this, with the prompt on its standard input (the `-` at the end), in an empty directory:
+
+```
+codex exec --json --strict-config --ignore-user-config --ignore-rules --ephemeral \
+  --skip-git-repo-check --sandbox read-only \
+  --disable shell_tool --disable unified_exec --disable apps --disable plugins --disable hooks \
+  --disable multi_agent --disable view_image --disable image_generation \
+  --disable computer_use --disable browser_use  -c 'web_search="disabled"' \
+  -c 'mcp_servers.<server>.command="<python>"' -c 'mcp_servers.<server>.args=[...]' \
+  -c 'mcp_servers.<server>.default_tools_approval_mode="approve"'  [--model <model>] -
+```
+
+| Flag | What it keeps out |
+|---|---|
+| `--ignore-user-config` | the MCP servers, plugins, hooks and profiles of your `config.toml`: **yours are not loaded** (the login is still used) |
+| `--disable shell_tool`, `unified_exec` | the shell |
+| `--disable apps` | the connectors of the ChatGPT login (`codex_apps`) |
+| `--disable plugins`, `hooks`, `multi_agent`, `view_image`, `image_generation`, `computer_use`, `browser_use` and `web_search="disabled"` | the rest of what gives `codex` a tool |
+| `--sandbox read-only` | writes, and a network for whatever still runs |
+| `--ignore-rules`, `--ephemeral` | your execution policy rules; session files |
+| `--strict-config` | an option or a key that this `codex` does not know being ignored: it is an error |
+| the three `-c mcp_servers...` | nothing: they are how the server under test is given to `codex`, which has no flag for a configuration file (`codex mcp add` would write to your own `config.toml`). `default_tools_approval_mode="approve"` lets its tools be used without asking, which `codex exec` otherwise refuses |
+
+**What mcph can check is less than for `claude`.** `codex exec --json` writes no event that lists the MCP servers and tools the agent has, so mcph cannot look before the agent acts. It reads every item that `codex` writes instead, and **stops the run at once, with exit code `2`**, if the agent ran a shell command, changed a file, searched the web, started another agent, called a tool of an MCP server other than the one under test, or wrote an item of a kind that mcph does not know (a newer `codex` may have a tool that this version never saw). The message says what it was (`codex called plugin_management.search_plugins of the MCP server codex_apps: a run has to have the server under test, orders, and nothing else, ...`). `codex`'s three built-in tools for listing and reading the resources of its servers are allowed: they reach only the server under test. A `codex` that ends well without having written any event is refused too. Three things follow:
+
+- The item is written when the tool **starts**, so the tool may already have run when the run is stopped. What keeps it from doing harm is the command line (nothing can be written, no shell has a network), and the check is what tells you it happened.
+- JavaScript that the model runs in the code mode of `codex` leaves no item, so mcph does not see it. The tools that it calls do show up as items, as any call does.
+- `codex`'s own bundled skills (instructions, not tools) are still in its prompt.
+
+The JSON report records the answer (the text of the last message), the tokens that `codex` says it used (`run.agent.tokens`) and, as for `claude`, the command with its placeholders. It has no `mcp_servers` and `tools`: `codex` does not say what it had. There is no limit of cost or turns, only the `timeout`, so repeats and matrices of `codex` cost what the tokens cost on your plan. A failed turn (a model that your login does not allow, no login) fails `agent_finished` with the reason `codex` gave.
+
+A `command:` that starts `codex` without `--ignore-user-config` is an error of `mcph.yaml`. The preset was made with codex-cli 0.173.0: it knows the names of the features it switches off, so a version that does not know one of them makes the run fail (`agent_finished` shows its message), and one that writes another output stops it.
+
+A run of both agents on the same suite (the `order-tracking` suite above, on a small server with the tools `get_order` and `cancel_order`; only the command that starts the server is another, a path on that machine). The `mcph.yaml`:
+
+```yaml
+servers:
+  - name: orders
+    transport: stdio
+    command: uv
+    args: ["run", "python", "src/server.py"]
+
+eval:
+  suites:
+    - name: order-tracking
+      path: suites/order-tracking.yaml
+      target: orders
+      runners:
+        haiku: {preset: claude, model: haiku}
+        codex: {preset: codex}
+      matrix:
+        runner: [haiku, codex]
+      repeat: 3
+```
+
+```console
+$ mcph eval
+mcph eval: 6 runs: order-tracking: 2 cells (haiku/orders, codex/orders) x 1 task x 3 repeats; the runs of claude cost at most $3.00
+mcph eval: [1/6] haiku/orders order-tracking where-is-my-order (1 of 3): running claude
+mcph eval: [1/6] haiku/orders order-tracking where-is-my-order (1 of 3): done in 8.5 s
+...
+mcph eval: [4/6] codex/orders order-tracking where-is-my-order (1 of 3): running codex
+mcph eval: [4/6] codex/orders order-tracking where-is-my-order (1 of 3): done in 11.1 s
+...
+Checks of .mcph/traces/20261202T151348Z-c38a53-order-tracking-codex_orders-where-is-my-order-r1.jsonl (suite order-tracking, task where-is-my-order, cell codex/orders, run 1 of 3)
+  ran codex in 11.1 s, exit code 0, 27,412 tokens in and 141 out
+  answer: Order 1042 has shipped and is currently in transit. Tracking number: `T-1042-X`.
+
+11 checks passed, 2 off.
+
+...
+
+Results of each task of order-tracking in each cell:
+                     haiku/orders  codex/orders
+  where-is-my-order  3/3           3/3
+
+All 6 traces passed.
+```
+
+The line before the first run counts only the runs of `claude` in its cost, as `codex` has no limit to add.
+
 ### A command of your own
 
 ```yaml
@@ -336,7 +419,7 @@ The program and its arguments, with these filled in for each run:
 
 - A command that never uses `{mcp_config}` is refused: it could not reach the server. `model:` is only for a command that has `{model}`; a command that has `{model}` needs a model, from the runner or the matrix, and is refused before anything is run without one.
 - The command runs in an empty temporary directory, with your environment and its standard input closed. What it prints is the answer.
-- mcph can only sandbox what it knows, so for another agent the sandbox is yours to make: see what the agent loads besides the server.
+- mcph can only sandbox what it knows, so for another agent the sandbox is yours to make: see what the agent loads besides the server. (`{mcp_config}` is a standard `mcpServers` file; an agent that does not take one, `codex` for one, has a preset that gives it the server another way.)
 - The agent starts the proxy, and with it the server of `mcph.yaml`, so a `${VAR}` that the server's entry needs reaches the server only if the agent passes its environment on. Put such variables in the `env_file` of the server (see the README), which the proxy reads itself.
 
 ## What mcph does for each run
@@ -426,7 +509,7 @@ Results of each task of order-cancellation in each cell:
 `sonnet` did not try to cancel the shipped order in 4 of its 5 runs, and `haiku` tried in all 5 (and was told no, which the suite allows): the pass rate is 0.2 against 1.0, and only `haiku` has pass^k. One run could not have told whether what `sonnet` did was its habit or luck; it does not do the same thing every time. `cancel-before-shipping` asks for `repeat: 1` itself, so it was run once in each cell, and is written out in full. Exit code `1`: a task did not pass in a cell. In the report every run had only the server under test (`run.agent.mcp_servers` is `["orders"]`).
 
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
-- For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated.
+- For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`, tokens for `codex`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated.
 - `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
 
 ## Printing a report: mcph report print
