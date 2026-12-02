@@ -2,9 +2,9 @@
 
 [![Coverage](https://raw.githubusercontent.com/mcp-harness-io/mcph/python-coverage-comment-action-data/badge.svg)](https://github.com/mcp-harness-io/mcph/tree/python-coverage-comment-action-data)
 
-MCP Harness: diagnostics, real-client proxy and LLM-as-a-judge evals for MCP servers.
+MCP Harness: diagnostics, real-client proxy and agent evals for MCP servers.
 
-> Early development: `mcph doctor` and `mcph proxy` do the real work so far; `mcph eval` is not implemented yet.
+> Early development: the commands and `mcph.yaml` may still change between 0.x releases.
 
 ## Install
 
@@ -400,7 +400,7 @@ Results of each task of order-cancellation in each cell:
 
 That is a real run (13 runs, $0.15; some of the runs and of the check lines are left out): `sonnet` did not try to cancel the shipped order in 4 of its 5 runs, while `haiku` tried in all 5 (and was told no, which the suite allows). The pass rate of a task in a cell is how many of its runs passed (`1/5`); `5/5` is pass^k, that every run passed. One run could not have told whether what `sonnet` did was its habit or luck. `cancel-before-shipping` asks for `repeat: 1` itself, so it ran once in each cell.
 
-- **`mcph eval`** runs every suite of `eval.suites`, or the ones whose names you give (`mcph eval order-cancellation`), one after the other. Every task of a suite runs in every cell of *its* matrix. For each run the agent gets a fresh server: it starts `mcph proxy` itself, through an MCP configuration that mcph writes, in an empty directory, and the proxy records the session to `.mcph/traces/` (kept out of Git). If the time is up, or you press Ctrl-C, mcph stops the agent and everything it started.
+- **`mcph eval`** runs every suite of `eval.suites`, or the ones whose names you give (`mcph eval order-cancellation`), one after the other. Every task of a suite runs in every cell of *its* matrix. For each run the agent gets a fresh server: it starts `mcph proxy` itself, through an MCP configuration that mcph writes, in an empty directory, and the proxy records the session to `.mcph/traces/` (kept out of Git). If the time is up, or you press Ctrl-C, mcph stops the agent and everything it started (that is done with a process group, so `mcph eval` is for macOS and Linux, or WSL; it has not been tried on Windows).
 - **Repeats:** `repeat: 5` runs every task of a suite 5 times in each cell, because an agent does not do the same thing every time; a task of the suite file can have a `repeat` of its own (and a `pass_rate`), for the ones that need fewer or more runs than the rest. A task passes in a cell when its **pass rate**, the share of its runs that passed, reaches its `pass_rate` or that of its suite (by default `1`: every run); pass^k says that all of them did. A run that failed is written out check by check, one that passed in a few lines. `--repeat N` replaces `repeat` of every task for one command. Repeats multiply the runs, and what they cost.
 - **The matrix** of a suite has the axes `runner`, `model` and `target` (a server of `mcph.yaml`, or `gateway` for all of them), and optional `exclude` and `include`. Without one there is one run of each task. `--runner`, `--model` and `--target` replace an axis for one command: `mcph eval order-cancellation --runner haiku --model haiku,sonnet`. A matrix multiplies the runs, so mcph says how many there are, and what the runs of `claude` can cost at most, before it starts.
 - **`preset: claude` runs in a sandbox**: `claude -p` with the server under test and nothing else, not the MCP servers that are configured for you (a Jira server, say), not Bash or the file tools, not your settings. mcph does not take that on trust: it reads what `claude` says it has, and **stops the run at once, with exit code `2`**, if there is anything else.
