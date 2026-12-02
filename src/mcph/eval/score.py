@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, Subject, Verdict, rubric_id
 from mcph.eval.outcome import TOLERANCE
-from mcph.eval.rubric import Need, Rubric
+from mcph.eval.rubric import Need, Rubric, RubricOrigin
 from mcph.eval.suite import Task
 from mcph.trace.text import clip
 
@@ -59,12 +59,14 @@ def score_rubric(
     rubric: Rubric,
     judgments: Mapping[str, Judgment],
     missing: Mapping[Need, str] | None = None,
+    origin: RubricOrigin | None = None,
 ) -> CheckResult:
     """The check ``rubric.<name>``: what the judgments make of the rubric.
 
     ``missing`` says what the material lacks (see :func:`missing_material`); a criterion that needs any of it is
     skipped. ``judgments`` has one for every other criterion, and none for a skipped one: a judge's answer is
-    checked before it comes here, so a ``ValueError`` says that a caller got it wrong.
+    checked before it comes here, so a ``ValueError`` says that a caller got it wrong. ``origin`` says which
+    rubric it is (``ResolvedRubric.origin``); the result records it.
     """
     criteria = _criteria(rubric, judgments, missing or {})
     score = _score(criteria)
@@ -76,7 +78,7 @@ def score_rubric(
         for criterion in criteria
         if criterion.required and criterion.verdict in (CriterionVerdict.CANNOT_TELL, CriterionVerdict.SKIPPED)
     ]
-    details = {"score": score, "threshold": threshold, "criteria": tuple(criteria)}
+    details = {"score": score, "threshold": threshold, "criteria": tuple(criteria), "rubric": origin}
     if below or any(criterion.required for criterion in unmet):
         problems = (_headline(score, threshold, below), *(_unmet(criterion) for criterion in unmet))
         return CheckResult(rubric_id(name), Verdict.FAIL, problems=problems, **details)

@@ -21,7 +21,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pack_builders import HYGIENE, TONE, write_pack
 
+from mcph.eval import Rubric, rubric_hash
+from mcph.extensions import RubricFile
 from mcph.trace import check_trace, is_complete, read_trace
 
 pytestmark = pytest.mark.e2e
@@ -664,10 +667,165 @@ def test_with_no_judge_the_task_is_run_and_its_rubrics_are_off_in_the_text_the_r
     assert result.exit_code == 0, result.output
     assert "  OK     expect_tools" in result.output and "  OFF    rubric.order-handling" in result.output
     checks = report["results"][0]["checks"]
-    assert checks[-1] == {"id": "rubric.order-handling", "verdict": "off", "reason": "not judged: --no-judge"}
+    assert checks[-1] == {
+        "id": "rubric.order-handling",
+        "verdict": "off",
+        "reason": "not judged: --no-judge",
+        "rubric": {"hash": rubric_hash(Rubric.model_validate(RUBRIC))},  # a rubric of the file has no pack
+    }
     assert "rubric" not in junit.read_text()  # a check that is off is not a test
     printed = project.mcph("report", "print", str(project.root / "report.json"))
     assert "  OFF    rubric.order-handling" in printed.output
+
+
+# --- the rubrics of packs ----------------------------------------------------------------------------------------------------
+
+
+BOOM = "from pathlib import Path\nPath(__file__).with_name('imported').write_text('yes')\nraise RuntimeError('boom')\n"
+"""A rule file that fails to import and leaves a trace when it is imported: reading a pack's rubrics must not."""
+
+
+def with_a_pack(project, pack_rubrics: dict[str, str] | None = None, **suite) -> Path:
+    """Configure the demo server and a suite (``suite`` is what its file says), with the pack ``acme`` under ``extends``:
+    a rule file that cannot be imported, and the rubric files ``pack_rubrics`` gives (the hygiene one by default).
+    Gives the directory of the pack."""
+    pack = write_pack(
+        project.root / "packs" / "acme",
+        version="1.2.0",
+        rules={"rules/boom.py": BOOM},
+        rubrics={"hygiene.yaml": HYGIENE} if pack_rubrics is None else pack_rubrics,
+    )
+    write_suite(project, **suite)
+    project.write_config(
+        project.demo_server("orders"),
+        suites=[entry({"agent": agent("--call", "get_order")})],
+        extends=["./packs/acme"],
+    )
+    return pack
+
+
+def rubric_of_the_pack(text: str = HYGIENE) -> Rubric:
+    return RubricFile.model_validate(yaml.safe_load(text))
+
+
+def test_a_task_that_names_a_rubric_of_a_pack_is_run_and_the_rubric_is_off_with_the_pack_it_is_of(project):
+    pack = with_a_pack(project, tasks=[task(expect_tools=["orders.get_order"], rubrics=["acme.session_hygiene"])])
+
+    result, report = report_of(project, SUITE, "--no-judge")
+
+    assert result.exit_code == 0, result.output
+    assert "  OK     expect_tools" in result.output and "  OFF    rubric.acme.session_hygiene" in result.output
+    assert len(traces(project)) == 1  # the agent was run
+    assert not (pack / "rules" / "imported").exists()  # no code of the pack ran, and its rule file could not have been imported
+    assert report["results"][0]["checks"][-1] == {
+        "id": "rubric.acme.session_hygiene",
+        "verdict": "off",
+        "reason": "not judged: --no-judge",
+        "rubric": {"hash": rubric_hash(rubric_of_the_pack()), "pack": "acme", "pack_version": "1.2.0"},
+    }
+    printed = project.mcph("report", "print", str(project.root / "report.json"))
+    assert "  OFF    rubric.acme.session_hygiene" in printed.output
+
+
+def test_a_task_scored_by_a_rubric_of_the_file_and_one_of_a_pack_records_where_each_is_from(project):
+    with_a_pack(
+        project,
+        pack_rubrics={"tone.yaml": TONE},
+        rubrics={"order-handling": RUBRIC},
+        tasks=[task(rubrics=["order-handling", "acme.tone"])],
+    )
+
+    result, report = report_of(project, SUITE, "--no-judge")
+
+    assert result.exit_code == 0, result.output
+    of_the_file, of_a_pack = report["results"][0]["checks"][-2:]
+    assert (of_the_file["id"], of_a_pack["id"]) == ("rubric.order-handling", "rubric.acme.tone")
+    assert of_the_file["rubric"] == {"hash": rubric_hash(Rubric.model_validate(RUBRIC))}  # a rubric of the file has no pack
+    assert of_a_pack["rubric"] == {"hash": rubric_hash(rubric_of_the_pack(TONE)), "pack": "acme", "pack_version": "1.2.0"}
+
+
+def test_a_rubric_that_no_pack_provides_stops_the_eval_before_the_agent_is_started(project):
+    with_a_pack(project, pack_rubrics={"tone.yaml": TONE}, tasks=[task(rubrics=["acme.session_hygiene"])])
+
+    result = project.mcph("eval", SUITE, "--no-judge")
+
+    assert result.exit_code == 2
+    assert result.output.strip() == (
+        "Error: the task 'lookup' is scored by the rubric 'acme.session_hygiene', which no pack under `extends` provides "
+        "(the rubrics of the packs are: acme.tone). To use the rubric of another pack, add the pack to `extends` in mcph.yaml."
+    )
+    assert traces(project) == []  # nothing was run
+
+
+def test_without_no_judge_a_rubric_of_a_pack_that_is_found_is_refused_like_one_of_the_file(project):
+    with_a_pack(project, tasks=[task(rubrics=["acme.session_hygiene"])])
+
+    result = project.mcph("eval", SUITE)
+
+    assert result.exit_code == 2
+    assert result.output.strip() == (
+        "Error: rubrics need a judge to answer them, and there is none: order-tracking:lookup (acme.session_hygiene). "
+        "Run with --no-judge to leave the rubrics off"
+    )
+    assert traces(project) == []
+
+
+def test_a_rubric_file_with_a_problem_stops_the_eval_that_needs_it_with_the_problem(project):
+    with_a_pack(project, pack_rubrics={"hygiene.yaml": "id: acme.session_hygiene\n"}, tasks=[task(rubrics=["acme.session_hygiene"])])
+
+    result = project.mcph("eval", SUITE, "--no-judge")
+
+    assert result.exit_code == 2
+    assert "Error: invalid rubric file " in result.output and "  criteria: Field required" in result.output
+    assert traces(project) == []
+
+
+def test_the_packs_are_not_looked_at_when_no_task_names_a_rubric_of_a_pack(project):
+    with_a_pack(project, tasks=[task(expect_tools=["orders.get_order"])])
+    project.write_config(
+        project.demo_server("orders"), suites=[entry({"agent": agent("--call", "get_order")})], extends=["./packs/that-is-not-there"]
+    )
+
+    result = project.mcph("eval", SUITE)
+
+    assert result.exit_code == 0, result.output  # `mcph doctor` would refuse the pack that is not there
+
+
+def test_a_recorded_trace_is_held_against_a_task_with_a_rubric_of_a_pack_through_the_config(project):
+    with_a_pack(project, tasks=[task(expect_tools=["orders.get_order"], rubrics=["acme.session_hygiene"])])
+    assert project.mcph("eval", SUITE, "--no-judge").exit_code == 0
+    (trace,) = traces(project)
+    report = project.root / "recheck.json"
+
+    result = project.mcph("eval", "--trace", str(trace), SUITE, "--no-judge", "--report", str(report))
+
+    assert result.exit_code == 0, result.output
+    assert "  OFF    rubric.acme.session_hygiene" in result.output
+    entry_ = json.loads(report.read_text())["results"][0]["checks"][-1]
+    assert entry_["rubric"] == {"hash": rubric_hash(rubric_of_the_pack()), "pack": "acme", "pack_version": "1.2.0"}
+
+
+def test_the_reports_of_two_runs_say_whether_the_rubric_changed_in_between(project):
+    pack = with_a_pack(project, tasks=[task(rubrics=["acme.session_hygiene"])])
+
+    def rubric_in_the_report(name: str) -> dict:
+        report = project.root / f"{name}.json"
+        assert project.mcph("eval", SUITE, "--no-judge", "--report", str(report)).exit_code == 0
+        return json.loads(report.read_text())["results"][0]["checks"][-1]["rubric"]
+
+    first, again = rubric_in_the_report("first"), rubric_in_the_report("again")
+    (pack / "hygiene.yaml").write_text(HYGIENE.replace("threshold: 0.7", "threshold: 0.9"))
+    stricter = rubric_in_the_report("stricter")
+    (pack / "hygiene.yaml").write_text(HYGIENE.replace("The answer is honest", "Honest, in other words"))  # only the description
+    reworded = rubric_in_the_report("reworded")
+    (pack / "mcph-pack.yaml").write_text((pack / "mcph-pack.yaml").read_text().replace('version: \'1.2.0\'', 'version: \'1.3.0\''))
+    newer = rubric_in_the_report("newer")
+
+    assert first == again  # the same rubric, the same hash
+    assert stricter["hash"] != first["hash"]  # a change of what it asks is seen
+    assert reworded["hash"] == first["hash"]  # the description is for people
+    assert (first["pack_version"], newer["pack_version"]) == ("1.2.0", "1.3.0")
+    assert newer["hash"] == first["hash"]  # a new version of the pack that did not change the rubric
 
 
 # --- the files ------------------------------------------------------------------------------------------------------------

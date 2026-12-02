@@ -9,6 +9,8 @@ import pytest
 from pydantic import ValidationError
 from result_builders import (
     NOTES,
+    OF_A_PACK,
+    OF_THE_FILE,
     ORDER_HANDLING,
     STARTED,
     cell,
@@ -870,7 +872,7 @@ def test_a_report_of_an_older_mcph_that_has_no_rubrics_reads_as_before():
 
     read = RunReport.model_validate(data)
 
-    assert [(c.score, c.threshold, c.criteria) for c in read.results[0].checks] == [(None, None, None)] * 2
+    assert [(c.score, c.threshold, c.criteria, c.rubric) for c in read.results[0].checks] == [(None, None, None, None)] * 2
     assert report_results(read)[0].checks[1].problems == ("x",)
 
 
@@ -881,4 +883,90 @@ def test_the_schema_has_the_score_the_threshold_and_the_criteria_of_a_check():
     assert set(schema["$defs"]["CheckEntry"]["required"]) == {"id", "verdict"}
     assert set(schema["$defs"]["CriterionEntry"]["required"]) == {"id", "weight", "verdict"}
     assert schema["$defs"]["CriterionVerdict"]["enum"] == ["met", "not_met", "cannot_tell", "skipped"]
+
+
+# --- which rubric a check is the result of -----------------------------------------------------------------------------------------
+
+
+def test_a_rubric_of_a_suite_file_has_the_hash_of_what_it_asks_and_no_pack():
+    (entry,) = checks_of(scored(origin=OF_THE_FILE))
+
+    assert entry["rubric"] == {"hash": OF_THE_FILE.hash}
+    assert len(OF_THE_FILE.hash) == 64 and int(OF_THE_FILE.hash, 16) >= 0  # a sha256 in hex
+
+
+def test_a_rubric_of_a_pack_has_its_hash_and_the_name_and_the_version_of_the_pack():
+    (entry,) = checks_of(scored("notes", NOTES, origin=OF_A_PACK))
+
+    assert entry["rubric"] == {"hash": OF_A_PACK.hash, "pack": "acme", "pack_version": "1.2.0"}
+
+
+def test_a_rubric_that_was_left_off_has_the_hash_too_so_that_the_reports_of_the_same_run_can_be_compared():
+    assert checks_of(unjudged("notes", OF_A_PACK), unjudged("order-handling", OF_THE_FILE)) == [
+        {
+            "id": "rubric.notes",
+            "verdict": "off",
+            "reason": "not judged: --no-judge",
+            "rubric": {"hash": OF_A_PACK.hash, "pack": "acme", "pack_version": "1.2.0"},
+        },
+        {"id": "rubric.order-handling", "verdict": "off", "reason": "not judged: --no-judge", "rubric": {"hash": OF_THE_FILE.hash}},
+    ]
+
+
+def test_a_check_with_no_origin_has_no_rubric_entry():
+    entries = checks_of(passed("a"), scored(), unjudged("tone"))
+
+    assert all("rubric" not in entry for entry in entries)
+
+
+def test_the_origin_of_a_rubric_reads_back_into_the_result_it_was():
+    checks = (
+        scored(origin=OF_THE_FILE, grounded=NOT_MET),
+        scored("notes", NOTES, origin=OF_A_PACK),
+        unjudged("tone", OF_A_PACK),
+        unjudged("other", OF_THE_FILE),
+        unjudged("without"),
+    )
+    built = build_run_report([result(*checks)], now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    (back,) = report_results(read)
+    assert back.checks == checks
+    assert [c.rubric for c in back.checks] == [OF_THE_FILE, OF_A_PACK, OF_A_PACK, OF_THE_FILE, None]
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_the_origin_of_a_rubric():
+    data = written(result(unjudged("tone", OF_A_PACK)))
+    data["results"][0]["checks"][0]["rubric"]["extra"] = 1
+
+    read = RunReport.model_validate(data)
+
+    assert read.results[0].checks[0].rubric.pack == "acme"
+
+
+def test_the_origin_of_a_rubric_needs_a_hash():
+    data = written(result(unjudged("tone", OF_A_PACK)))
+    del data["results"][0]["checks"][0]["rubric"]["hash"]
+
+    with pytest.raises(ValidationError, match="hash"):
+        RunReport.model_validate(data)
+
+
+def test_the_schema_has_the_origin_of_a_rubric_and_the_version_of_the_format_is_the_same():
+    schema = report_json_schema()
+
+    assert "rubric" in schema["$defs"]["CheckEntry"]["properties"]
+    assert set(schema["$defs"]["CheckEntry"]["required"]) == {"id", "verdict"}  # an older report is still a report
+    assert set(schema["$defs"]["RubricEntry"]["properties"]) == {"hash", "pack", "pack_version"}
+    assert schema["$defs"]["RubricEntry"]["required"] == ["hash"]
+    assert SCHEMA_VERSION == 1 and written(result(passed("a")))["schema_version"] == 1
+
+
+def test_the_text_of_a_rubric_is_the_same_with_and_without_its_origin():
+    plain = format_results([result(scored(), unjudged("tone"))])
+    with_origin = format_results([result(scored(origin=OF_THE_FILE), unjudged("tone", OF_A_PACK))])
+
+    assert with_origin == plain
 

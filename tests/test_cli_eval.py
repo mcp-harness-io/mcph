@@ -5,11 +5,12 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
+from pack_builders import HYGIENE, TONE, write_pack
 from result_builders import cell, failed, passed, record, result
 from typer.testing import CliRunner
 
 from mcph.cli import app
-from mcph.eval import Repetition
+from mcph.eval import Repetition, Rubric, rubric_hash
 
 runner = CliRunner()
 
@@ -613,3 +614,172 @@ def test_the_flag_is_given_to_the_plan(tmp_path, monkeypatch):
     assert eval_("--no-judge", config=config).exit_code == 0
     assert planned["no_judge"] is True
 
+
+
+# --- the rubrics of packs --------------------------------------------------------------------------------------------------------
+
+PACK_SUITE = """
+rubrics:
+  order-handling:
+    criteria:
+      - {id: grounded, question: "Is every statement stated by a tool result?"}
+tasks:
+  - {id: scored, prompt: hi, rubrics: [acme.session_hygiene]}
+  - {id: both, prompt: hi, rubrics: [order-handling, acme.session_hygiene]}
+  - {id: of-the-file, prompt: hi, rubrics: [order-handling]}
+  - {id: plain, prompt: hi}
+"""
+
+
+def with_a_pack(tmp_path, rubrics=None, extends="  - ./packs/acme\n") -> str:
+    """``mcph.yaml`` next to a pack ``acme`` (version 1.0.0) that has the given rubric files, and the suite file."""
+    write_pack(tmp_path / "packs" / "acme", rubrics={"hygiene.yaml": HYGIENE} if rubrics is None else rubrics)
+    suite_file(tmp_path, PACK_SUITE)
+    return config_file(tmp_path, f"extends:\n{extends}")
+
+
+def test_the_help_says_that_a_task_may_name_the_rubrics_of_a_pack():
+    output = " ".join(ANSI.sub("", eval_("--help").output).split())
+
+    assert "(by their id, with a dot) of a pack under `extends`" in output
+    assert "no code of a pack runs" in output
+
+
+def test_with_no_judge_the_rubric_of_a_pack_that_a_task_names_is_off_and_the_report_says_which_rubric_and_which_pack(tmp_path):
+    config = with_a_pack(tmp_path)
+    report = tmp_path / "report.json"
+
+    result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "both", "--no-judge", "--report", str(report), config=config)
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert "  OFF    rubric.order-handling" in lines and "  OFF    rubric.acme.session_hygiene" in lines
+    assert lines[-1] == "6 checks passed, 4 off."
+    of_the_file, of_a_pack = json.loads(report.read_text())["results"][0]["checks"][-2:]
+    suite_rubric = Rubric.model_validate({"criteria": [{"id": "grounded", "question": "Is every statement stated by a tool result?"}]})
+    assert of_the_file["rubric"] == {"hash": rubric_hash(suite_rubric)}
+    assert of_a_pack["rubric"]["pack"] == "acme" and of_a_pack["rubric"]["pack_version"] == "1.0.0"
+    assert len(of_a_pack["rubric"]["hash"]) == 64 and of_a_pack["rubric"]["hash"] != of_the_file["rubric"]["hash"]
+
+
+def test_the_packs_are_those_of_the_mcph_yaml_in_the_current_directory_when_none_is_given(tmp_path, monkeypatch):
+    with_a_pack(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    result = eval_("--trace", GATEWAY, "suite.yaml", "--task", "scored", "--no-judge")
+
+    assert result.exit_code == 0, result.output
+    assert "  OFF    rubric.acme.session_hygiene" in result.output.splitlines()
+
+
+def test_a_suite_named_in_mcph_yaml_finds_the_rubrics_of_the_packs_of_the_same_file(tmp_path):
+    write_pack(tmp_path / "packs" / "acme", rubrics={"hygiene.yaml": HYGIENE})
+    suite_file(tmp_path, PACK_SUITE)
+    config = config_file(tmp_path, "extends:\n  - ./packs/acme\neval:\n  suites:\n    - {name: order-tracking, path: suite.yaml}\n")
+
+    result = eval_("--trace", GATEWAY, "order-tracking", "--task", "scored", "--no-judge", config=config)
+
+    assert result.exit_code == 0, result.output
+    assert "  OFF    rubric.acme.session_hygiene" in result.output.splitlines()
+
+
+def test_a_rubric_of_a_pack_that_is_found_still_needs_a_judge_unless_no_judge_leaves_it_off(tmp_path):
+    config = with_a_pack(tmp_path)
+    suite = str(tmp_path / "suite.yaml")
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "scored", config=config)
+
+    assert result.exit_code == 2
+    assert result.output == (
+        f"Error: rubrics need a judge to answer them, and there is none: {suite}:scored (acme.session_hygiene). "
+        "Run with --no-judge to leave the rubrics off\n"
+    )
+
+
+def test_a_rubric_that_no_pack_provides_is_an_error_that_lists_the_ones_there_are_and_says_what_to_do(tmp_path):
+    config = with_a_pack(tmp_path, rubrics={"tone.yaml": TONE})
+
+    result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "scored", "--no-judge", config=config)
+
+    assert result.exit_code == 2
+    assert result.output == (
+        "Error: the task 'scored' is scored by the rubric 'acme.session_hygiene', which no pack under `extends` provides "
+        "(the rubrics of the packs are: acme.tone). To use the rubric of another pack, add the pack to `extends` in mcph.yaml.\n"
+    )
+
+
+def test_the_error_suggests_the_closest_id_when_the_name_is_nearly_right(tmp_path):
+    config = with_a_pack(tmp_path, rubrics={"hygiene.yaml": HYGIENE.replace("session_hygiene", "session_hygine")})
+
+    result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "scored", "--no-judge", config=config)
+
+    assert result.exit_code == 2
+    assert "did you mean 'acme.session_hygine'?" in result.output
+
+
+def test_without_a_mcph_yaml_there_is_no_pack_to_name_a_rubric_in(tmp_path, monkeypatch):
+    suite_file(tmp_path, PACK_SUITE)
+    monkeypatch.chdir(tmp_path)  # no mcph.yaml here, and none is given
+
+    result = eval_("--trace", GATEWAY, "suite.yaml", "--task", "scored", "--no-judge")
+
+    assert result.exit_code == 2
+    assert result.output == (
+        "Error: the task 'scored' is scored by the rubric 'acme.session_hygiene', which is of a pack, and there is no "
+        "mcph.yaml to name packs in: they go under `extends` in it\n"
+    )
+
+
+def test_a_pack_with_a_rubric_file_that_cannot_be_read_is_an_error_when_a_task_names_a_rubric_of_a_pack(tmp_path):
+    config = with_a_pack(tmp_path, rubrics={"hygiene.yaml": "id: ["})
+
+    result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "scored", "--no-judge", config=config)
+
+    assert result.exit_code == 2
+    assert result.output.startswith("Error: invalid YAML in ") and "hygiene.yaml" in result.output
+
+
+def test_a_pack_that_is_not_there_is_an_error_when_a_task_names_a_rubric_of_a_pack(tmp_path):
+    config = with_a_pack(tmp_path, extends="  - ./packs/missing\n")
+
+    result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "scored", "--no-judge", config=config)
+
+    assert result.exit_code == 2
+    assert result.output.startswith("Error: pack directory not found: ")
+
+
+def test_mcph_yaml_is_not_read_for_a_task_that_names_no_rubric_of_a_pack(tmp_path):
+    suite = suite_file(tmp_path, PACK_SUITE)
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("servers: [")  # not even YAML
+
+    for task in ("plain", "of-the-file"):  # a rubric of the file needs no pack
+        result = eval_("--trace", GATEWAY, suite, "--task", task, "--no-judge", config=str(broken))
+        assert result.exit_code == 0, result.output
+
+
+def test_a_broken_mcph_yaml_is_an_error_for_a_task_that_names_a_rubric_of_a_pack(tmp_path):
+    suite = suite_file(tmp_path, PACK_SUITE)
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("servers: [")
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "scored", "--no-judge", config=str(broken))
+
+    assert result.exit_code == 2
+    assert result.output.startswith("Error: ")
+
+
+def test_the_mcph_yaml_is_not_read_when_a_trace_is_held_against_no_suite(tmp_path):
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("servers: [")
+
+    assert eval_("--trace", GATEWAY, "--no-judge", config=str(broken)).exit_code == 0
+
+
+def test_a_name_with_a_dot_that_is_no_id_is_refused_when_the_suite_is_read(tmp_path):
+    suite = suite_file(tmp_path, "tasks:\n  - {id: a, rubrics: [Acme.One]}\n")
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "a", "--no-judge")
+
+    assert result.exit_code == 2
+    assert "a rubric of a pack is named by its id, `namespace.name`" in result.output

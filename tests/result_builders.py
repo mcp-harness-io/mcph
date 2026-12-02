@@ -10,12 +10,14 @@ from mcph.eval import (
     Need,
     Repetition,
     Rubric,
+    RubricOrigin,
     RunRecord,
     RunReport,
     Runner,
     TraceResult,
     Verdict,
     build_run_report,
+    rubric_hash,
     score_rubric,
 )
 from mcph.eval.cell import Cell
@@ -56,24 +58,34 @@ NOTES = Rubric.model_validate(
 )
 """A rubric that only measures: no threshold, nothing required."""
 
+OF_THE_FILE = RubricOrigin(rubric_hash(ORDER_HANDLING))
+"""Where a rubric of a suite file is from: no pack."""
+
+OF_A_PACK = RubricOrigin(rubric_hash(NOTES), "acme", "1.2.0")
+"""Where a rubric that the pack ``acme`` provides is from."""
+
 
 def scored(
-    name: str = "order-handling", rubric: Rubric = ORDER_HANDLING, missing: dict[Need, str] | None = None, **verdicts: CriterionVerdict
+    name: str = "order-handling",
+    rubric: Rubric = ORDER_HANDLING,
+    missing: dict[Need, str] | None = None,
+    origin: RubricOrigin | None = None,
+    **verdicts: CriterionVerdict,
 ) -> CheckResult:
     """The check of ``rubric`` as a judge's verdicts make it: each criterion that is asked is met unless ``verdicts``
-    says another, and its evidence is ``evidence for <id>``."""
+    says another, and its evidence is ``evidence for <id>``. ``origin`` says which rubric it is."""
     missing = missing or {}
     judgments = {
         criterion.id: Judgment(verdicts.get(criterion.id, CriterionVerdict.MET), f"evidence for {criterion.id}")
         for criterion in rubric.criteria
         if not any(need in missing for need in criterion.needs)
     }
-    return score_rubric(name, rubric, judgments, missing)
+    return score_rubric(name, rubric, judgments, missing, origin)
 
 
-def unjudged(name: str) -> CheckResult:
+def unjudged(name: str, origin: RubricOrigin | None = None) -> CheckResult:
     """A rubric that ``--no-judge`` left off."""
-    return CheckResult(f"rubric.{name}", Verdict.OFF, reason="not judged: --no-judge")
+    return CheckResult(f"rubric.{name}", Verdict.OFF, reason="not judged: --no-judge", rubric=origin)
 
 
 def record(**fields) -> RunRecord:

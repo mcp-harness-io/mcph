@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +11,7 @@ from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Subject, Verdict, require_judge, run_checks
 from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
+from mcph.eval.rubric import ResolvedRubric
 from mcph.eval.suite import CheckSettings, EvalError, Suite, Task
 from mcph.trace import TraceError, analyze, read_trace
 
@@ -54,21 +55,27 @@ def check_traces(
     *,
     suite_name: str | None = None,
     no_judge: bool = False,
+    pack_rubrics: Mapping[str, ResolvedRubric] | None = None,
 ) -> list[TraceResult]:
     """Hold each trace against the checks of ``suite`` (the defaults without one) and its task.
 
     The task is the one named, or the only one the suite has. ``suite_name`` is what the results call
-    the suite. A task that names rubrics is refused, unless ``no_judge`` leaves them off. Raises
-    :class:`EvalError` if a trace cannot be read, the task cannot be chosen, or it needs a judge;
-    nothing is checked then.
+    the suite. The rubrics that the task names are found (those of a pack in ``pack_rubrics``, by id:
+    ``mcph.eval.packs``), and then it is refused when it names any, unless ``no_judge`` leaves them off.
+    Raises :class:`EvalError` if a trace cannot be read, the task cannot be chosen, a rubric of a pack
+    is not in ``pack_rubrics``, or the task needs a judge; nothing is checked then.
     """
     suite = suite or Suite()
     task = suite.task_named(task_id)
+    rubrics = suite.rubrics_of(task, pack_rubrics)
     if task is not None and not no_judge:
         require_judge([(suite_name, task)])
     settings = suite.settings_for(task)
     subjects = [(path, _read(path)) for path in paths]  # every trace is read first: a bad one stops it all
-    return [check_subject(str(path), subject, settings, task, suite=suite_name, no_judge=no_judge) for path, subject in subjects]
+    return [
+        check_subject(str(path), subject, settings, task, suite=suite_name, no_judge=no_judge, rubrics=rubrics)
+        for path, subject in subjects
+    ]
 
 
 def _read(path: Path) -> Subject:
@@ -90,8 +97,11 @@ def check_subject(
     cell: Cell | None = None,
     repetition: Repetition | None = None,
     no_judge: bool = False,
+    rubrics: Mapping[str, ResolvedRubric] | None = None,
 ) -> TraceResult:
-    """Hold what one trace says (and the run that made it, if there was one) against the checks."""
+    """Hold what one trace says (and the run that made it, if there was one) against the checks.
+
+    ``rubrics`` has the rubrics that the task names, found (``Suite.rubrics_of``)."""
     analysis = subject.analysis
     return TraceResult(
         path=path,
@@ -100,7 +110,7 @@ def check_subject(
         duration_ms=analysis.duration_ms,
         task=task.id if task is not None else None,
         settings=settings,
-        checks=tuple(run_checks(subject, settings, task, no_judge=no_judge)),
+        checks=tuple(run_checks(subject, settings, task, no_judge=no_judge, rubrics=rubrics)),
         run=subject.run,
         suite=suite,
         cell=cell,

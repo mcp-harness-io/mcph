@@ -31,6 +31,7 @@ from typing import Any
 
 from mcph.extensions.pack import MANIFEST_NAME, PackError, PackManifest, load_manifest
 from mcph.extensions.resolver import ResolvedPack, Resolver, resolve_pack
+from mcph.extensions.rubrics import PackRubric, read_rubrics
 from mcph.rules import Rule, Severity
 
 RULE_ATTRIBUTE = "__mcph_rule__"
@@ -126,12 +127,14 @@ class PackReport:
     """The pack with the rules that could be loaded; ``None`` if the manifest is unusable."""
     problems: tuple[str, ...]
     """One message for each problem; none means the pack is valid."""
+    rubrics: tuple[PackRubric, ...] = ()
+    """The rubrics of the pack that could be read."""
 
 
 def verify_pack(directory: Path) -> PackReport:
     """Check the pack in ``directory`` and report every problem, not just the first.
 
-    This imports the rule files of the pack, so it runs the Python of the pack.
+    This imports the rule files of the pack, so it runs the Python of the pack. The rubric files are only read.
     """
     try:
         manifest = load_manifest(directory)
@@ -139,8 +142,9 @@ def verify_pack(directory: Path) -> PackReport:
         return PackReport(None, (str(exc),))
     defined: dict[str, tuple[Rule, str]] = {}
     problems = tuple(_check_files(manifest, directory, defined))
+    rubrics, rubric_problems = read_rubrics(manifest, directory)
     pack = LoadedPack(manifest, str(directory), directory, _rules(defined))
-    return PackReport(pack, problems)
+    return PackReport(pack, (*problems, *rubric_problems), rubrics)
 
 
 def _check_files(

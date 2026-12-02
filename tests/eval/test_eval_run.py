@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from trace_builders import answered, listing, tool, write_trace
 
-from mcph.eval import CheckSettings, EvalError, Rubric, Suite, Task, Verdict, check_traces
+from mcph.eval import CheckSettings, EvalError, ResolvedRubric, Rubric, Suite, Task, Verdict, check_traces, rubric_hash
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 GATEWAY = GOLDEN / "session_gateway.jsonl"
@@ -239,3 +239,50 @@ def test_with_no_judge_the_rubrics_of_the_task_are_listed_as_off_and_do_not_fail
 def test_no_judge_changes_nothing_for_a_trace_held_against_no_task_or_a_suite_without_rubrics():
     assert check_traces([GATEWAY], no_judge=True) == check_traces([GATEWAY])
     assert check_traces([GATEWAY], suite_of(tasks=[Task(id="a")]), no_judge=True) == check_traces([GATEWAY], suite_of(tasks=[Task(id="a")]))
+
+
+# --- the rubrics of the packs ---------------------------------------------------------------------------------------------------
+
+
+def suite_with_a_pack_rubric() -> Suite:
+    return suite_of(rubrics={"r": RUBRIC}, tasks=[Task(id="scored", rubrics=["r", "acme.honest"]), Task(id="plain")])
+
+
+def packs() -> dict[str, ResolvedRubric]:
+    return {"acme.honest": ResolvedRubric.of(RUBRIC, pack="acme", pack_version="1.2.0")}
+
+
+def test_with_no_judge_the_rubrics_of_the_task_say_which_rubric_they_are_and_of_which_pack():
+    (checked,) = check_traces([GATEWAY], suite_with_a_pack_rubric(), "scored", no_judge=True, pack_rubrics=packs())
+
+    of_the_file, of_a_pack = checked.checks[-2:]
+    assert (of_the_file.id, of_the_file.verdict) == ("rubric.r", Verdict.OFF)
+    assert (of_the_file.rubric.hash, of_the_file.rubric.pack) == (rubric_hash(RUBRIC), None)
+    assert (of_a_pack.id, of_a_pack.verdict) == ("rubric.acme.honest", Verdict.OFF)
+    assert (of_a_pack.rubric.hash, of_a_pack.rubric.pack, of_a_pack.rubric.pack_version) == (rubric_hash(RUBRIC), "acme", "1.2.0")
+    assert checked.failed is False
+
+
+def test_a_rubric_of_a_pack_that_no_pack_provides_is_an_error_before_a_trace_is_read(tmp_path):
+    missing = tmp_path / "no-such-trace.jsonl"
+
+    with pytest.raises(EvalError, match="the task 'scored' is scored by the rubric 'acme.honest', which no pack under `extends` provides"):
+        check_traces([missing], suite_with_a_pack_rubric(), "scored", no_judge=True, pack_rubrics={})
+
+
+def test_the_rubric_that_is_not_found_is_told_before_the_need_for_a_judge():
+    with pytest.raises(EvalError, match="which no pack under `extends` provides"):
+        check_traces([GATEWAY], suite_with_a_pack_rubric(), "scored", pack_rubrics=None)  # no --no-judge either
+
+
+def test_a_rubric_of_a_pack_that_is_found_still_needs_a_judge_to_answer_it(tmp_path):
+    missing = tmp_path / "no-such-trace.jsonl"
+
+    with pytest.raises(EvalError, match=r"rubrics need a judge to answer them, and there is none: s:scored \(r, acme.honest\)\. Run with --no-judge"):
+        check_traces([missing], suite_with_a_pack_rubric(), "scored", suite_name="s", pack_rubrics=packs())
+
+
+def test_the_packs_are_not_asked_about_by_a_task_that_names_no_rubric_of_one():
+    (checked,) = check_traces([GATEWAY], suite_with_a_pack_rubric(), "plain", pack_rubrics={})
+
+    assert checked.failed is False and not any(c.id.startswith("rubric.") for c in checked.checks)

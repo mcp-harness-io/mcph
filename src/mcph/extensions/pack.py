@@ -1,7 +1,7 @@
 """The manifest of a Harness Pack: ``mcph-pack.yaml``.
 
 A pack is a directory with a manifest at its root. The manifest names the pack and
-lists the Python files that define its rules.
+lists the Python files that define its rules and the YAML files that define its rubrics.
 """
 
 from __future__ import annotations
@@ -35,6 +35,8 @@ class PackManifest(BaseModel):
     description: str = ""
     rules: list[str] = Field(default_factory=list)
     """The Python files of the pack that define rules, relative to the pack."""
+    rubrics: list[str] = Field(default_factory=list)
+    """The YAML files of the pack that each define a rubric (no Python), relative to the pack."""
 
     @field_validator("name")
     @classmethod
@@ -49,17 +51,26 @@ class PackManifest(BaseModel):
     @field_validator("rules")
     @classmethod
     def _check_rules(cls, files: list[str]) -> list[str]:
-        seen: set[str] = set()
-        for file in files:
-            path = PurePosixPath(file)
-            if path.is_absolute() or ".." in path.parts or path.suffix != ".py":
-                raise ValueError(
-                    f"{file!r} must be a relative path to a .py file inside the pack"
-                )
-            if path.as_posix() in seen:
-                raise ValueError(f"{file!r} is listed twice")
-            seen.add(path.as_posix())
-        return files
+        return _check_listed(files, "a .py file", (".py",))
+
+    @field_validator("rubrics")
+    @classmethod
+    def _check_rubrics(cls, files: list[str]) -> list[str]:
+        return _check_listed(files, "a .yaml or .yml file", (".yaml", ".yml"))
+
+
+def _check_listed(files: list[str], description: str, suffixes: tuple[str, ...]) -> list[str]:
+    """The files of a list of the manifest, if each is a relative path inside the pack to a file with one of the
+    ``suffixes`` (``description`` says what kind) and none is listed twice."""
+    seen: set[str] = set()
+    for file in files:
+        path = PurePosixPath(file)
+        if path.is_absolute() or ".." in path.parts or path.suffix not in suffixes:
+            raise ValueError(f"{file!r} must be a relative path to {description} inside the pack")
+        if path.as_posix() in seen:
+            raise ValueError(f"{file!r} is listed twice")
+        seen.add(path.as_posix())
+    return files
 
 
 def load_manifest(directory: Path) -> PackManifest:

@@ -17,12 +17,19 @@ A rubric is written in a suite file, under ``rubrics:``, and a task names the on
 
 A judge answers each question with yes, no or cannot tell, and mcph does the arithmetic (``mcph.eval.score``).
 Unknown keys are errors, as in the rest of a suite file.
+
+A rubric can also come from a pack (``rubrics:`` in its ``mcph-pack.yaml``), and a task names it by its id, which has a
+dot: ``rubrics: [acme.session_hygiene]``. Either way a task's rubric is found as a :class:`ResolvedRubric`, which
+knows where it came from (:class:`RubricOrigin`), and that is what a result records.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -30,6 +37,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 """What the name of a rubric and the id of a criterion are made of: letters, digits, ``_`` and ``-``. No dot."""
+
+PACK_RUBRIC_ID = re.compile(r"[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_]*")
+"""What the id of a rubric of a pack looks like: ``namespace.name``, as the id of a rule does (lowercase letters,
+digits and ``_``, and ``-`` in the namespace). The dot is what tells it from a rubric that a suite file defines."""
+
+
+def is_pack_rubric(name: str) -> bool:
+    """Whether a task, by this name, asks for a rubric of a pack (it has a dot) and not one of its suite file."""
+    return "." in name
 
 
 class _Strict(BaseModel):
@@ -115,3 +131,52 @@ class Rubric(_Strict):
         if not any(criterion.weight > 0 for criterion in self.criteria):
             raise ValueError("no criterion has a weight above 0, so the rubric could never be scored")
         return self
+
+
+def rubric_hash(rubric: Rubric) -> str:
+    """A hash of what decides how a rubric scores: its threshold, and its criteria in order with their ``id``,
+    ``question``, ``weight``, ``required`` and ``needs``.
+
+    The description is for people and does not count, and neither does the name or the id that the rubric goes by.
+    A weight and the threshold are numbers (``2`` and ``2.0`` hash alike), ``needs`` is a set, and white space in a
+    question is one space, so that only a change of what is asked or of how it counts changes the hash.
+    """
+    content = {
+        "threshold": None if rubric.threshold is None else float(rubric.threshold),
+        "criteria": [
+            {
+                "id": criterion.id,
+                "question": " ".join(criterion.question.split()),
+                "weight": float(criterion.weight),
+                "required": criterion.required,
+                "needs": sorted({need.value for need in criterion.needs}),
+            }
+            for criterion in rubric.criteria
+        ],
+    }
+    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class RubricOrigin:
+    """Which rubric a result is of: its hash, and for a rubric of a pack the pack it came from."""
+
+    hash: str
+    """See :func:`rubric_hash`: the same rubric always has the same hash, whatever file it is written in."""
+    pack: str | None = None
+    """The name of the pack, for a rubric that a pack provides; ``None`` for one that a suite file defines."""
+    pack_version: str | None = None
+    """The version of that pack."""
+
+
+@dataclass(frozen=True)
+class ResolvedRubric:
+    """A rubric that a task names, found: the rubric and where it came from."""
+
+    rubric: Rubric
+    origin: RubricOrigin
+
+    @classmethod
+    def of(cls, rubric: Rubric, *, pack: str | None = None, pack_version: str | None = None) -> ResolvedRubric:
+        """The rubric with its origin made from it: its hash, and the pack when it is a pack's."""
+        return cls(rubric, RubricOrigin(rubric_hash(rubric), pack, pack_version))

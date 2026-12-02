@@ -15,7 +15,8 @@ A suite is a YAML file; every key is optional::
         pass_rate: 0.8        # passes when 4 of the 5 runs do
         rubrics: [order-handling]   # scored by this rubric of the file, defined under ``rubrics:``
 
-A rubric is a list of weighted yes/no criteria for a judge to answer (``mcph.eval.rubric``).
+A rubric is a list of weighted yes/no criteria for a judge to answer (``mcph.eval.rubric``). A name with a dot, as in
+``rubrics: [acme.session_hygiene]``, is the id of a rubric of a pack under ``extends`` in ``mcph.yaml`` instead.
 
 How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
 suite can be run in several ways: it is the entry of the suite in ``eval.suites`` of ``mcph.yaml``
@@ -30,6 +31,7 @@ from __future__ import annotations
 import difflib
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -45,7 +47,7 @@ from pydantic import (
 )
 
 from mcph.eval.rubric import NAME as RUBRIC_NAME
-from mcph.eval.rubric import Rubric
+from mcph.eval.rubric import PACK_RUBRIC_ID, ResolvedRubric, Rubric, is_pack_rubric
 
 DEFAULT_MAX_REPEATS = 3
 """How many times the same call may be made before ``no_repeats`` finds it a loop."""
@@ -177,7 +179,8 @@ class Task(_Strict):
     """The share of its runs in a cell that has to pass, when that is other than what the entry of its suite
     says (by default every run)."""
     rubrics: list[str] = Field(default_factory=list)
-    """The rubrics of the suite file, by name, that score this task. Each one is a check, ``rubric.<name>``."""
+    """The rubrics that score this task. A name is a rubric of the suite file; an id with a dot, as in
+    ``acme.session_hygiene``, is one of a pack under ``extends``. Each one is a check, ``rubric.<name>``."""
 
     @field_validator("id")
     @classmethod
@@ -185,6 +188,11 @@ class Task(_Strict):
         if not _TASK_ID.fullmatch(value):
             raise ValueError("must start with a letter or digit and have only letters, digits, '_', '-' and '.'")
         return value
+
+    @property
+    def pack_rubrics(self) -> list[str]:
+        """The ids, among ``rubrics``, of rubrics of packs: what the packs have to provide for this task."""
+        return [name for name in self.rubrics if is_pack_rubric(name)]
 
 
 class Suite(_Strict):
@@ -220,12 +228,21 @@ class Suite(_Strict):
         return value
 
     @model_validator(mode="after")
-    def _tasks_name_rubrics_of_the_file(self) -> Suite:
+    def _tasks_name_rubrics_they_can_have(self) -> Suite:
+        """A name without a dot is a rubric of this file; one with a dot has to be the id of a rubric of a pack, which
+        is found when the packs are known (:meth:`rubrics_of`), not when the file is read."""
         for task in self.tasks:
             for index, name in enumerate(task.rubrics):
                 if name in task.rubrics[:index]:
                     raise ValueError(f"the task {task.id!r} is scored by the rubric {name!r} twice")
-                if name not in self.rubrics:
+                if is_pack_rubric(name):
+                    if not PACK_RUBRIC_ID.fullmatch(name):
+                        raise ValueError(
+                            f"the task {task.id!r} is scored by {name!r}: a rubric of a pack is named by its id, "
+                            "`namespace.name` (lowercase letters, digits and '_', and '-' in the namespace), and the "
+                            "rubrics of this file have no dot"
+                        )
+                elif name not in self.rubrics:
                     raise ValueError(_unknown_rubric(task.id, name, list(self.rubrics)))
         return self
 
@@ -264,17 +281,46 @@ class Suite(_Strict):
             )
         return self.tasks[0] if self.tasks else None
 
+    def rubrics_of(
+        self, task: Task | None, pack_rubrics: Mapping[str, ResolvedRubric] | None = None
+    ) -> dict[str, ResolvedRubric]:
+        """The rubrics that ``task`` names, each found, by the name the task gives it.
+
+        A name without a dot is a rubric of this file. A name with a dot is the id of a rubric of a pack, taken from
+        ``pack_rubrics``: the rubrics of the packs under ``extends``, by id (``mcph.eval.packs``). Raises
+        :class:`EvalError` for an id that none of them has.
+        """
+        if task is None:
+            return {}
+        found: dict[str, ResolvedRubric] = {}
+        for name in task.rubrics:
+            if not is_pack_rubric(name):
+                found[name] = ResolvedRubric.of(self.rubrics[name])  # the file was checked when it was read
+            elif pack_rubrics is not None and name in pack_rubrics:
+                found[name] = pack_rubrics[name]
+            else:
+                raise EvalError(_unknown_pack_rubric(task.id, name, list(pack_rubrics or ())))
+        return found
+
 
 def _unknown_rubric(task_id: str, name: str, known: list[str]) -> str:
     if not known:
         return (
             f"the task {task_id!r} is scored by the rubric {name!r}, and the file defines no rubrics: "
-            "they go under `rubrics:` at its top level"
+            "they go under `rubrics:` at its top level (a rubric of a pack is named by its id, `namespace.name`)"
         )
     message = f"the task {task_id!r} is scored by the rubric {name!r}, which the file does not define (it defines: {', '.join(known)})"
     if closest := difflib.get_close_matches(name, known, n=1):
         message += f": did you mean {closest[0]!r}?"
     return message
+
+
+def _unknown_pack_rubric(task_id: str, name: str, known: list[str]) -> str:
+    message = f"the task {task_id!r} is scored by the rubric {name!r}, which no pack under `extends` provides"
+    message += f" (the rubrics of the packs are: {', '.join(known)})" if known else " (no pack has a rubric)"
+    closest = difflib.get_close_matches(name, known, n=1)
+    message += f": did you mean {closest[0]!r}?" if closest else "."
+    return message + " To use the rubric of another pack, add the pack to `extends` in mcph.yaml."
 
 
 def load_suite(path: str | os.PathLike[str]) -> Suite:
