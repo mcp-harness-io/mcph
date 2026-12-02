@@ -8,7 +8,8 @@ How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.ya
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
 ``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
 the sandboxed ``claude -p``). ``json_report`` and ``junit`` write the results as files (``output``), the
-first so that it can be read back (``docs/run-report.md``). ``docs/eval-suites.md`` describes it all.
+first so that it can be read back (``docs/run-report.md``), which ``diff`` does for two of them: what passed
+in a cell before and does not now. ``docs/eval-suites.md`` describes it all.
 """
 
 from mcph.eval.checks import (
@@ -21,6 +22,8 @@ from mcph.eval.checks import (
     matches,
     run_checks,
 )
+from mcph.eval.diff import Change, CheckChange, Diff, OutcomeDiff, Where, diff_reports
+from mcph.eval.diff_text import format_diff, format_diff_markdown
 from mcph.eval.json_report import (
     SCHEMA_VERSION,
     CellEntry,
@@ -32,6 +35,7 @@ from mcph.eval.json_report import (
     TraceEntry,
     build_run_report,
     format_run_report,
+    read_run_report,
     report_json_schema,
 )
 from mcph.eval.junit import format_junit
@@ -60,13 +64,17 @@ __all__ = [
     "TASK_CHECKS",
     "AnswerCheck",
     "CellEntry",
+    "Change",
+    "CheckChange",
     "CheckEntry",
     "CheckResult",
     "CheckSettings",
     "Counts",
+    "Diff",
     "EvalError",
     "ExpectedArgs",
     "Outcome",
+    "OutcomeDiff",
     "Repetition",
     "RunEntry",
     "RunRecord",
@@ -81,13 +89,18 @@ __all__ = [
     "TraceEntry",
     "TraceResult",
     "Verdict",
+    "Where",
     "build_run_report",
     "check_traces",
+    "diff_reports",
+    "format_diff",
+    "format_diff_markdown",
     "format_junit",
     "format_run_report",
     "format_results",
     "load_suite",
     "matches",
+    "read_run_report",
     "report_json_schema",
     "run_failed",
     "outcomes",

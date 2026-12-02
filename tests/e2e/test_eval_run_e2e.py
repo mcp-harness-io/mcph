@@ -490,6 +490,30 @@ def test_a_task_that_is_run_once_has_no_repeat_in_its_trace_name_nor_in_its_prog
     assert "(1 of 1)" not in result.output and "repeat" not in result.output.split("\n")[0]
 
 
+# --- comparing two runs: mcph report diff -----------------------------------------------------------------------------------------------
+
+
+def test_the_reports_of_two_runs_are_compared_and_a_task_that_stopped_passing_is_a_regression(project, tmp_path):
+    write_suite(project, tasks=[task("lookup", expect_tools=["orders.get_order"])])
+    base, head = tmp_path / "base.json", tmp_path / "head.json"
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    assert project.mcph("eval", "--report", str(base)).exit_code == 0
+    configure(project, runners={"agent": agent("--call", "list_orders")})  # the same agent, which now uses another tool
+    assert project.mcph("eval", "--report", str(head)).exit_code == 1
+
+    plain = project.mcph("report", "diff", str(base), str(head), "--fail-on-regression")
+    markdown = project.mcph("report", "diff", str(base), str(head), "--markdown")
+    backwards = project.mcph("report", "diff", str(head), str(base), "--fail-on-regression")
+
+    assert plain.exit_code == 1, plain.output
+    assert "Regressions (1): tasks that passed in the base and do not pass in the head" in plain.output
+    assert "  order-tracking  lookup  agent/orders  OK -> FAIL" in plain.output
+    assert "    expect_tools failed in 1 of 1 run (0 of 1 before): orders.get_order was not called" in plain.output
+    assert markdown.exit_code == 0 and markdown.output.startswith("### mcph report diff: 1 regression\n")
+    assert "| order-tracking | lookup | agent/orders | OK | **FAIL** |" in markdown.output
+    assert backwards.exit_code == 0 and "Improvements (1)" in backwards.output  # the other way round it is a fix
+
+
 # --- several suites, each with its own target, runners and matrix --------------------------------------------------------------------------
 
 

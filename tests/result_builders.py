@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from mcph.eval import CheckResult, CheckSettings, Repetition, RunRecord, Runner, TraceResult, Verdict
+from mcph.eval import CheckResult, CheckSettings, Repetition, RunRecord, RunReport, Runner, TraceResult, Verdict, build_run_report
 from mcph.eval.cell import Cell
 
 STARTED = datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC)
@@ -72,3 +72,38 @@ def result(
         cell=cell,
         repetition=repetition or (Repetition(1, 1, 1.0) if cell is not None else None),
     )
+
+
+def runs(
+    passes: list[bool],
+    *,
+    runner: str = "sonnet",
+    model: str | None = None,
+    task: str = "cancel-after-shipping",
+    suite: str = "order-cancellation",
+    required: float = 1.0,
+    check: str = "expect_tools",
+    problem: str = "orders.cancel_order was not called",
+) -> list[TraceResult]:
+    """The runs of a task in a cell, one for each of ``passes``, as ``mcph eval`` makes them: a run that does
+    not pass has a failed check of the id ``check`` with two problems, the first being ``problem``."""
+    return [
+        result(
+            passed("agent_finished"),
+            passed(check) if ok else failed(check, problem, "and another"),
+            suite=suite,
+            task=task,
+            run=record(),
+            cell=cell(runner, model=model, suite=suite),
+            repetition=Repetition(number, len(passes), required),
+        )
+        for number, ok in enumerate(passes, start=1)
+    ]
+
+
+def report_of(*groups: list[TraceResult], now: datetime | None = None, version: str | None = None) -> RunReport:
+    """The report that ``mcph eval`` writes for these runs (a list each), made at ``now``, by mcph ``version``."""
+    report = build_run_report([run for group in groups for run in group], now=now)
+    if version is not None:
+        report.mcph_version = version
+    return report
