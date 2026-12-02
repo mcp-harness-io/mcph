@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a23743-3f6e-7c11-a5d2-9e0b1c4d7a88"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"Looking the order up."}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"I'll look up order 1042."}}
+{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"orders","tool":"get_order","arguments":{"order_id":1042},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"orders","tool":"get_order","arguments":{"order_id":1042},"result":{"content":[{"type":"text","text":"{\"order_id\":1042,\"status\":\"in transit\",\"tracking\":\"T-1042-X\"}"}],"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"orders","version":"2.14.0"}},"structured_content":{"order_id":1042,"status":"in transit","tracking":"T-1042-X"}},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Order 1042 is in transit. Tracking number: T-1042-X."}}
+{"type":"turn.completed","usage":{"input_tokens":27354,"cached_input_tokens":23808,"cache_write_input_tokens":0,"output_tokens":141,"reasoning_output_tokens":12}}

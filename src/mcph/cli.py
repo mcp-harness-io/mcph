@@ -844,7 +844,8 @@ def eval(
     or that of its suite (by default every run). --runner, --model and
     --target choose what to run instead. The preset `claude` runs
     `claude -p` in a sandbox: with the server under test and nothing
-    else, not your own MCP servers.
+    else, not your own MCP servers. The preset `codex` runs `codex exec`
+    the same way, as far as codex lets mcph check what it has.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits

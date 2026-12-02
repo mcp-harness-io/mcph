@@ -15,6 +15,7 @@ from mcph.eval import EvalError, Suite, Task
 from mcph.eval import live
 from mcph.eval.agent import Finished, TextOutput
 from mcph.eval.claude import ClaudeOutput
+from mcph.eval.codex import CodexOutput
 from mcph.eval.live import Target, chosen_suites, fill, plan_run, target_of
 from mcph.trace import TraceWriter, Upstream, analyze, check_trace, is_complete, read_trace
 
@@ -141,6 +142,18 @@ def test_the_text_that_is_put_in_is_not_looked_at_again():
 
 def test_an_empty_argument_stays_empty():
     assert fill("", VALUES) == ""
+
+
+def test_the_placeholders_of_a_preset_are_filled_in_where_there_are_values_for_them():
+    values = {**VALUES, "mcp_command": '"/venv/bin/python"', "mcp_args": '["-m", "mcph"]'}
+
+    assert fill("mcp_servers.{server}.command={mcp_command}", values) == 'mcp_servers.orders.command="/venv/bin/python"'
+    assert fill("args={mcp_args}", values) == 'args=["-m", "mcph"]'
+
+
+def test_the_placeholders_of_a_preset_are_not_those_of_a_command_that_has_no_values_for_them():
+    assert fill("{mcp_command}", VALUES) == "{mcp_command}"
+    assert fill("{mcp_args} {server}", VALUES) == "{mcp_args} orders"
 
 
 # --- which suites ---------------------------------------------------------------------------------------------------------------------
@@ -403,6 +416,16 @@ def test_the_command_of_the_claude_preset_is_the_sandboxed_one_with_the_model_of
     assert command[command.index("--model") + 1] == "opus"
 
 
+def test_the_command_of_the_codex_preset_is_the_one_that_keeps_the_users_setup_out_with_the_model_of_the_cell(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"c": {"preset": "codex", "model": "gpt-x"}}, "tasks": tasks("x")})
+
+    command = plan_of(config, models=["gpt-y"]).runs[0].command
+
+    assert command[:2] == ("codex", "exec") and "--ignore-user-config" in command and command[-1] == "-"
+    assert command[command.index("--model") + 1] == "gpt-y"
+    assert "mcp_servers.{server}.command={mcp_command}" in command  # the placeholders are still in it
+
+
 def test_a_task_that_no_suite_has_cannot_be_run_and_the_error_lists_the_tasks(tmp_path, agent_on_path):
     config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("b", "a")})
 
@@ -465,6 +488,14 @@ def test_the_preset_needs_claude_on_the_path(tmp_path, monkeypatch):
     config = config_of(tmp_path, s={"runners": {"c": {"preset": "claude"}}, "tasks": tasks("x")})
 
     with pytest.raises(EvalError, match="the command 'claude' of the runner 'c' was not found"):
+        plan_of(config)
+
+
+def test_the_preset_needs_codex_on_the_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(live.shutil, "which", lambda name: None)
+    config = config_of(tmp_path, s={"runners": {"g": {"preset": "codex"}}, "tasks": tasks("x")})
+
+    with pytest.raises(EvalError, match="the command 'codex' of the runner 'g' was not found"):
         plan_of(config)
 
 
@@ -571,6 +602,15 @@ def test_one_run_is_one_run_and_the_description_is_not_plural(tmp_path, agent_on
     config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
 
     assert plan_of(config).describe() == "1 run: s: 1 cell (a/orders) x 1 task"
+
+
+def test_the_runs_of_codex_have_no_cost_limit_to_say_and_only_those_of_claude_are_counted(tmp_path, agent_on_path):
+    runners = {"g": {"preset": "codex"}, "c": {"preset": "claude", "max_budget_usd": 0.5}}
+    only_codex = config_of(tmp_path, s={"runners": {"g": runners["g"]}, "tasks": tasks("x")})
+    both = config_of(tmp_path, s={"runners": runners, "matrix": {"runner": ["g", "c"]}, "tasks": tasks("x")})
+
+    assert "cost" not in plan_of(only_codex).describe()
+    assert plan_of(both).describe().endswith("; the runs of claude cost at most $0.50")
 
 
 def test_the_most_that_the_runs_of_claude_can_cost_is_said_before_they_are_run(tmp_path, agent_on_path):
@@ -869,6 +909,43 @@ def test_claude_is_given_the_prompt_on_its_input_and_its_output_is_read_as_what_
     assert call["stdin_text"] == "Where is it?" and type(call["output"]) is ClaudeOutput
     assert call["output"].server == "orders"
     assert "Where is it?" not in call["argv"]
+
+
+def test_codex_is_given_the_prompt_on_its_input_and_the_server_under_test_in_the_overrides_and_its_output_is_read_as_what_codex_writes(
+    tmp_path, monkeypatch
+):
+    stub = Stub(monkeypatch)
+
+    one_run(tmp_path, monkeypatch, {"preset": "codex", "model": "gpt-x"})()
+
+    call = stub.calls[0]
+    argv = call["argv"]
+    assert call["stdin_text"] == "Where is it?" and type(call["output"]) is CodexOutput
+    assert call["output"].server == "orders"
+    assert "Where is it?" not in argv and argv[-3:] == ["--model", "gpt-x", "-"]
+    overrides = dict(word.partition("=")[::2] for number, word in enumerate(argv) if number and argv[number - 1] == "-c")
+    assert json.loads(overrides["mcp_servers.orders.command"]) == sys.executable
+    arguments = json.loads(overrides["mcp_servers.orders.args"])
+    assert arguments[:3] == ["-m", "mcph", "-c"] and arguments[3].endswith("mcph.yaml")
+    assert arguments[4:7] == ["proxy", "--server", "orders"]
+    assert arguments[-2] == "--trace-out" and arguments[-1].endswith("t.jsonl")
+    assert not any("{" in word for word in argv)  # every placeholder was filled
+
+
+def test_codex_gets_the_configuration_file_too_though_it_has_no_flag_for_it(tmp_path, monkeypatch):
+    stub = Stub(monkeypatch)
+
+    one_run(tmp_path, monkeypatch, {"preset": "codex"})()
+
+    assert stub.calls[0]["listing"] == ["mcp.json"]
+
+
+def test_a_command_of_a_user_that_has_the_name_of_a_preset_placeholder_keeps_it(tmp_path, monkeypatch):
+    stub = Stub(monkeypatch)
+
+    one_run(tmp_path, monkeypatch, {"command": ["agent", "{mcp_config}", "{mcp_command}"]})()
+
+    assert stub.calls[0]["argv"][-1] == "{mcp_command}"
 
 
 def test_the_result_says_which_suite_which_cell_and_what_the_agent_answered(tmp_path, monkeypatch):

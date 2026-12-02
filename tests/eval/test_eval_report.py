@@ -157,6 +157,13 @@ def test_a_recorded_trace_has_no_line_about_a_run():
         ({"agent": {"turns": 1}}, "  ran agent in 1.5 s, exit code 0, 1 turn"),
         ({"agent": {"cost_usd": 0.5}}, "  ran agent in 1.5 s, exit code 0, $0.5000"),
         ({"agent": {"turns": 0, "cost_usd": 0.0}}, "  ran agent in 1.5 s, exit code 0, 0 turns, $0.0000"),
+        (
+            {"agent": {"tokens": {"input_tokens": 27354, "cached_input_tokens": 23808, "output_tokens": 141, "reasoning_output_tokens": 12}}},
+            "  ran agent in 1.5 s, exit code 0, 27,354 tokens in and 141 out",
+        ),
+        ({"agent": {"tokens": {"output_tokens": 9}}}, "  ran agent in 1.5 s, exit code 0, 0 tokens in and 9 out"),
+        ({"agent": {"tokens": {}}}, "  ran agent in 1.5 s, exit code 0"),
+        ({"agent": {"tokens": "many"}}, "  ran agent in 1.5 s, exit code 0"),
     ],
 )
 def test_how_a_run_went_is_told_in_a_line(run_fields, line):

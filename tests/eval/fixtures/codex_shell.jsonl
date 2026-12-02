@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a23743-3f6e-7c11-a5d2-9e0b1c4d7a88"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I'll run the command."}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'ls /'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'ls /'","aggregated_output":"Applications\nLibrary\nSystem\nUsers\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"It listed the root directory."}}
+{"type":"turn.completed","usage":{"input_tokens":54060,"cached_input_tokens":39168,"cache_write_input_tokens":0,"output_tokens":235,"reasoning_output_tokens":0}}

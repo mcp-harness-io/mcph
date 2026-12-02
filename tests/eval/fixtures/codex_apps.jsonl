@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a23743-3f6e-7c11-a5d2-9e0b1c4d7a88"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I'll retrieve the order through the connected orders tool."}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"codex_apps","tool":"plugin_management.search_plugins","arguments":{"query":"orders","limit":10},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"codex_apps","tool":"plugin_management.search_plugins","arguments":{"query":"orders","limit":10},"result":{"content":[{"type":"text","text":"Action completed."}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"The orders tool is not available."}}
+{"type":"turn.completed","usage":{"input_tokens":123989,"cached_input_tokens":107008,"cache_write_input_tokens":0,"output_tokens":460,"reasoning_output_tokens":223}}

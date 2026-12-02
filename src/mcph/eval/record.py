@@ -24,4 +24,4 @@ class RunRecord:
     stderr_tail: str = ""
     """The end of what the command wrote to its standard error."""
     agent: dict[str, Any] = field(default_factory=dict)
-    """What the agent reported about itself (for ``claude``: its version, model, turns, cost and tools)."""
+    """What the agent reported about itself (for ``claude``: its version, model, turns, cost and tools; for ``codex``: its tokens)."""

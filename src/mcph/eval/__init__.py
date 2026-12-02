@@ -7,7 +7,7 @@ and ``report`` writes the result as text.
 How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.yaml``: ``config`` (the runners,
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
 ``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
-the sandboxed ``claude -p``). ``json_report`` and ``junit`` write the results as files (``output``), the
+the sandboxed ``claude -p`` and ``codex`` the sandboxed ``codex exec``). ``json_report`` and ``junit`` write the results as files (``output``), the
 first so that it can be read back (``docs/run-report.md``), which ``diff`` does for two of them: what passed
 in a cell before and does not now, and ``report_results`` turns one back into results, so that what ``mcph eval``
 printed can be printed again. ``docs/eval-suites.md`` describes it all.

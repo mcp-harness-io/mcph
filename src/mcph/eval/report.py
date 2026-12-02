@@ -103,6 +103,9 @@ def _run_lines(run: RunRecord | None) -> list[str]:
         how += f", {plural(turns, 'turn')}"
     if (cost := run.agent.get("cost_usd")) is not None:
         how += f", ${cost:.4f}"
+    tokens = run.agent.get("tokens")
+    if isinstance(tokens, dict) and tokens:  # what codex says it used, in place of turns and cost
+        how += f", {tokens.get('input_tokens', 0):,} tokens in and {tokens.get('output_tokens', 0):,} out"
     lines = [f"  {how}"]
     if run.answer:
         lines.append(f"  answer: {clip(run.answer, 200)}")

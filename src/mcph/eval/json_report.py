@@ -72,14 +72,15 @@ class RunEntry(_Model):
     timed_out: bool = False
     duration_ms: float
     answer: str | None = None
-    """What the agent answered: what the command printed, or for ``claude`` what it said its answer was."""
+    """What the agent answered: what the command printed, or for ``claude`` and ``codex`` what it said its answer was."""
     problem: str | None = None
     """Why the run did not end well, if it did not."""
     stderr_tail: str | None = None
     """The end of what the command wrote to its standard error, if anything."""
     agent: dict[str, Any] | None = None
     """What the agent reported about itself. For ``claude``: ``version``, ``model``, ``turns``,
-    ``cost_usd``, and ``mcp_servers`` and ``tools``, which are what the sandbox left it."""
+    ``cost_usd``, and ``mcp_servers`` and ``tools``, which are what the sandbox left it. For ``codex``:
+    ``tokens`` (it does not say which servers and tools it had)."""
 
 
 class CellEntry(_Model):
