@@ -1,4 +1,4 @@
-"""What ``mcph trace show`` prints."""
+"""What ``mcph trace print`` prints."""
 
 import json
 from pathlib import Path

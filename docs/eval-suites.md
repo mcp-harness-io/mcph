@@ -138,7 +138,7 @@ A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, 
 
 ### A check ends in one of four ways
 
-`OK`; `FAIL`, with a line for every problem (a call is named by its `seq` in the trace, so that `mcph trace show` finds it); `SKIP`, with the reason, when the trace does not have what the check needs (a check that cannot be answered is never passed); `OFF`, when the suite switched it off.
+`OK`; `FAIL`, with a line for every problem (a call is named by its `seq` in the trace, so that `mcph trace print` finds it); `SKIP`, with the reason, when the trace does not have what the check needs (a check that cannot be answered is never passed); `OFF`, when the suite switched it off.
 
 ### The session checks
 
@@ -343,7 +343,7 @@ The program and its arguments, with these filled in for each run:
 
 1. It writes an MCP client configuration with **one entry**, named after the target, that starts `python -m mcph -c <your mcph.yaml> proxy --server <target> --trace-out <file>` (or `--gateway`). So the agent starts a fresh target itself, and the proxy records the session.
 2. It runs the command in an empty temporary directory, in a process group of its own, with the time limit. When the time is up, or on Ctrl-C, the whole group is stopped (asked to stop, then killed), so no server is left behind.
-3. It waits for the proxy to end its trace (up to ten seconds), and writes an empty trace if the agent never connected. The traces are `.mcph/traces/<run>-<suite>-<cell>-<task>.jsonl` (with `-r<n>` at the end when the task is repeated), next to `mcph.yaml` and out of version control; `mcph trace show FILE` reads one.
+3. It waits for the proxy to end its trace (up to ten seconds), and writes an empty trace if the agent never connected. The traces are `.mcph/traces/<run>-<suite>-<cell>-<task>.jsonl` (with `-r<n>` at the end when the task is repeated), next to `mcph.yaml` and out of version control; `mcph trace print FILE` reads one.
 4. It holds the trace against the checks, with the answer for `answer`.
 
 The runs are made one after the other.
