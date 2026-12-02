@@ -5,7 +5,7 @@
 - **A suite file** says *what to check*: tasks (a prompt, and what the session has to show) and the limits of the session checks. It does not say how its tasks are run.
 - **`eval` in `mcph.yaml`** has a list of `suites`, as the top of the file has a list of `servers`, and says *how to run each one*: its file, which server the agent gets (its **target**), which agents (**runners**) there are for it, and a **matrix** of runners, models and servers. Every suite has its own, so a suite can be run with different agents, models or servers, and the results compared side by side.
 
-Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [eval in mcph.yaml](#eval-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Recorded traces](#recorded-traces)
+Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [eval in mcph.yaml](#eval-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Comparing two runs](#comparing-two-runs-mcph-report-diff) · [Recorded traces](#recorded-traces)
 
 ## A project
 
@@ -428,6 +428,98 @@ Results of each task of order-cancellation in each cell:
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
 - For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated.
 - `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
+
+## Comparing two runs: mcph report diff
+
+`mcph eval --report FILE` writes what a run came to ([run-report.md](run-report.md)). `mcph report diff BASE HEAD` compares two such reports, the one from before a change and the one from after it, and says which tasks stopped passing: did a change to the server, to a prompt or to a model break something that passed before?
+
+It compares the **tasks in cells** (the runs of a task in a cell, told apart by their suite, their task id and their cell), each with its pass rate in the base and in the head:
+
+- a **regression** is a task that passed in a cell in the base and does not pass in the head. A task passes when its pass rate reaches what is asked of it (the `pass_rate` of the task or of its suite, see [Repeats](#repeats-pass-rate-and-passk)), so what a suite accepts is not a regression: `5/5` to `4/5` where `0.8` is asked is not one. What is asked is what the head says;
+- an **improvement** is the other way round;
+- **other changes** are tasks whose pass rate is not the same, and that pass (or fail) as before, such as `1/5` to `0/5` for a task that did not pass either;
+- the rest is the same. A task in a cell that only one of the reports has (a task that was taken out, a cell that was not run) is listed, and is not compared.
+
+For a regression, the checks that failed in the runs of the head are listed, with how often they failed in the base and the first problem each found: that is what changed.
+
+This is a real example, with the project and the run above. `base.json` is the report of that run (`mcph eval --report base.json`). Then `get_order` of the server is made to fail, as if its database were down:
+
+```diff
+ @mcp.tool
+ def get_order(order_id: int) -> dict:
+     """Look up an order: its status and its tracking number."""
++    raise RuntimeError("the orders database is unavailable")
+     if order_id not in ORDERS:
+```
+
+and `mcph eval --report head.json` is run again (13 runs, $0.18). The agents are the same: `sonnet` looks an order up before it cancels it and `haiku` cancels at once, so only the tasks that use `get_order` change:
+
+```console
+$ mcph report diff base.json head.json --fail-on-regression
+Base: base.json (mcph 0.3.0, made 2026-12-02 10:00 UTC)
+Head: head.json (mcph 0.3.0, made 2026-12-02 11:00 UTC)
+
+Regressions (2): tasks that passed in the base and do not pass in the head
+  order-tracking      where-is-my-order       haiku/orders   OK -> FAIL
+    answer failed in 1 of 1 run (0 of 1 before): the answer does not contain 'in transit': it is "The orders database is currently unavailable. I'm unable to look up the status and shipping informa…"
+    no_tool_errors failed in 1 of 1 run (0 of 1 before): seq 13 orders.get_order {"order_id":1042}: tool error: Error calling tool 'get_order': the orders database is unavailable
+  order-cancellation  cancel-before-shipping  sonnet/orders  OK -> FAIL
+    no_tool_errors failed in 1 of 1 run (0 of 1 before): seq 13 orders.get_order {"order_id":1044}: tool error: Error calling tool 'get_order': the orders database is unavailable
+
+Other changes (1): tasks that have another pass rate, and pass (or fail) as before
+  order-cancellation  cancel-after-shipping  sonnet/orders  1/5 FAIL -> 0/5 FAIL
+
+Compared 5 tasks in cells: 2 regressions, 0 improvements, 1 other change, 2 unchanged.
+```
+
+It exits with `1` here, because of `--fail-on-regression`; without the option the exit code is `0` whenever the reports could be compared.
+
+| Option | Meaning |
+|---|---|
+| `BASE`, `HEAD` | The two reports: the files of `mcph eval --report`. |
+| `--cell ID` | Compare only the cells with this id, such as `sonnet/orders` (the option may be repeated). A cell that neither report has is an error. |
+| `--fail-on-regression` | Exit with `1` when there is a regression. |
+| `--markdown` | Write GitHub-flavored Markdown instead, for a pull request comment or `$GITHUB_STEP_SUMMARY` (below). |
+
+**Exit codes:** `0` when the reports could be compared (with `--fail-on-regression`: and there is no regression), `1` when `--fail-on-regression` is given and there is a regression, `2` when they could not be compared: a file that is not a run report, or is of a version of the format that this mcph does not read; a report without runs that mcph made (one of recorded traces); a `--cell` that neither report has; or no task in a cell that both reports have. A comparison that compares nothing does not pass.
+
+`mcph eval` exits with `1` when a task does not pass, so in CI the diff is what decides whether the change is held to what passed before:
+
+```console
+$ mcph eval --report head.json || true
+$ mcph report diff base.json head.json --fail-on-regression --markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+`base.json` is the report of the run that the change is held to, for example the one of the main branch; keeping it is up to the pipeline. The Markdown of the example above:
+
+```markdown
+### mcph report diff: 2 regressions
+
+Base `base.json` (mcph 0.3.0, made 2026-12-02 10:00 UTC), head `head.json` (mcph 0.3.0, made 2026-12-02 11:00 UTC).
+
+Compared 5 tasks in cells: 2 regressions, 0 improvements, 1 other change, 2 unchanged.
+
+#### Regressions (2)
+
+Tasks in cells that passed in the base and do not pass in the head.
+
+| Suite | Task | Cell | Base | Head |
+|---|---|---|---|---|
+| order-tracking | where-is-my-order | haiku/orders | OK | **FAIL** |
+| order-cancellation | cancel-before-shipping | sonnet/orders | OK | **FAIL** |
+
+- `order-tracking` / `where-is-my-order` / `haiku/orders`: `answer` failed in 1 of 1 run (0 of 1 before): `the answer does not contain 'in transit': it is "The orders database is currently unavailable. I'm unable to look up the status and shipping informa…"`
+- `order-tracking` / `where-is-my-order` / `haiku/orders`: `no_tool_errors` failed in 1 of 1 run (0 of 1 before): `seq 13 orders.get_order {"order_id":1042}: tool error: Error calling tool 'get_order': the orders database is unavailable`
+- `order-cancellation` / `cancel-before-shipping` / `sonnet/orders`: `no_tool_errors` failed in 1 of 1 run (0 of 1 before): `seq 13 orders.get_order {"order_id":1044}: tool error: Error calling tool 'get_order': the orders database is unavailable`
+
+#### Other changes (1)
+
+Tasks in cells that have another pass rate, and pass (or fail) as before.
+
+| Suite | Task | Cell | Base | Head |
+|---|---|---|---|---|
+| order-cancellation | cancel-after-shipping | sonnet/orders | 1/5 FAIL | 0/5 FAIL |
+```
 
 ## Recorded traces
 

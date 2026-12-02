@@ -13,12 +13,14 @@ from mcph import __version__
 from mcph.eval import (
     SCHEMA_VERSION,
     CheckSettings,
+    EvalError,
     Repetition,
     RunReport,
     Verdict,
     build_run_report,
     check_traces,
     format_run_report,
+    read_run_report,
     report_json_schema,
 )
 
@@ -520,3 +522,103 @@ def test_the_schema_has_the_outcomes_and_the_repeat_of_a_result():
         "suite", "task", "cell", "runs", "runs_passed", "pass_rate", "pass_k", "required", "passed",
     }
     assert "repeat" in schema["$defs"]["TraceEntry"]["properties"] and "outcomes" in schema["properties"]
+
+
+# --- reading a report back from a file --------------------------------------------------------------------------------------
+
+
+def test_a_report_that_was_written_is_read_back_from_its_file(tmp_path):
+    built = build_run_report(repeated([True, False, True]), now=NOW)
+    path = tmp_path / "report.json"
+    path.write_text(format_run_report(built))
+
+    assert read_run_report(path) == built
+    assert read_run_report(str(path)) == built  # a path as text too
+
+
+def test_a_report_that_is_not_there_is_an_error_that_says_so(tmp_path):
+    with pytest.raises(EvalError, match=r"Run report not found: .*missing\.json"):
+        read_run_report(tmp_path / "missing.json")
+
+
+def test_a_path_that_cannot_be_read_is_an_error(tmp_path):
+    with pytest.raises(EvalError, match=r"Cannot read run report"):
+        read_run_report(tmp_path)  # a directory
+
+
+def test_a_file_that_is_not_text_is_an_error(tmp_path):
+    path = tmp_path / "report.json"
+    path.write_bytes(b"\xff\xfe\x00 not utf-8 \xc3\x28")
+
+    with pytest.raises(EvalError, match=r"report\.json is not a run report of mcph eval: it is not text \(UTF-8\)"):
+        read_run_report(path)
+
+
+def test_a_file_that_is_not_json_says_where(tmp_path):
+    path = tmp_path / "report.json"
+    path.write_text('{"schema_version": 1,\n "mcph_version": }\n')
+
+    with pytest.raises(EvalError, match=r"report\.json is not a run report of mcph eval: it is not JSON \(.*, line 2, column 18\)"):
+        read_run_report(path)
+
+
+@pytest.mark.parametrize("text", ["[]", '"a string"', "42", "{}", '{"mcph_version": "0.4.0"}'])
+def test_json_that_has_no_schema_version_is_not_a_run_report(tmp_path, text):
+    path = tmp_path / "report.json"
+    path.write_text(text)
+
+    with pytest.raises(EvalError, match=r"is not a run report of mcph eval: it has no `schema_version` at its top level"):
+        read_run_report(path)
+
+
+@pytest.mark.parametrize("version", [2, 0, "1", None])
+def test_a_report_of_another_version_of_the_format_is_refused_and_the_error_says_which(tmp_path, version):
+    data = written(*repeated([True]))
+    data["schema_version"] = version
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(EvalError, match=rf"is of version {version!r} of the run report, and this mcph reads version 1"):
+        read_run_report(path)
+
+
+def test_a_report_that_lacks_what_a_report_has_is_an_error_that_says_where(tmp_path):
+    data = written(*repeated([True]))
+    del data["summary"]
+    data["results"][0]["counts"] = "many"
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(EvalError) as caught:
+        read_run_report(path)
+
+    message = str(caught.value)
+    assert message.startswith(f"Invalid run report {path}:\n")
+    assert "  summary: Field required" in message
+    assert "  results[0].counts: Input should be a valid dictionary" in message
+
+
+def test_only_the_first_problems_of_a_report_that_is_wrong_in_many_places_are_written_out(tmp_path):
+    data = written(*repeated([True, True, True]))
+    for entry in data["results"]:
+        del entry["counts"]
+        del entry["checks"]
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(EvalError) as caught:
+        read_run_report(path)
+
+    lines = str(caught.value).splitlines()
+    assert len(lines) == 1 + 5 + 1  # the title, five problems, and the count of the rest
+    assert lines[-1] == "  ... and 1 more"
+
+
+def test_what_a_later_version_adds_to_a_report_is_ignored_when_it_is_read_from_a_file(tmp_path):
+    data = written(*repeated([True]))
+    data["future"] = {"a": 1}
+    data["results"][0]["future"] = 1
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(data))
+
+    assert read_run_report(path).outcomes[0].runs == 1

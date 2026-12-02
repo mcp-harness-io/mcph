@@ -25,10 +25,14 @@ from mcph.eval import (
     Suite,
     build_run_report,
     check_traces,
+    diff_reports,
+    format_diff,
+    format_diff_markdown,
     format_junit,
     format_results,
     format_run_report,
     load_suite,
+    read_run_report,
     run_failed,
     write_file,
 )
@@ -881,6 +885,83 @@ def eval(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     raise typer.Exit(1 if run_failed(results) else 0)
+
+
+report_app = typer.Typer(
+    help="Work with the run reports that `mcph eval --report` writes.", no_args_is_help=True
+)
+app.add_typer(report_app, name="report")
+
+
+@report_app.command("diff")
+def report_diff(
+    base: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="The run report to compare with: the file of `mcph eval --report`, from before the change.",
+            show_default=False,
+        ),
+    ],
+    head: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="The run report of the change.",
+            show_default=False,
+        ),
+    ],
+    cell: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--cell",
+            help="Compare only the cells with this id, such as `sonnet/orders` (the option may be repeated).",
+            show_default=False,
+        ),
+    ] = None,
+    fail_on_regression: Annotated[
+        bool,
+        typer.Option("--fail-on-regression", help="Exit with 1 when a task that passed in a cell does not pass now."),
+    ] = False,
+    markdown: Annotated[
+        bool,
+        typer.Option("--markdown", help="Write GitHub-flavored Markdown, for a pull request comment or $GITHUB_STEP_SUMMARY."),
+    ] = False,
+) -> None:
+    """Compare two run reports, and say which tasks stopped passing.
+
+    BASE and HEAD are the JSON reports of `mcph eval --report`. Their
+    tasks in cells (a task is told by its suite, its id and its cell) are
+    compared. A regression is a task that passed in a cell in BASE and
+    does not pass in HEAD, a task passing when its pass rate reaches what
+    is asked of it (its `pass_rate`, or that of its suite), so what a
+    suite accepts is not a regression. Improvements, and changes of the
+    pass rate that leave it as it was whether the task passes, are listed
+    too. For a regression, the checks that failed are.
+
+    Exits with 0 when the reports could be compared (with
+    --fail-on-regression: and there is no regression), with 1 when
+    --fail-on-regression is given and there is a regression, and with 2
+    when they could not be compared: a file that is not a run report or
+    is of a version this mcph does not read, a report without runs that
+    mcph made, a --cell that neither report has, or no task in a cell that
+    both have.
+    """
+    try:
+        compared = diff_reports(
+            read_run_report(base),
+            read_run_report(head),
+            base_name=str(base),
+            head_name=str(head),
+            cells=cell or [],
+        )
+    except EvalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(format_diff_markdown(compared) if markdown else format_diff(compared))
+    raise typer.Exit(1 if fail_on_regression and compared.regressions else 0)
 
 
 def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str]:

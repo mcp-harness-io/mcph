@@ -7,11 +7,13 @@ The format is described in ``docs/run-report.md``; these models are its source o
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer
+from pydantic import BaseModel, ConfigDict, PlainSerializer, ValidationError
 
 from mcph import __version__
 from mcph.eval.cell import Cell
@@ -19,8 +21,12 @@ from mcph.eval.checks import CheckResult, Verdict
 from mcph.eval.outcome import Outcome, outcomes, run_failed
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
+from mcph.eval.suite import EvalError
 
 SCHEMA_VERSION = 1
+
+_MAX_PROBLEMS = 5
+"""How many problems of a report that cannot be read are written out; the rest are counted."""
 
 
 def _timestamp(value: datetime) -> str:
@@ -270,3 +276,50 @@ def format_run_report(report: RunReport) -> str:
 def report_json_schema() -> dict[str, Any]:
     """The JSON Schema of the report."""
     return RunReport.model_json_schema()
+
+
+def read_run_report(path: str | os.PathLike[str]) -> RunReport:
+    """Read a report that ``mcph eval --report`` wrote.
+
+    Raises :class:`EvalError` with a readable message when the file cannot be read, is not JSON, is not a
+    run report, or is of a version of the format that this mcph does not read.
+    """
+    report_path = Path(path)
+    try:
+        text = report_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise EvalError(f"Run report not found: {report_path}") from None
+    except UnicodeDecodeError:
+        raise EvalError(f"{report_path} is not a run report of mcph eval: it is not text (UTF-8)") from None
+    except OSError as exc:
+        raise EvalError(f"Cannot read run report {report_path}: {exc.strerror or exc}") from exc
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise EvalError(
+            f"{report_path} is not a run report of mcph eval: it is not JSON ({exc.msg}, line {exc.lineno}, column {exc.colno})"
+        ) from exc
+    if not isinstance(data, dict) or "schema_version" not in data:
+        raise EvalError(f"{report_path} is not a run report of mcph eval: it has no `schema_version` at its top level")
+    if data["schema_version"] != SCHEMA_VERSION:
+        raise EvalError(
+            f"{report_path} is of version {data['schema_version']!r} of the run report, and this mcph reads version "
+            f"{SCHEMA_VERSION}: use the mcph that wrote it, or an mcph that is as new"
+        )
+    try:
+        return RunReport.model_validate(data)
+    except ValidationError as exc:
+        raise EvalError(_validation_detail(report_path, exc)) from exc
+
+
+def _validation_detail(path: Path, exc: ValidationError) -> str:
+    lines = [f"Invalid run report {path}:"]
+    errors = exc.errors()
+    for error in errors[:_MAX_PROBLEMS]:
+        where = ""
+        for part in error["loc"]:
+            where += f"[{part}]" if isinstance(part, int) else (f".{part}" if where else str(part))
+        lines.append(f"  {where}: {error['msg']}" if where else f"  {error['msg']}")
+    if len(errors) > _MAX_PROBLEMS:
+        lines.append(f"  ... and {len(errors) - _MAX_PROBLEMS} more")
+    return "\n".join(lines)
