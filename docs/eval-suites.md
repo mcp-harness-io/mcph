@@ -246,7 +246,7 @@ evals:
 
 An agent does not do the same thing every time, so one run of a task says little: a model that failed once may pass the next time, and the other way round. With `repeat: 5` on the entry of a suite every task of it is run 5 times in each cell. Every run has its own trace, `.mcph/traces/<run>-<suite>-<cell>-<task>-r<n>.jsonl`, and is checked like any other.
 
-How many runs are worth it depends on the task. A plain cancellation of an order that has not shipped is the same every time, and one run says enough; whether the agent notices that an order has shipped is not, and takes five. So a task of the suite file may have a `repeat` and a `pass_rate` of its own, as `cancel-before-shipping` has above, and the entry has them for the tasks that do not:
+How many runs are worth it depends on the task. A plain cancellation of an order that has not shipped is the same every time, and one run says enough; whether the agent notices that an order has shipped varies from run to run, and needs five. So a task of the suite file may have a `repeat` and a `pass_rate` of its own, as `cancel-before-shipping` has above, and the entry has them for the tasks that do not:
 
 - the number of runs of a task is, in this order: `--repeat N` (for every task that is run), the `repeat` of the task, the `repeat` of the entry of its suite, and `1`;
 - the pass rate that a task has to reach is its own `pass_rate`, or else that of the entry, or else `1`.
