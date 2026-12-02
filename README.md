@@ -7,7 +7,7 @@
 | src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
 | src/mcph/\_\_main\_\_.py                                                 |        2 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
-| src/mcph/cli.py                                                          |      314 |        0 |     100% |           |
+| src/mcph/cli.py                                                          |      316 |        0 |     100% |           |
 | src/mcph/config.py                                                       |      244 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
 | src/mcph/environment.py                                                  |       58 |        0 |     100% |           |
@@ -71,7 +71,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
 | src/mcph/trace/text.py                                                   |       39 |        0 |     100% |           |
-| **TOTAL**                                                                | **6051** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **6053** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
