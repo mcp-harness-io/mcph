@@ -1,4 +1,5 @@
-"""End-to-end tests: ``mcph eval`` runs the suites of ``eval.suites`` with an agent, in the cells of their matrices.
+"""End-to-end tests: ``mcph eval`` runs the suites of ``eval.suites`` with an agent, in the cells of their matrices
+(and, at the end, ``mcph client-test`` runs one prompt the same way, without a suite).
 
 The agent is a real process that connects to a real server (the demo server) through the MCP
 configuration that mcph writes, so the proxy, the trace, the process group and the checks all work
@@ -1222,3 +1223,153 @@ def test_a_codex_command_without_ignore_user_config_is_an_error_of_mcph_yaml(pro
     assert result.exit_code == 2
     assert "runs `codex` without --ignore-user-config" in result.output
     assert "use `preset: codex`" in result.output
+
+
+# --- mcph client-test: one prompt, no suite ------------------------------------------------------------------------------------
+
+
+def prompt_project(project, *servers: dict) -> None:
+    """``mcph.yaml`` with the demo server (or these) and no ``eval`` section: a prompt needs no suite."""
+    project.write_config(*(servers or [project.demo_server("orders")]))
+
+
+def test_a_prompt_is_run_by_claude_in_the_sandbox_against_the_server_without_a_suite(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order")
+    monkeypatch.setenv("FAKE_CLAUDE_ANSWER", "Order 1042 is in transit.\nIts tracking number is T-1042-X.")
+    prompt_project(project)
+
+    result = project.mcph("client-test", "--prompt", "- Where is order 1042?", "--model", "haiku")
+
+    assert result.exit_code == 0, result.output
+    log = json.loads(fake_claude.read_text())
+    argv = log["argv"]
+    assert argv[argv.index("--allowedTools") + 1] == "mcp__orders" and argv[argv.index("--tools") + 1] == ""
+    assert argv[argv.index("--model") + 1] == "haiku"
+    assert argv[argv.index("--max-turns") + 1] == "10" and argv[argv.index("--max-budget-usd") + 1] == "1"
+    for flag in ("--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"):
+        assert flag in argv
+    assert log["prompt"] == "- Where is order 1042?" and "- Where is order 1042?" not in argv
+    assert Path(log["cwd"]).name.startswith("mcph-eval-") and not Path(log["cwd"]).exists()  # an empty directory, removed after
+    assert "mcph client-test: running claude (haiku) against orders: at most 120 s, 10 turns, $1" in result.output
+    assert "Ran claude in " in result.output and ", exit code 0, 3 turns, $0.0123" in result.output
+    assert "Answer:\n  Order 1042 is in transit.\n  Its tracking number is T-1042-X.\n" in result.output
+    assert "Tool calls (1: 1 ok):" in result.output and "orders.get_order" in result.output
+    assert result.output.rstrip().endswith(" passed, 2 off.")
+
+
+def test_the_session_of_a_prompt_is_recorded_by_the_proxy_next_to_mcph_yaml(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order,list_orders")
+    prompt_project(project)
+
+    result = project.mcph("client-test", "--prompt", "hi")
+
+    assert result.exit_code == 0, result.output
+    (trace,) = traces(project)
+    assert trace.name.endswith("-client-test-claude_orders-prompt.jsonl")
+    events = read_trace(trace)
+    assert is_complete(events) and check_trace(events) == []
+    assert f"Trace {events[0].session_id} (" in result.output and trace.name in result.output
+
+
+def test_the_limits_of_the_command_line_reach_claude(project, fake_claude, monkeypatch):
+    prompt_project(project)
+
+    result = project.mcph("client-test", "--prompt", "hi", "--max-turns", "4", "--max-budget-usd", "0.25", "--timeout", "60")
+
+    assert result.exit_code == 0, result.output
+    argv = json.loads(fake_claude.read_text())["argv"]
+    assert argv[argv.index("--max-turns") + 1] == "4" and argv[argv.index("--max-budget-usd") + 1] == "0.25"
+    assert "at most 60 s, 4 turns, $0.25" in result.output
+
+
+def test_a_prompt_can_be_run_by_codex_which_gets_the_server_in_its_overrides(project, fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_CODEX_CALLS", "get_order")
+    monkeypatch.setenv("FAKE_CODEX_ANSWER", "Order 1042 is in transit.")
+    prompt_project(project)
+
+    result = project.mcph("client-test", "--runner", "codex", "--model", "gpt-x", "--prompt", "- Where is order 1042?")
+
+    assert result.exit_code == 0, result.output
+    log = json.loads(fake_codex.read_text())
+    assert log["argv"][-3:] == ["--model", "gpt-x", "-"] and log["prompt"] == "- Where is order 1042?"
+    assert log["overrides"]["mcp_servers.orders.command"] == sys.executable
+    assert Path(log["cwd"]).name.startswith("mcph-eval-") and not Path(log["cwd"]).exists()
+    assert "mcph client-test: running codex (gpt-x) against orders: at most 120 s\n" in result.output
+    assert "Ran codex in " in result.output and ", 1,200 tokens in and 30 out" in result.output
+    assert "Answer:\n  Order 1042 is in transit.\n" in result.output and "Tool calls (1: 1 ok):" in result.output
+
+
+def test_with_several_servers_the_prompt_goes_to_the_gateway_and_the_tools_have_the_names_of_the_servers(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "orders_get_order,billing_pay")
+    prompt_project(project, *two_servers(project))
+
+    result = project.mcph("client-test", "--prompt", "Pay for order 1042.")
+
+    assert result.exit_code == 0, result.output
+    assert "running claude against gateway:" in result.output
+    assert "gateway of 2 servers, tool names prefixed with the server" in result.output
+    assert "Tool calls (2: 2 ok):" in result.output and "orders.get_order" in result.output and "billing.pay" in result.output
+    argv = json.loads(fake_claude.read_text())["argv"]
+    assert argv[argv.index("--allowedTools") + 1] == "mcp__gateway"
+
+
+def test_one_server_of_several_can_be_the_target(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "pay")
+    prompt_project(project, *two_servers(project))
+
+    result = project.mcph("client-test", "--prompt", "Pay.", "--target", "billing")
+
+    assert result.exit_code == 0, result.output
+    assert "running claude against billing:" in result.output
+    assert "  server: billing  " in result.output and "Tools offered to the client (1): pay" in result.output  # the other server is not part of it
+    assert "gateway of" not in result.output and "orders" not in result.output.split("Tools offered")[0].split("Trace ")[1]
+
+
+def test_the_session_checks_apply_to_a_prompt_and_a_failed_one_exits_with_1(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order,get_order,get_order,get_order")  # the same call four times: a loop
+    prompt_project(project)
+
+    result = project.mcph("client-test", "--prompt", "hi")
+
+    assert result.exit_code == 1
+    assert "Checks that failed or were skipped:\n  FAIL   no_repeats:" in result.output
+    assert "1 of " in result.output.splitlines()[-1] and "checks failed" in result.output.splitlines()[-1]
+
+
+def test_a_claude_that_runs_out_of_turns_exits_with_1_and_has_no_answer_to_show(project, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", "max-turns")
+    monkeypatch.setenv("FAKE_CLAUDE_CALLS", "get_order")
+    prompt_project(project)
+
+    result = project.mcph("client-test", "--prompt", "hi", "--max-turns", "1")
+
+    assert result.exit_code == 1
+    assert "Answer:\n  (the agent gave no answer)\n" in result.output
+    assert "FAIL   agent_finished: the command exited with 1" in result.output
+
+
+def test_an_agent_that_has_a_server_of_the_users_is_stopped_before_it_acts_and_a_prompt_shows_no_result(project, fake_claude, monkeypatch, tmp_path):
+    marker = tmp_path / "acted"
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", "leak")
+    monkeypatch.setenv("FAKE_CLAUDE_PAUSE", "30")  # what it would do next is far off: it has to be stopped before
+    monkeypatch.setenv("FAKE_CLAUDE_MARKER", str(marker))
+    prompt_project(project)
+    started = time.monotonic()
+
+    result = project.mcph("client-test", "--prompt", "hi")
+
+    assert time.monotonic() - started < 25
+    assert result.exit_code == 2
+    assert "Error: claude has MCP servers jira (user) and 3 tools that are not of the server under test" in result.output
+    assert "Answer:" not in result.output and not marker.exists()
+
+
+def test_a_prompt_cannot_run_without_the_agent_on_the_path(project, monkeypatch, tmp_path):
+    prompt_project(project)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+
+    result = project.mcph("client-test", "--prompt", "hi")
+
+    assert result.exit_code == 2
+    assert "the command 'claude' of the runner 'claude' was not found" in result.output
+    assert not traces(project)  # nothing was started

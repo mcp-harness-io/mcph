@@ -22,6 +22,7 @@ from mcph.config import (
 from mcph.doctor import format_report, format_rules, run_doctor
 from mcph.eval import (
     EvalError,
+    Runner,
     Suite,
     build_run_report,
     check_traces,
@@ -29,6 +30,7 @@ from mcph.eval import (
     format_diff,
     format_diff_markdown,
     format_junit,
+    format_prompt_result,
     format_results,
     format_run_report,
     load_suite,
@@ -37,7 +39,7 @@ from mcph.eval import (
     run_failed,
     write_file,
 )
-from mcph.eval.live import chosen_suites, plan_run, run_plan
+from mcph.eval.live import chosen_suites, plan_prompt, plan_run, run_plan
 from mcph.extensions import (
     Registry,
     format_packs,
@@ -80,6 +82,7 @@ from mcph.trace import (
     new_session_id,
     read_trace,
 )
+from mcph.trace.text import plural
 
 app = typer.Typer(
     name="mcph",
@@ -893,6 +896,87 @@ def eval(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     raise typer.Exit(1 if run_failed(results) else 0)
+
+
+@app.command("client-test")
+def client_test(
+    ctx: typer.Context,
+    prompt: Annotated[
+        str | None,
+        # Not `required`: older Typers with a newer Click do not refuse a missing one, so it is refused below.
+        typer.Option("--prompt", help="What to ask the agent. Required.", show_default=False),
+    ] = None,
+    runner: Annotated[
+        str,
+        typer.Option("--runner", help="The agent: `claude` or `codex`, each run in a sandbox."),
+    ] = "claude",
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="The model, as the agent names it (default: the agent's own choice).", show_default=False),
+    ] = None,
+    target: Annotated[
+        str | None,
+        typer.Option(
+            "--target",
+            help="The server of mcph.yaml to give the agent, or `gateway` for all of them "
+            "(default: the only server, or the gateway when there are several).",
+            show_default=False,
+        ),
+    ] = None,
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Seconds the agent may take (default: 120).", show_default=False),
+    ] = None,
+    max_turns: Annotated[
+        int | None,
+        typer.Option("--max-turns", help="Only for `claude`: the turns it may take (default: 10).", show_default=False),
+    ] = None,
+    max_budget_usd: Annotated[
+        float | None,
+        typer.Option("--max-budget-usd", help="Only for `claude`: what the run may cost, in dollars (default: 1).", show_default=False),
+    ] = None,
+) -> None:
+    """Run one prompt with an agent against a server of mcph.yaml, or the gateway.
+
+    It is `mcph eval` for one task that is no part of a suite: the agent
+    (`claude` or `codex`) runs in the same sandbox, in an empty directory
+    with the server under test and nothing else, not your own MCP servers.
+    It starts `mcph proxy` itself, so the session is recorded to
+    .mcph/traces/, and mcph shows the answer in full, the tools it was
+    offered and the calls it made (as `mcph trace print` does), and the
+    session checks that failed.
+
+    The progress goes to the standard error, the result to the standard
+    output. Exits with 0 when no check failed, 1 when one did, and 2 when
+    it could not run: no --prompt, mcph.yaml that cannot be read, an unknown
+    runner or target, an agent that is not installed or cannot be started, one that
+    breaks the sandbox, or a limit that does not fit the agent.
+    """
+    if prompt is None:
+        typer.echo("Error: --prompt is required: what to ask the agent", err=True)
+        raise typer.Exit(2)
+    config = _load_config_or_exit(ctx)
+    try:
+        plan = plan_prompt(
+            config, prompt, runner=runner, model=model, target=target, timeout=timeout, max_turns=max_turns, max_budget_usd=max_budget_usd
+        )
+        cell = plan.runs[0].cell
+        agent = cell.runner + (f" ({cell.model})" if cell.model else "")
+        typer.echo(f"mcph client-test: running {agent} against {cell.target}: {_limits(cell.runner_settings)}", err=True)
+        (result,) = run_plan(config, plan)
+    except EvalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(format_prompt_result(result, analyze(read_trace(Path(result.path)))))
+    raise typer.Exit(1 if run_failed([result]) else 0)
+
+
+def _limits(runner: Runner) -> str:
+    """What stops a run of ``runner``, for the line that says it is about to start."""
+    limits = [f"at most {runner.timeout:g} s"]
+    if runner.preset == "claude":
+        limits += [plural(runner.max_turns, "turn"), f"${runner.max_budget_usd:g}"]
+    return ", ".join(limits)
 
 
 report_app = typer.Typer(

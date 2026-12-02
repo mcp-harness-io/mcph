@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import textwrap
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from mcph.eval.checks import CheckResult, Verdict
 from mcph.eval.outcome import Outcome, outcomes
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
+from mcph.trace import Analysis, format_analysis
 from mcph.trace.text import clip, format_duration, plural
 
 _LABELS = {Verdict.PASS: "OK", Verdict.FAIL: "FAIL", Verdict.SKIPPED: "SKIP", Verdict.OFF: "OFF"}
@@ -32,6 +34,21 @@ def format_results(results: Sequence[TraceResult]) -> str:
             f"{failed} of {plural(len(results), 'trace')} failed." if failed else f"All {len(results)} traces passed."
         )
     return text
+
+
+def format_prompt_result(result: TraceResult, analysis: Analysis) -> str:
+    """The text of ``mcph client-test``: how the run went, the whole answer, the session as ``mcph trace print``
+    shows it, and the checks that failed or were skipped, with the count of those that ran."""
+    assert result.run is not None, "a prompt is run by mcph"
+    run = result.run
+    how = _how_it_went(run)
+    lines = [how[0].upper() + how[1:], "", "Answer:"]
+    lines += textwrap.indent(run.answer, "  ").splitlines() if run.answer else ["  (the agent gave no answer)"]
+    lines += ["", format_analysis(analysis, path=result.path), ""]
+    shown = [line for check in result.checks if check.verdict in (Verdict.FAIL, Verdict.SKIPPED) for line in _check_lines(check)]
+    if shown:
+        lines += ["Checks that failed or were skipped:", *shown, ""]
+    return "\n".join([*lines, _summary(result)])
 
 
 def _title(result: TraceResult) -> str:
@@ -92,6 +109,13 @@ def _run_lines(run: RunRecord | None) -> list[str]:
     """For a trace that mcph made with an agent: how the run went, and what the agent answered."""
     if run is None:
         return []
+    lines = [f"  {_how_it_went(run)}"]
+    if run.answer:
+        lines.append(f"  answer: {clip(run.answer, 200)}")
+    return lines
+
+
+def _how_it_went(run: RunRecord) -> str:
     how = f"ran {Path(run.command[0]).name} in {format_duration(run.duration_ms)}"
     if run.timed_out:
         how += ", did not finish in time"
@@ -106,10 +130,7 @@ def _run_lines(run: RunRecord | None) -> list[str]:
     tokens = run.agent.get("tokens")
     if isinstance(tokens, dict) and tokens:  # what codex says it used, in place of turns and cost
         how += f", {tokens.get('input_tokens', 0):,} tokens in and {tokens.get('output_tokens', 0):,} out"
-    lines = [f"  {how}"]
-    if run.answer:
-        lines.append(f"  answer: {clip(run.answer, 200)}")
-    return lines
+    return how
 
 
 def _check_lines(check: CheckResult) -> list[str]:

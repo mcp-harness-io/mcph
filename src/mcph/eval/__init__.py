@@ -6,7 +6,7 @@ and ``report`` writes the result as text.
 
 How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.yaml``: ``config`` (the runners,
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
-``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
+``live`` runs the tasks of the suites in every cell of theirs, or one prompt in one (``mcph client-test``) (``agent`` runs the command, ``claude`` is
 the sandboxed ``claude -p`` and ``codex`` the sandboxed ``codex exec``). ``json_report`` and ``junit`` write the results as files (``output``), the
 first so that it can be read back (``docs/run-report.md``), which ``diff`` does for two of them: what passed
 in a cell before and does not now, and ``report_results`` turns one back into results, so that what ``mcph eval``
@@ -44,7 +44,7 @@ from mcph.eval.junit import format_junit
 from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.output import write_file
 from mcph.eval.record import RunRecord
-from mcph.eval.report import format_results
+from mcph.eval.report import format_prompt_result, format_results
 from mcph.eval.run import TraceResult, check_traces
 from mcph.eval.runner import Runner
 from mcph.eval.suite import (
@@ -98,6 +98,7 @@ __all__ = [
     "format_diff",
     "format_diff_markdown",
     "format_junit",
+    "format_prompt_result",
     "format_run_report",
     "format_results",
     "load_suite",

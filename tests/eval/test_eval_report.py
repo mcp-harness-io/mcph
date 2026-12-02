@@ -1,9 +1,14 @@
 """The text of ``mcph eval``."""
 
+from pathlib import Path
+
 import pytest
 from result_builders import cell, failed, off, passed, record, result, skipped
 
-from mcph.eval import Repetition, format_results
+from mcph.eval import Repetition, format_prompt_result, format_results
+from mcph.trace import analyze, read_trace
+
+BASIC = Path(__file__).parents[1] / "trace" / "golden" / "session_basic.jsonl"
 
 
 def test_a_check_is_a_line_with_its_verdict_and_the_ones_that_failed_or_were_skipped_say_why():
@@ -364,3 +369,92 @@ def test_a_column_is_as_wide_as_the_longest_of_its_marks():
     grid = text.split("\n\n")[-2].splitlines()
     assert grid[2].split() == ["cancel-after-shipping", "0/3", "FAIL"]
     assert grid[1].strip() == "a/b/orders"
+
+
+# --- one prompt, run by `mcph client-test` --------------------------------------------------------------------------------
+
+
+def prompt_result(*checks, **run_fields):
+    """The result of a prompt that mcph ran, and the analysis of the trace it left (the golden session)."""
+    run = record(command=("/usr/bin/claude", "-p"), **run_fields)
+    shown = result(*checks, path=str(BASIC), task="prompt", suite="client-test", cell=cell("claude"), run=run)
+    return shown, analyze(read_trace(BASIC))
+
+
+def test_a_prompt_has_how_the_run_went_the_answer_the_session_and_the_count_of_checks():
+    text = format_prompt_result(*prompt_result(passed("agent_finished"), passed("no_tool_errors"), off("latency_under"), duration_ms=4100.0))
+
+    how, answer, session = text.split("\n\n", 2)
+    assert how == "Ran claude in 4.1 s, exit code 0"
+    assert answer == "Answer:\n  It is in transit."
+    assert session.startswith(f"Trace 20261130T101503Z-3f9a1c ({BASIC})\n")
+    assert "Tool calls (2: 1 ok, 1 protocol error):" in session and "get_order" in session
+    assert text.splitlines()[-1] == "2 checks passed, 1 off."
+    assert "Checks that failed" not in text  # nothing to list: a check that passed or is off is not a line here
+
+
+def test_the_whole_answer_is_shown_where_a_run_of_eval_cuts_it_at_200_characters():
+    answer = "Order 1042 has shipped.\n\n" + "A long, careful explanation. " * 20 + "The end."
+
+    text = format_prompt_result(*prompt_result(passed("agent_finished"), answer=answer))
+
+    shown = text.split("Answer:\n")[1].split("\n\nTrace ")[0]
+    assert shown == "  Order 1042 has shipped.\n\n  " + "A long, careful explanation. " * 20 + "The end."  # a blank line stays empty
+    assert "…" not in text
+    assert "…" in format_results([result(passed("a"), run=record(answer=answer), cell=cell())])  # `mcph eval` clips it
+
+
+def test_the_lines_of_an_answer_are_indented_under_its_heading():
+    text = format_prompt_result(*prompt_result(passed("agent_finished"), answer="first\nsecond"))
+
+    assert "Answer:\n  first\n  second\n\nTrace " in text
+
+
+@pytest.mark.parametrize("answer", [None, ""])
+def test_an_agent_that_gave_no_answer_is_said_to_have_none(answer):
+    text = format_prompt_result(*prompt_result(passed("agent_finished"), answer=answer))
+
+    assert "Answer:\n  (the agent gave no answer)\n\nTrace " in text
+
+
+def test_the_checks_that_failed_or_were_skipped_are_listed_with_their_reasons_and_the_others_are_only_counted():
+    text = format_prompt_result(
+        *prompt_result(
+            passed("no_tool_errors"),
+            failed("agent_finished", "the command exited with 1: claude ended without an answer (max_turns)"),
+            skipped("answer", "the agent gave no answer"),
+            off("latency_under"),
+            exit_code=1,
+        )
+    )
+
+    assert text.endswith(
+        "Checks that failed or were skipped:\n"
+        "  FAIL   agent_finished: the command exited with 1: claude ended without an answer (max_turns)\n"
+        "  SKIP   answer: the agent gave no answer\n"
+        "\n"
+        "1 of 2 checks failed, 1 skipped, 1 off."
+    )
+    assert text.startswith("Ran claude in 1.5 s, exit code 1\n")
+    assert "OK" not in text and "OFF" not in text
+
+
+def test_how_it_went_says_when_the_agent_was_stopped_and_what_it_cost():
+    timed_out = format_prompt_result(*prompt_result(passed("a"), timed_out=True, exit_code=None))
+    stopped = format_prompt_result(*prompt_result(passed("a"), exit_code=None))
+    paid = format_prompt_result(*prompt_result(passed("a"), agent={"turns": 3, "cost_usd": 0.0123}))
+    tokens = format_prompt_result(*prompt_result(passed("a"), agent={"tokens": {"input_tokens": 1200, "output_tokens": 30}}))
+
+    assert timed_out.startswith("Ran claude in 1.5 s, did not finish in time\n")
+    assert stopped.startswith("Ran claude in 1.5 s, was stopped\n")
+    assert paid.startswith("Ran claude in 1.5 s, exit code 0, 3 turns, $0.0123\n")
+    assert tokens.startswith("Ran claude in 1.5 s, exit code 0, 1,200 tokens in and 30 out\n")
+
+
+def test_the_name_of_the_program_keeps_its_case():
+    shown, analysis = prompt_result(passed("a"))
+    run = record(command=("/opt/My-Agent",))
+
+    text = format_prompt_result(result(passed("a"), path=shown.path, run=run, cell=cell("claude")), analysis)
+
+    assert text.startswith("Ran My-Agent in ")

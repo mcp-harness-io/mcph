@@ -32,8 +32,8 @@ from mcph.eval.config import GATEWAY, SuiteConfig
 from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult, check_subject
-from mcph.eval.runner import PLACEHOLDERS
-from mcph.eval.suite import EvalError, SuiteFile, Task, load_suite
+from mcph.eval.runner import PLACEHOLDERS, Runner
+from mcph.eval.suite import EvalError, Suite, SuiteFile, Task, load_suite
 from mcph.proxy.gateway import server_part_problem
 from mcph.trace import SessionStart, TraceError, TraceWriter, Upstream, analyze, read_trace
 from mcph.trace.storage import default_trace_path, new_session_id
@@ -41,6 +41,13 @@ from mcph.trace.text import plural
 
 TRACE_PATIENCE = 10.0
 """Seconds that the proxy has, once the agent is gone, to end its trace."""
+
+PROMPT_SUITE = "client-test"
+"""What the results call the suite of a prompt that is run with ``mcph client-test``: it has no suite file."""
+PROMPT_TASK = "prompt"
+"""And the id of its one task."""
+PRESETS = ("claude", "codex")
+"""The agents that ``mcph client-test`` can run: the presets, which run in a sandbox."""
 
 PRESET_PLACEHOLDERS = ("mcp_command", "mcp_args")
 """What only the command of a preset has: the server under test as the values of ``-c`` options (``codex``)."""
@@ -184,6 +191,45 @@ def plan_run(
                 required = entry.pass_rate if task.pass_rate is None else task.pass_rate
                 runs += [Run(cell, suite, task, commands[cell], Repetition(index, times, required)) for index in range(1, times + 1)]
     return Plan(tuple(runs), needed)
+
+
+def plan_prompt(
+    config: Config,
+    prompt: str,
+    *,
+    runner: str = "claude",
+    model: str | None = None,
+    target: str | None = None,
+    timeout: float | None = None,
+    max_turns: int | None = None,
+    max_budget_usd: float | None = None,
+) -> Plan:
+    """The one run of ``prompt`` by the preset ``runner`` against ``target``: ``mcph eval`` for a task that is no part of a suite.
+
+    ``target`` is a server of ``config``, or the gateway; without it the only server, or the gateway when there are
+    several. ``timeout``, ``max_turns`` and ``max_budget_usd`` replace what the preset has by default. Raises
+    :class:`EvalError` when there is nothing to ask, the runner is not a preset, a limit does not fit it, the target
+    is unknown, or the agent cannot work (see :func:`plan_run`). Nothing has been started then.
+    """
+    if not prompt.strip():
+        raise EvalError("there is nothing to ask the agent: the prompt is empty")
+    if runner not in PRESETS:
+        raise EvalError(f"{runner!r} is not a runner of mcph client-test (it runs {' or '.join(PRESETS)})")
+    limits = {"max_turns": max_turns, "max_budget_usd": max_budget_usd}
+    given = {"timeout": timeout, **limits}
+    for name, value in given.items():
+        if value is not None and value <= 0:
+            raise EvalError(f"--{name.replace('_', '-')} must be above 0")
+    if runner == "codex" and (refused := [name for name, value in limits.items() if value is not None]):
+        flags = ", ".join("--" + name.replace("_", "-") for name in refused)
+        raise EvalError(f"{flags}: only for the runner claude; `codex exec` has no limit of turns or cost (--timeout is the limit of a run)")
+    settings = Runner.model_validate({"preset": runner, **{name: value for name, value in given.items() if value is not None}})
+    entry = SuiteConfig(name=PROMPT_SUITE, path="-", runners={runner: settings}, runner=runner)
+    servers = [server.name for server in config.servers]
+    (cell,) = entry.plan_cells(servers, models=[model] if model else [], targets=[target] if target else [])
+    task = Task(id=PROMPT_TASK, prompt=prompt)
+    run = Run(cell, SuiteFile(PROMPT_SUITE, Path(entry.path), Suite(tasks=[task])), task, _command_of(cell), Repetition(1, 1, 1.0))
+    return Plan((run,), {cell.target: target_of(cell.target, config)})
 
 
 def _command_of(cell: Cell) -> tuple[str, ...]:
