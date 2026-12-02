@@ -257,6 +257,17 @@ def test_a_trace_can_be_held_against_a_suite_of_mcph_yaml_by_its_name(tmp_path):
     assert result.output.startswith(f"Checks of {BASIC} (task order)\n  OK     expect_tools")
 
 
+def test_a_directory_is_not_a_suite_file_so_its_name_may_be_the_name_of_a_suite(tmp_path, monkeypatch):
+    config = evals_file(tmp_path, "tasks: [{id: order, expect_tools: [get_order]}]\n")
+    (tmp_path / "order-tracking").mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    result = eval_("order-tracking", "--trace", BASIC, config=config)
+
+    assert result.exit_code == 1
+    assert result.output.startswith(f"Checks of {BASIC} (task order)")
+
+
 def test_the_suite_of_a_name_is_in_the_report_by_its_name_and_a_file_by_the_path_as_it_was_given(tmp_path):
     config = evals_file(tmp_path)
     by_name, by_file = tmp_path / "by-name.json", tmp_path / "by-file.json"

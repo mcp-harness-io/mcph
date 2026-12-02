@@ -86,7 +86,7 @@ class SuiteConfig(_Strict):
     """One suite of ``evals:``: its file, and how it is run."""
 
     name: str
-    path: str = Field(min_length=1)
+    path: str
     """The suite file, with its checks and tasks: relative to ``mcph.yaml``."""
     target: Target | None = None
     """What the agent gets by default: a server, or ``gateway``. Without it: the only server, or the

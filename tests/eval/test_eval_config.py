@@ -155,14 +155,14 @@ def test_two_suites_may_have_the_same_file(tmp_path):
     assert [suite.path for suite in load_config(path).evals] == ["s.yaml", "s.yaml"]
 
 
-def test_the_path_of_a_suite_is_not_empty(tmp_path):
+def test_the_path_of_a_suite_is_not_empty_nor_blank(tmp_path):
     path = tmp_path / "mcph.yaml"
     for value in ("''", "' '"):
         path.write_text(SERVERS + f"evals:\n  - {{name: a, path: {value}}}\n")
         with pytest.raises(ConfigError) as caught:
             load_config(path)
-        assert "evals[0].path" in str(caught.value)
-    assert "evals[0].path: the path of the suite file must not be empty" in str(caught.value)
+
+        assert "evals[0].path: the path of the suite file must not be empty" in str(caught.value)
 
 
 def test_a_key_that_is_not_known_is_an_error_that_says_where(tmp_path):
@@ -242,6 +242,15 @@ def test_a_target_has_to_be_a_server_of_the_file_or_the_gateway(tmp_path):
             "evals: the target 'shipping' of the suite 's' is not a server of this file "
             "(known: orders, billing, and gateway for all of them)"
         ) in problem_with(tmp_path, text)
+
+
+def test_the_targets_of_every_suite_are_checked_not_only_those_of_the_first(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "evals:\n  - {name: a, path: a.yaml, target: orders}\n  - {name: b, path: b.yaml, target: shipping}\n")
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert "evals: the target 'shipping' of the suite 'b' is not a server of this file" in str(caught.value)
 
 
 def test_the_gateway_is_a_target_whatever_the_servers_are_called(tmp_path):

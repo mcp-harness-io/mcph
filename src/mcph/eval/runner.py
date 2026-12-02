@@ -1,16 +1,18 @@
-"""How an agent is run: a preset, or a command. One entry of ``eval.runners`` in ``mcph.yaml``.
+"""How an agent is run: a preset, or a command. One entry of the ``runners`` of a suite in ``mcph.yaml``.
 
 ::
 
-    eval:
-      runners:
-        sonnet:                 # the `claude` preset: claude -p, in a sandbox (see mcph.eval.claude)
-          preset: claude
-          model: sonnet
-        my-agent:               # any command that can be told where its MCP servers are
-          command: [my-agent, --model, "{model}", --mcp-config, "{mcp_config}", "{prompt}"]
-          model: small
-          timeout: 300
+    evals:
+      - name: order-tracking
+        path: suites/order-tracking.yaml
+        runners:
+          sonnet:                 # the `claude` preset: claude -p, in a sandbox (see mcph.eval.claude)
+            preset: claude
+            model: sonnet
+          my-agent:               # any command that can be told where its MCP servers are
+            command: [my-agent, --model, "{model}", --mcp-config, "{mcp_config}", "{prompt}"]
+            model: small
+            timeout: 300
 """
 
 from __future__ import annotations
