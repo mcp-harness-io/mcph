@@ -328,10 +328,22 @@ def test_transport_is_required(tmp_path):
 
 def test_unknown_transport_is_rejected(tmp_path):
     message = error_for(
-        tmp_path, "servers:\n  - {name: a, transport: sse, url: 'http://x/sse'}\n"
+        tmp_path, "servers:\n  - {name: a, transport: grpc, url: 'http://x/mcp'}\n"
     )
 
-    assert "servers[0].transport: Input should be 'stdio' or 'http'" in message
+    assert message.endswith("servers[0].transport: Input should be 'stdio' or 'http'")
+
+
+@pytest.mark.parametrize("value", ["sse", "SSE", "'  sse '"])
+def test_sse_transport_says_that_http_is_streamable_http(tmp_path, value):
+    message = error_for(
+        tmp_path, f"servers:\n  - {{name: a, transport: {value}, url: 'http://x/sse'}}\n"
+    )
+
+    assert message.endswith(
+        "servers[0].transport: Input should be 'stdio' or 'http'. "
+        "'http' is Streamable HTTP; the old HTTP+SSE transport is not supported"
+    )
 
 
 def test_unsupported_version_is_rejected(tmp_path):
