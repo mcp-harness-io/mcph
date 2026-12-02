@@ -167,7 +167,7 @@ def init(
     typer.echo(f"{'Overwrote' if existed else 'Created'} {os.path.abspath(path)}")
     if template is Template.OAUTH:
         typer.echo(
-            "Edit the server entry, sign in with `mcph auth login docs`, "
+            "Edit the server entry, sign in with `mcph server auth login docs`, "
             "then run `mcph doctor run`."
         )
     else:
@@ -274,11 +274,17 @@ def verify(
     raise typer.Exit(1 if report.problems else 0)
 
 
+server_app = typer.Typer(
+    help="Work with the servers of mcph.yaml.",
+    no_args_is_help=True,
+)
+app.add_typer(server_app, name="server")
+
 auth_app = typer.Typer(
     help="Sign in to HTTP servers that use OAuth (auth: {type: oauth}).",
     no_args_is_help=True,
 )
-app.add_typer(auth_app, name="auth")
+server_app.add_typer(auth_app, name="auth")
 
 ServerArgument = Annotated[
     str, typer.Argument(help="Name of the server in mcph.yaml.", show_default=False)

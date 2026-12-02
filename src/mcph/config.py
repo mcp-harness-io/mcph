@@ -149,7 +149,7 @@ class BearerAuthConfig(_StrictModel):
 
 
 class OAuthAuthConfig(_StrictModel):
-    """Sign in through the browser with ``mcph auth login`` and use the stored token."""
+    """Sign in through the browser with ``mcph server auth login`` and use the stored token."""
 
     type: Literal["oauth"]
     scopes: list[str] = Field(default_factory=list)

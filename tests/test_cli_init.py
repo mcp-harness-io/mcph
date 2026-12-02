@@ -66,7 +66,7 @@ def test_the_oauth_template_says_how_to_sign_in(tmp_path):
 
     assert result.exit_code == 0, result.output
     assert result.output.splitlines()[1] == (
-        "Edit the server entry, sign in with `mcph auth login docs`, then run `mcph doctor run`."
+        "Edit the server entry, sign in with `mcph server auth login docs`, then run `mcph doctor run`."
     )
     [server] = load_config(tmp_path / "mcph.yaml").servers
     assert server.transport == "http" and server.auth.type == "oauth"
