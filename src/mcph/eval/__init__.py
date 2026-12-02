@@ -35,6 +35,7 @@ from mcph.eval.json_report import (
     report_json_schema,
 )
 from mcph.eval.junit import format_junit
+from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.output import write_file
 from mcph.eval.record import RunRecord
 from mcph.eval.report import format_results
@@ -65,6 +66,8 @@ __all__ = [
     "Counts",
     "EvalError",
     "ExpectedArgs",
+    "Outcome",
+    "Repetition",
     "RunEntry",
     "RunRecord",
     "RunReport",
@@ -86,6 +89,8 @@ __all__ = [
     "load_suite",
     "matches",
     "report_json_schema",
+    "run_failed",
+    "outcomes",
     "run_checks",
     "write_file",
 ]

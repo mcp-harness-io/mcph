@@ -112,6 +112,60 @@
       "title": "Counts",
       "type": "object"
     },
+    "OutcomeEntry": {
+      "description": "What the runs of one task of a suite in one cell of it came to.",
+      "properties": {
+        "suite": {
+          "title": "Suite",
+          "type": "string"
+        },
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "runs": {
+          "title": "Runs",
+          "type": "integer"
+        },
+        "runs_passed": {
+          "title": "Runs Passed",
+          "type": "integer"
+        },
+        "pass_rate": {
+          "title": "Pass Rate",
+          "type": "number"
+        },
+        "pass_k": {
+          "title": "Pass K",
+          "type": "boolean"
+        },
+        "required": {
+          "title": "Required",
+          "type": "number"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "suite",
+        "task",
+        "cell",
+        "runs",
+        "runs_passed",
+        "pass_rate",
+        "pass_k",
+        "required",
+        "passed"
+      ],
+      "title": "OutcomeEntry",
+      "type": "object"
+    },
     "RunEntry": {
       "description": "How the agent was run, when mcph ran it (a recorded trace has none).",
       "properties": {
@@ -283,6 +337,18 @@
           "default": null,
           "title": "Cell"
         },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repeat"
+        },
         "passed": {
           "title": "Passed",
           "type": "boolean"
@@ -374,6 +440,21 @@
       ],
       "default": null,
       "title": "Cells"
+    },
+    "outcomes": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/OutcomeEntry"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Outcomes"
     },
     "summary": {
       "$ref": "#/$defs/Summary"

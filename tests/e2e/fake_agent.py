@@ -8,6 +8,8 @@ It reads the MCP client configuration it is given, starts the server that the co
 
 ``--call-like NAME`` calls the tool that is NAME, or that ends with ``_NAME`` (what a gateway makes of
 it), so that one agent works against a server and against the gateway; ``--model`` is said in the answer.
+``--flaky-file FILE`` makes it an agent that does not do the same thing every time: it counts its runs in
+FILE, and every second one (the second, the fourth...) answers without having used the server.
 
 Modes: ``ok`` (the default); ``fail`` (exit with 3 before it connects); ``hang`` (connect, call, and
 then never end); ``no-connect`` (answer without using the server); ``child`` (use the server, and
@@ -27,6 +29,7 @@ parser.add_argument("config")
 parser.add_argument("--call", action="append", default=[])
 parser.add_argument("--call-like", action="append", default=[])
 parser.add_argument("--model")
+parser.add_argument("--flaky-file")
 parser.add_argument("--mode", default="ok")
 parser.add_argument("--pid-file")
 parser.add_argument("--child-file")
@@ -34,6 +37,14 @@ args = parser.parse_args()
 
 if args.pid_file:
     Path(args.pid_file).write_text(str(os.getpid()))
+
+if args.flaky_file:
+    counter = Path(args.flaky_file)
+    runs = int(counter.read_text()) if counter.exists() else 0
+    counter.write_text(str(runs + 1))
+    if runs % 2 == 1:
+        print("an answer that never asked the server")
+        sys.exit(0)
 
 if args.mode == "fail":
     print("the agent failed on purpose", file=sys.stderr)

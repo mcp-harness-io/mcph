@@ -3,7 +3,7 @@
 import pytest
 from result_builders import cell, failed, off, passed, record, result, skipped
 
-from mcph.eval import format_results
+from mcph.eval import Repetition, format_results
 
 
 def test_a_check_is_a_line_with_its_verdict_and_the_ones_that_failed_or_were_skipped_say_why():
@@ -180,7 +180,7 @@ def test_a_long_answer_is_cut_to_a_line():
 # --- the runs of a matrix -------------------------------------------------------------------------------------------------------------------
 
 
-def run_in(runner: str, task: str, *checks, suite: str = "order-tracking", **fields):
+def run_in(runner: str, task: str, *checks, suite: str = "order-tracking", repetition: Repetition | None = None, **fields):
     return result(
         *(checks or (passed("a"),)),
         suite=suite,
@@ -188,7 +188,22 @@ def run_in(runner: str, task: str, *checks, suite: str = "order-tracking", **fie
         run=record(),
         cell=cell(runner, suite=suite, **fields),
         path=f"{runner}-{task}.jsonl",
+        repetition=repetition,
     )
+
+
+def repeated(passes: list[bool], runner: str = "sonnet", task: str = "cancel-after-shipping", required: float = 1.0):
+    """The runs of a task in a cell, once for each of ``passes``."""
+    return [
+        run_in(
+            runner,
+            task,
+            passed("expect_tools") if ok else failed("expect_tools", "orders.cancel_order was not called"),
+            suite="order-cancellation",
+            repetition=Repetition(number, len(passes), required),
+        )
+        for number, ok in enumerate(passes, start=1)
+    ]
 
 
 def test_a_run_says_which_suite_which_task_and_which_cell_it_was_in_its_title():
@@ -257,3 +272,77 @@ def test_a_column_is_as_wide_as_the_longest_verdict_when_the_name_of_its_cell_is
 
     grid = text.split("Results of each task of order-tracking in each cell:\n")[1].split("\n\n")[0]
     assert grid == "     a/x   b/x\n  t  FAIL  FAIL"
+
+
+# --- the runs of a task that is repeated ----------------------------------------------------------------------------------------------------------
+
+
+def test_the_title_of_a_run_of_a_repeated_task_says_which_of_its_runs_it_is_and_the_title_of_a_single_run_does_not():
+    first, second = repeated([True, True])[:2]
+
+    assert first.path in format_results([first]).splitlines()[0]
+    assert format_results([second]).splitlines()[0].endswith("cell sonnet/orders, run 2 of 2)")
+    assert ", run " not in format_results([run_in("sonnet", "t")]).splitlines()[0]
+
+
+def test_a_run_that_passed_of_a_repeated_task_has_a_few_lines_and_one_that_failed_is_written_out_check_by_check():
+    blocks = format_results(repeated([True, False])).split("\n\n")
+
+    first, summary, second = blocks[0].splitlines(), blocks[1], blocks[2].splitlines()
+    assert first[0].endswith("run 1 of 2)")
+    assert first[1:] == ["  ran agent in 1.5 s, exit code 0", "  answer: It is in transit."]
+    assert summary == "1 check passed."
+    assert second[0].endswith("run 2 of 2)")
+    assert "  FAIL   expect_tools: orders.cancel_order was not called" in second
+
+
+def test_a_run_that_passed_of_a_task_that_is_run_once_is_written_out_in_full():
+    text = format_results([run_in("sonnet", "t", passed("expect_tools"), passed("answer"))])
+
+    assert "  OK     expect_tools" in text and "  OK     answer" in text
+
+
+def test_a_task_that_is_repeated_has_a_grid_of_how_many_runs_passed_with_fail_where_it_is_too_few():
+    text = format_results([*repeated([False, False, True, False, False]), *repeated([True] * 5, runner="haiku")])
+
+    assert text.split("\n\n")[-2] == (
+        "Results of each task of order-cancellation in each cell:\n"
+        "                         sonnet/orders  haiku/orders\n"
+        "  cancel-after-shipping  1/5 FAIL       5/5"
+    )
+    assert text.endswith("4 of 10 traces failed.")
+
+
+def test_a_rate_that_is_what_the_suite_asks_for_is_not_a_fail_though_a_run_failed():
+    text = format_results(repeated([True, True, False, True, True], runner="a", required=0.8))
+
+    assert text.split("\n\n")[-2] == (
+        "Results of each task of order-cancellation in each cell:\n"
+        "                         a/orders\n"
+        "  cancel-after-shipping  4/5"
+    )
+    assert text.endswith("1 of 5 traces failed.")  # the run that failed is still a failed trace
+
+
+def test_tasks_of_one_suite_that_are_run_a_different_number_of_times_share_a_grid():
+    text = format_results([*repeated([True] * 5), *repeated([True], task="cancel-before-shipping")])
+
+    assert text.split("\n\n")[-2] == (
+        "Results of each task of order-cancellation in each cell:\n"
+        "                          sonnet/orders\n"
+        "  cancel-after-shipping   5/5\n"
+        "  cancel-before-shipping  OK"
+    )
+
+
+def test_a_suite_that_has_a_single_cell_has_a_grid_when_its_tasks_are_repeated():
+    assert "Results of each task of order-cancellation in each cell:" in format_results(repeated([True, True]))
+    assert "Results of each task" not in format_results(repeated([True]))  # one cell, one run: nothing to compare
+
+
+def test_a_column_is_as_wide_as_the_longest_of_its_marks():
+    text = format_results(repeated([False, False, False], runner="a/b"))
+
+    grid = text.split("\n\n")[-2].splitlines()
+    assert grid[2].split() == ["cancel-after-shipping", "0/3", "FAIL"]
+    assert grid[1].strip() == "a/b/orders"

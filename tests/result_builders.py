@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from mcph.eval import CheckResult, CheckSettings, RunRecord, Runner, TraceResult, Verdict
+from mcph.eval import CheckResult, CheckSettings, Repetition, RunRecord, Runner, TraceResult, Verdict
 from mcph.eval.cell import Cell
 
 STARTED = datetime(2026, 11, 30, 10, 15, 3, 422000, tzinfo=UTC)
@@ -55,7 +55,10 @@ def result(
     run: RunRecord | None = None,
     suite: str | None = None,
     cell: Cell | None = None,
+    repetition: Repetition | None = None,
 ) -> TraceResult:
+    """What the checks made of a trace. A result that has a cell is a run of mcph: it is the only run of its
+    task, unless ``repetition`` says another."""
     return TraceResult(
         path=path,
         session_id=session_id,
@@ -67,4 +70,5 @@ def result(
         run=run,
         suite=suite,
         cell=cell,
+        repetition=repetition or (Repetition(1, 1, 1.0) if cell is not None else None),
     )

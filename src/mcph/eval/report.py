@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.outcome import Outcome, outcomes
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
 from mcph.trace.text import clip, format_duration, plural
@@ -18,7 +19,10 @@ _MAX_PROBLEMS = 10
 
 def format_results(results: Sequence[TraceResult]) -> str:
     """The text for the traces that were checked: one block each, a grid for each suite that was run in
-    several cells, and a last line when there are several traces."""
+    several cells or repeated, and a last line when there are several traces.
+
+    A run that passed, of a task that is repeated, is not written out check by check: there are many.
+    """
     text = "\n\n".join(_block(result) for result in results)
     for grid in _grids(results):
         text += "\n\n" + grid
@@ -33,30 +37,39 @@ def format_results(results: Sequence[TraceResult]) -> str:
 def _title(result: TraceResult) -> str:
     if result.cell is not None:  # a run that mcph made
         details = [f"suite {result.suite}", f"task {result.task}", f"cell {result.cell.id}"]
+        if result.repetition is not None and result.repetition.of > 1:
+            details.append(f"run {result.repetition.index} of {result.repetition.of}")
     else:
         details = [f"task {result.task}"] if result.task else []
     return f"Checks of {result.path}" + (f" ({', '.join(details)})" if details else "")
 
 
 def _grids(results: Sequence[TraceResult]) -> list[str]:
-    """Which task passed in which cell, side by side: one grid for each suite that was run in several cells."""
-    runs = [(result, result.cell) for result in results if result.cell is not None]
+    """How each task did in each cell, side by side: one grid for each suite that was run in several cells,
+    or whose tasks were run several times (then a task in a cell is ``passed/runs``)."""
+    found = outcomes(results)
     grids = []
-    for suite in dict.fromkeys(cell.suite for _, cell in runs):
-        mine = [(result, cell) for result, cell in runs if cell.suite == suite]
-        cells = list(dict.fromkeys(cell.id for _, cell in mine))
-        if len(cells) < 2:
+    for suite in dict.fromkeys(outcome.suite for outcome in found):
+        mine = [outcome for outcome in found if outcome.suite == suite]
+        cells = list(dict.fromkeys(outcome.cell for outcome in mine))
+        if len(cells) < 2 and all(outcome.runs == 1 for outcome in mine):
             continue
-        tasks = list(dict.fromkeys(result.task or "" for result, _ in mine))
-        verdicts = {(result.task or "", cell.id): "FAIL" if result.failed else "OK" for result, cell in mine}
+        tasks = list(dict.fromkeys(outcome.task for outcome in mine))
+        marks = {(outcome.task, outcome.cell): _mark(outcome) for outcome in mine}
         width = max(len(task) for task in tasks)
-        widths = [max(len(cell), 4) for cell in cells]
+        widths = [max(len(cell), 4, *(len(marks[(task, cell)]) for task in tasks)) for cell in cells]
         lines = [f"Results of each task of {suite} in each cell:", _row("", [(cell, w) for cell, w in zip(cells, widths, strict=True)], width)]
         for task in tasks:
-            marks = [(verdicts[(task, cell)], w) for cell, w in zip(cells, widths, strict=True)]
-            lines.append(_row(task, marks, width))
+            lines.append(_row(task, [(marks[(task, cell)], w) for cell, w in zip(cells, widths, strict=True)], width))
         grids.append("\n".join(lines))
     return grids
+
+
+def _mark(outcome: Outcome) -> str:
+    """``OK`` or ``FAIL`` for a task that was run once, else how many of the runs passed, and ``FAIL`` when that is too few."""
+    if outcome.runs == 1:
+        return "OK" if outcome.passed else "FAIL"
+    return f"{outcome.runs_passed}/{outcome.runs}" + ("" if outcome.passed else " FAIL")
 
 
 def _row(label: str, columns: list[tuple[str, int]], width: int) -> str:
@@ -65,8 +78,9 @@ def _row(label: str, columns: list[tuple[str, int]], width: int) -> str:
 
 def _block(result: TraceResult) -> str:
     lines = [_title(result), *_run_lines(result.run)]
-    for check in result.checks:
-        lines += _check_lines(check)
+    if not (result.repetition is not None and result.repetition.of > 1 and not result.failed):
+        for check in result.checks:
+            lines += _check_lines(check)
     return "\n".join([*lines, "", _summary(result)])
 
 

@@ -6,7 +6,7 @@ from xml.etree import ElementTree as ET
 
 from result_builders import cell, failed, off, passed, record, result, skipped
 
-from mcph.eval import check_traces, format_junit
+from mcph.eval import Repetition, check_traces, format_junit
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 
@@ -301,6 +301,7 @@ def test_the_suite_the_cell_and_what_it_is_made_of_are_properties_of_a_run():
         "session_id": "20261130T101503Z-3f9a1c",
         "suite": "evals/orders",
         "task": "t",
+        "repeat": "1",
         "cell": "haiku/small/gateway",
         "runner": "haiku",
         "model": "small",
@@ -311,7 +312,7 @@ def test_the_suite_the_cell_and_what_it_is_made_of_are_properties_of_a_run():
 def test_a_cell_without_a_model_has_no_model_property():
     suite = only_suite(passed("a"), suite="s", run=record(), cell=cell())
 
-    assert set(properties_of(suite)) == {"session_id", "suite", "cell", "runner", "target"}
+    assert set(properties_of(suite)) == {"session_id", "suite", "repeat", "cell", "runner", "target"}
 
 
 def test_a_recorded_trace_that_was_held_against_a_suite_has_only_the_suite_as_a_property():
@@ -324,3 +325,13 @@ def test_what_is_not_xml_in_the_names_of_a_suite_and_a_cell_is_replaced():
     properties = properties_of(suite)
     assert properties["suite"] == "evals/or\ufffdders" and properties["runner"] == "r\ufffdun" and properties["model"] == "m\ufffd"
     assert properties["cell"] == "r\ufffdun/m\ufffd/orders"
+
+
+def test_the_number_of_the_run_of_a_repeated_task_is_a_property_of_its_suite():
+    third = only_suite(passed("a"), suite="s", run=record(), cell=cell(), repetition=Repetition(3, 5, 1.0))
+
+    assert properties_of(third)["repeat"] == "3"
+
+
+def test_a_recorded_trace_has_no_repeat_property():
+    assert "repeat" not in properties_of(only_suite(passed("a"), suite="evals/orders"))

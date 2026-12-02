@@ -9,6 +9,7 @@ from pathlib import Path
 
 from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Subject, Verdict, run_checks
+from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
 from mcph.eval.suite import CheckSettings, EvalError, Suite, Task
 from mcph.trace import TraceError, analyze, read_trace
@@ -35,6 +36,8 @@ class TraceResult:
     """The suite whose checks (and task) the trace was held against, as the results name it."""
     cell: Cell | None = None
     """The runner, model and target of the run, when mcph ran the agent."""
+    repetition: Repetition | None = None
+    """Which of the runs of its task in its cell this is, when mcph ran the agent."""
 
     def count(self, verdict: Verdict) -> int:
         return sum(1 for check in self.checks if check.verdict is verdict)
@@ -81,6 +84,7 @@ def check_subject(
     *,
     suite: str | None = None,
     cell: Cell | None = None,
+    repetition: Repetition | None = None,
 ) -> TraceResult:
     """Hold what one trace says (and the run that made it, if there was one) against the checks."""
     analysis = subject.analysis
@@ -95,4 +99,5 @@ def check_subject(
         run=subject.run,
         suite=suite,
         cell=cell,
+        repetition=repetition,
     )

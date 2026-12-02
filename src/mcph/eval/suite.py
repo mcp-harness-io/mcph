@@ -11,10 +11,13 @@ A suite is a YAML file; every key is optional::
         expect_tools: [orders.get_order]
         forbid_tools: [orders.cancel_order]
         max_tool_calls: 4
+        repeat: 5             # this task is run 5 times in each cell, and
+        pass_rate: 0.8        # passes when 4 of the 5 runs do
 
 How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
 suite can be run in several ways: it is the entry of the suite in ``evals`` of ``mcph.yaml``
-(``mcph.eval.config``).
+(``mcph.eval.config``). A task says only how often it has to be run and how many of its runs have to
+pass, because that depends on the task: the entry says it for every task that does not.
 
 Unknown keys are errors, as in ``mcph.yaml``.
 """
@@ -160,6 +163,12 @@ class Task(_Strict):
     answer: AnswerCheck | None = None
     checks: CheckSettings = Field(default_factory=CheckSettings)
     """Settings for this task only: what it gives replaces what the suite has."""
+    repeat: int | None = Field(default=None, ge=1)
+    """How many times this task is run in each cell, when it needs other than what the entry of its suite in
+    ``evals`` says. Without it: as many as the entry says (``--repeat`` replaces both)."""
+    pass_rate: float | None = Field(default=None, gt=0, le=1)
+    """The share of its runs in a cell that has to pass, when that is other than what the entry of its suite
+    says (by default every run)."""
 
     @field_validator("id")
     @classmethod
@@ -181,6 +190,11 @@ class Suite(_Strict):
                 raise ValueError(
                     f"{', '.join(misplaced)}: not part of a suite, which says what to check: how the tasks "
                     "are run is in the entry of the suite in `evals:` of mcph.yaml (see docs/eval-suites.md)"
+                )
+            if misplaced := [key for key in ("repeat", "pass_rate") if key in data]:
+                raise ValueError(
+                    f"{', '.join(misplaced)}: not a key of the suite as a whole: a task has it for itself, and the "
+                    "entry of the suite in `evals:` of mcph.yaml has it for every task (see docs/eval-suites.md)"
                 )
         return data
 

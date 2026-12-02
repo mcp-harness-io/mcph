@@ -51,6 +51,8 @@ def _suite(result: TraceResult) -> ET.Element:
         ET.SubElement(properties, "property", name="suite", value=_safe(result.suite))
     if result.task:
         ET.SubElement(properties, "property", name="task", value=_safe(result.task))
+    if result.repetition is not None:
+        ET.SubElement(properties, "property", name="repeat", value=str(result.repetition.index))
     if result.cell is not None:
         for name, value in (("cell", result.cell.id), ("runner", result.cell.runner), ("model", result.cell.model), ("target", result.cell.target)):
             if value:

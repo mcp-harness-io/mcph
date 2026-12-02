@@ -353,6 +353,143 @@ def test_the_junit_xml_of_a_matrix_says_which_cell_each_suite_is(project):
     ]
 
 
+# --- repeats, pass rate and pass^k -----------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_task_is_run_as_many_times_as_the_suite_says_with_a_trace_for_each_and_the_report_says_so(project):
+    configure(project, runners={"agent": agent("--call", "get_order")}, repeat=3)
+    write_suite(project, tasks=[task("lookup", expect_tools=["orders.get_order"])])
+    junit = project.root / "junit.xml"
+    report = project.root / "report.json"
+
+    result = project.mcph("eval", "--report", str(report), "--junit", str(junit))
+
+    assert result.exit_code == 0, result.output
+    assert "mcph eval: 3 runs: order-tracking: 1 cell (agent/orders) x 1 task x 3 repeats" in result.output
+    assert "mcph eval: [2/3] agent/orders order-tracking lookup (2 of 3): running" in result.output
+    assert [t.name.rsplit("-", 2)[-2:] for t in traces(project)] == [["lookup", "r1.jsonl"], ["lookup", "r2.jsonl"], ["lookup", "r3.jsonl"]]
+    data = json.loads(report.read_text())
+    assert [r["repeat"] for r in data["results"]] == [1, 2, 3]
+    assert data["outcomes"] == [
+        {
+            "suite": "order-tracking",
+            "task": "lookup",
+            "cell": "agent/orders",
+            "runs": 3,
+            "runs_passed": 3,
+            "pass_rate": 1.0,
+            "pass_k": True,
+            "required": 1.0,
+            "passed": True,
+        }
+    ]
+    assert [{p.get("name"): p.get("value") for p in s.iter("property")}["repeat"] for s in ET.parse(junit).getroot().findall("testsuite")] == ["1", "2", "3"]
+    # the runs that passed are not written out check by check, and the grid says how many passed
+    assert "(suite order-tracking, task lookup, cell agent/orders, run 3 of 3)" in result.output
+    assert "OK     expect_tools" not in result.output
+    assert "order-tracking in each cell:\n" in result.output and "lookup  3/3" in result.output
+
+
+def test_a_task_that_passes_in_some_of_its_runs_fails_the_run_and_the_runs_that_failed_are_written_out(project, tmp_path):
+    configure(project, runners={"agent": agent("--call", "get_order", "--flaky-file", str(tmp_path / "count"))}, repeat=3)
+    write_suite(project, tasks=[task("lookup", expect_tools=["orders.get_order"])])
+
+    result, report = report_of(project)
+
+    assert result.exit_code == 1  # 2 of 3 runs passed, and every one has to
+    assert re.search(r"lookup\s+2/3 FAIL", result.output)
+    failed_block = result.output.split("run 2 of 3)")[1].split("\n\n")[0]
+    assert "FAIL   expect_tools: orders.get_order was not called" in failed_block
+    assert result.output.rstrip().endswith("1 of 3 traces failed.")
+    (outcome,) = report["outcomes"]
+    assert (outcome["runs_passed"], outcome["pass_k"], outcome["passed"]) == (2, False, False)
+    assert round(outcome["pass_rate"], 3) == 0.667 and report["passed"] is False
+
+
+def test_a_pass_rate_that_the_runs_reach_passes_the_task_though_a_run_failed(project, tmp_path):
+    configure(project, runners={"agent": agent("--call", "get_order", "--flaky-file", str(tmp_path / "count"))}, repeat=3, pass_rate=0.6)
+    write_suite(project, tasks=[task("lookup", expect_tools=["orders.get_order"])])
+
+    result, report = report_of(project)
+
+    assert result.exit_code == 0, result.output  # 2 of 3 is 0.67, and 0.6 was asked
+    assert re.search(r"lookup\s+2/3\n", result.output + "\n") and "FAIL\n  lookup" not in result.output
+    assert "FAIL   expect_tools: orders.get_order was not called" in result.output  # the run that failed is still shown
+    assert report["passed"] is True and report["summary"]["failed_traces"] == 1
+    assert report["outcomes"][0]["required"] == 0.6 and report["outcomes"][0]["passed"] is True
+
+
+def test_a_task_is_run_as_often_as_it_says_itself_and_the_others_as_often_as_the_suite_says(project):
+    configure(project, runners={"agent": agent("--call", "get_order")}, repeat=2)
+    write_suite(project, tasks=[task("often"), task("once", repeat=1), task("more", repeat=3)])
+
+    result, report = report_of(project)
+
+    assert result.exit_code == 0, result.output
+    assert "mcph eval: 6 runs: order-tracking: 1 cell (agent/orders) x 3 tasks x 1 to 3 repeats" in result.output
+    assert "mcph eval: [1/6] agent/orders order-tracking often (1 of 2): running" in result.output
+    assert f"mcph eval: [3/6] agent/orders order-tracking once: running {PROGRAM}" in result.output  # run once: no "(1 of 1)"
+    assert "mcph eval: [4/6] agent/orders order-tracking more (1 of 3): running" in result.output
+    assert [t.name.split("agent_orders-")[1] for t in traces(project)] == [
+        "more-r1.jsonl",
+        "more-r2.jsonl",
+        "more-r3.jsonl",
+        "often-r1.jsonl",
+        "often-r2.jsonl",
+        "once.jsonl",  # no -r1: it is not repeated
+    ]
+    assert [(o["task"], o["runs"], o["runs_passed"], o["passed"]) for o in report["outcomes"]] == [
+        ("often", 2, 2, True),
+        ("once", 1, 1, True),
+        ("more", 3, 3, True),
+    ]
+    for task_id, mark in (("often", "2/2"), ("once", "OK"), ("more", "3/3")):
+        assert re.search(rf"\n  {task_id}\s+{re.escape(mark)}\n", result.output + "\n"), task_id  # one grid, side by side
+
+
+def test_a_task_asks_for_a_pass_rate_of_its_own_and_another_task_has_the_one_of_the_suite(project, tmp_path):
+    configure(project, runners={"agent": agent("--call", "get_order", "--flaky-file", str(tmp_path / "count"))}, repeat=3)
+    write_suite(
+        project,
+        tasks=[
+            task("lenient", expect_tools=["orders.get_order"], pass_rate=0.6),  # runs 1 to 3 of the agent: it does, does not, does
+            task("strict", expect_tools=["orders.get_order"]),  # runs 4 to 6: does not, does, does not
+        ],
+    )
+
+    result, report = report_of(project)
+
+    assert result.exit_code == 1, result.output  # `strict` has 1 of 3 and every run has to pass; `lenient` is not why
+    assert re.search(r"\n  lenient\s+2/3\n", result.output)
+    assert re.search(r"\n  strict\s+1/3 FAIL\n", result.output)
+    assert [(o["task"], o["runs_passed"], o["required"], o["passed"]) for o in report["outcomes"]] == [
+        ("lenient", 2, 0.6, True),
+        ("strict", 1, 1.0, False),
+    ]
+
+
+def test_the_repeats_of_the_command_line_replace_those_of_the_suite(project):
+    configure(project, runners={"agent": agent("--call", "get_order")}, repeat=3)
+    write_suite(project, tasks=[task()])
+
+    result, report = report_of(project, "--repeat", "2")
+
+    assert result.exit_code == 0, result.output
+    assert "mcph eval: 2 runs: order-tracking: 1 cell (agent/orders) x 1 task x 2 repeats" in result.output
+    assert [r["repeat"] for r in report["results"]] == [1, 2] and len(traces(project)) == 2
+
+
+def test_a_task_that_is_run_once_has_no_repeat_in_its_trace_name_nor_in_its_progress(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    write_suite(project, tasks=[task()])
+
+    result = project.mcph("eval")
+
+    assert result.exit_code == 0, result.output
+    assert traces(project)[0].name.endswith("-order-tracking-agent_orders-lookup.jsonl")
+    assert "(1 of 1)" not in result.output and "repeat" not in result.output.split("\n")[0]
+
+
 # --- several suites, each with its own target, runners and matrix --------------------------------------------------------------------------
 
 
