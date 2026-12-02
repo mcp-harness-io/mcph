@@ -24,6 +24,7 @@ from pydantic import (
 )
 
 from mcph.environment import EnvError, check_references, variables
+from mcph.eval.config import GATEWAY, SuiteConfig
 
 DEFAULT_CONFIG_NAME = "mcph.yaml"
 CONFIG_VERSION = "1"
@@ -243,6 +244,8 @@ class Config(_StrictModel):
 
     Without any pack there is no rule."""
     doctor: DoctorConfig = Field(default_factory=DoctorConfig)
+    evals: list[SuiteConfig] = Field(default_factory=list)
+    """The suites of ``mcph eval``, each with its file and how an agent is run for it (see ``mcph.eval.config``)."""
 
     _path: Path | None = PrivateAttr(default=None)
 
@@ -265,6 +268,28 @@ class Config(_StrictModel):
                 raise ValueError(f"{source!r} is listed twice")
             seen.add(source)
         return sources
+
+    @field_validator("evals")
+    @classmethod
+    def _check_evals(cls, suites: list[SuiteConfig]) -> list[SuiteConfig]:
+        seen: set[str] = set()
+        for suite in suites:
+            if suite.name in seen:
+                raise ValueError(f"duplicate suite name {suite.name!r}")
+            seen.add(suite.name)
+        return suites
+
+    @model_validator(mode="after")
+    def _eval_targets_are_servers(self) -> Config:
+        names = [server.name for server in self.servers]
+        for suite in self.evals:
+            for target in suite.target_names():
+                if target != GATEWAY and target not in names:
+                    raise ValueError(
+                        f"evals: the target {target!r} of the suite {suite.name!r} is not a server of this file "
+                        f"(known: {', '.join(names)}, and {GATEWAY} for all of them)"
+                    )
+        return self
 
     @field_validator("servers")
     @classmethod

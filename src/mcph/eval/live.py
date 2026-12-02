@@ -1,0 +1,311 @@
+"""Running the suites of ``evals`` with an agent: what ``mcph eval`` does without ``--trace``.
+
+Every task of a suite is run in every cell of its matrix (``mcph.eval.config``). For each run mcph writes
+an MCP client configuration whose one entry starts ``mcph proxy`` for the target of the cell, runs the
+command of the cell's runner in an empty temporary directory with that file, and holds the trace that the
+proxy recorded, and what the agent answered, against the checks.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from mcph.config import Config
+from mcph.eval.agent import Output, TextOutput, run_command
+from mcph.eval.cell import Cell
+from mcph.eval.checks import Subject
+from mcph.eval.claude import ClaudeOutput, claude_command
+from mcph.eval.config import GATEWAY, SuiteConfig
+from mcph.eval.record import RunRecord
+from mcph.eval.run import TraceResult, check_subject
+from mcph.eval.runner import PLACEHOLDERS
+from mcph.eval.suite import EvalError, SuiteFile, Task, load_suite
+from mcph.proxy.gateway import server_part_problem
+from mcph.trace import SessionStart, TraceError, TraceWriter, Upstream, analyze, read_trace
+from mcph.trace.storage import default_trace_path, new_session_id
+from mcph.trace.text import plural
+
+TRACE_PATIENCE = 10.0
+"""Seconds that the proxy has, once the agent is gone, to end its trace."""
+
+_PLACEHOLDER = re.compile(r"\{(" + "|".join(PLACEHOLDERS) + r")\}")
+
+
+@dataclass(frozen=True)
+class Target:
+    """What the agent is given: one server of ``mcph.yaml``, or all of them behind the gateway."""
+
+    entry: str
+    """The name of the entry in the MCP configuration, which is ``{server}``."""
+    proxy_args: tuple[str, ...]
+    upstreams: tuple[Upstream, ...]
+    gateway: bool
+
+
+def target_of(name: str, config: Config) -> Target:
+    """The target of that name: a server of ``config``, or the gateway.
+
+    The name was checked against the servers when the cells were planned. Raises :class:`EvalError`
+    when the gateway cannot be had.
+    """
+    if name == GATEWAY:
+        if (problem := server_part_problem()) is not None:
+            raise EvalError(f"the target is the gateway, and {problem}")
+        upstreams = tuple(Upstream(transport=server.transport, name=server.name) for server in config.servers)
+        return Target(GATEWAY, ("proxy", "--gateway"), upstreams, gateway=True)
+    server = next(server for server in config.servers if server.name == name)
+    return Target(name, ("proxy", "--server", name), (Upstream(transport=server.transport, name=name),), gateway=False)
+
+
+def fill(argument: str, values: Mapping[str, str]) -> str:
+    """``argument`` with ``{prompt}``, ``{mcp_config}``, ``{server}``, ``{task}``, ``{workdir}`` and ``{model}`` replaced."""
+    return _PLACEHOLDER.sub(lambda found: values[found.group(1)], argument)
+
+
+def chosen_suites(config: Config, names: Sequence[str]) -> list[SuiteConfig]:
+    """The suites of ``evals`` that are named, in the order they are named, or all of them.
+
+    Raises :class:`EvalError` when ``mcph.yaml`` has none, or a name is not one of them.
+    """
+    if not config.evals:
+        raise EvalError(
+            "there are no evals in mcph.yaml: add `evals:` with a suite (its name, its path and its runners), "
+            "or check a recorded trace with --trace FILE"
+        )
+    if not names:
+        return list(config.evals)
+    by_name = {suite.name: suite for suite in config.evals}
+    if unknown := [name for name in dict.fromkeys(names) if name not in by_name]:
+        raise EvalError(f"no suite named {', '.join(repr(name) for name in unknown)} in evals of mcph.yaml (known: {', '.join(by_name)})")
+    return [by_name[name] for name in dict.fromkeys(names)]
+
+
+@dataclass(frozen=True)
+class Run:
+    """One task of one suite, to be run in one cell."""
+
+    cell: Cell
+    suite: SuiteFile
+    task: Task
+    command: tuple[str, ...]
+    """The command with the placeholders still in it."""
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What is to be run, in the order it is run: the runs of a suite, a cell after the other."""
+
+    runs: tuple[Run, ...]
+    targets: Mapping[str, Target]
+    """The target of each name that a cell has."""
+
+    def describe(self) -> str:
+        """What is about to happen, in a line, and what the runs of ``claude`` can cost at most."""
+        by_suite: dict[str, list[Run]] = {}
+        for run in self.runs:
+            by_suite.setdefault(run.suite.name, []).append(run)
+        parts = []
+        for name, runs in by_suite.items():
+            cells = list(dict.fromkeys(run.cell for run in runs))
+            per_cell = len(runs) // len(cells)
+            parts.append(f"{name}: {plural(len(cells), 'cell')} ({', '.join(cell.id for cell in cells)}) x {plural(per_cell, 'task')}")
+        text = f"{plural(len(self.runs), 'run')}: " + "; ".join(parts)
+        cap = sum(run.cell.settings.max_budget_usd for run in self.runs if run.cell.settings.preset == "claude")
+        return text + (f"; the runs of claude cost at most ${cap:.2f}" if cap else "")
+
+
+def plan_run(
+    config: Config,
+    suites: Sequence[SuiteConfig],
+    *,
+    runners: Sequence[str] = (),
+    models: Sequence[str] = (),
+    targets: Sequence[str] = (),
+    task_id: str | None = None,
+) -> Plan:
+    """The runs for every task of ``suites`` (or the one named) in every cell of the matrix of each.
+
+    ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite. Raises
+    :class:`EvalError` when a suite file cannot be read, there is nothing to run, a task has no prompt,
+    a runner cannot work (its program is not on this machine, or it wants a model that nothing gives
+    it), or a target cannot be had. Nothing has been started then.
+    """
+    servers = [server.name for server in config.servers]
+    planned: list[tuple[SuiteFile, list[Cell]]] = []
+    for entry in suites:
+        path = config.base_dir / entry.path
+        cells = entry.plan_cells(servers, runners=runners, models=models, targets=targets)
+        planned.append((SuiteFile(entry.name, path, load_suite(path)), cells))
+    tasks_of = {suite.name: [task for task in suite.suite.tasks if task_id in (None, task.id)] for suite, _ in planned}
+    names = ", ".join(tasks_of)
+    has = "has" if len(planned) == 1 else "have"
+    if task_id is not None and not any(tasks_of.values()):
+        known = ", ".join(sorted({task.id for suite, _ in planned for task in suite.suite.tasks})) or "none"
+        raise EvalError(f"{names} {has} no task {task_id!r} (known: {known})")
+    if not any(tasks_of.values()):
+        raise EvalError(f"{names} {has} no tasks to run")
+    if without := [f"{name}:{task.id}" for name, tasks in tasks_of.items() for task in tasks if task.prompt is None]:
+        raise EvalError(f"there is nothing to ask the agent: the task {', '.join(without)} has no `prompt`")
+    cells_to_run = [cell for suite, cells in planned if tasks_of[suite.name] for cell in cells]
+    commands = {cell: _command_of(cell) for cell in cells_to_run}
+    needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
+    runs = tuple(Run(cell, suite, task, commands[cell]) for suite, cells in planned for cell in cells for task in tasks_of[suite.name])
+    return Plan(runs, needed)
+
+
+def _command_of(cell: Cell) -> tuple[str, ...]:
+    settings = cell.settings
+    command = claude_command(settings, cell.model) if settings.preset == "claude" else list(settings.command or [])
+    if shutil.which(command[0]) is None:
+        raise EvalError(
+            f"the command {command[0]!r} of the runner {cell.runner!r} was not found: "
+            "is it installed, and on the PATH?"
+        )
+    if cell.model is None and any("{model}" in argument for argument in command):
+        raise EvalError(
+            f"the runner {cell.runner!r} has {{model}} in its command, and no model is set for {cell.id}: "
+            "give the runner a `model:`, or choose models with --model or the matrix"
+        )
+    return tuple(command)
+
+
+def run_plan(
+    config: Config,
+    plan: Plan,
+    *,
+    progress: Callable[[str], None] = lambda message: None,
+) -> list[TraceResult]:
+    """Run what the plan says, one run after the other, and check each session.
+
+    Raises :class:`EvalError` when a run breaks the sandbox (see :mod:`mcph.eval.claude`); nothing is
+    returned then.
+    """
+    return asyncio.run(_run_all(config, plan, progress))
+
+
+async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) -> list[TraceResult]:
+    run_id = new_session_id()
+    results = []
+    for number, run in enumerate(plan.runs, start=1):
+        label = f"[{number}/{len(plan.runs)}] {run.cell.id} {run.suite.name} {run.task.id}"
+        progress(f"{label}: running {Path(run.command[0]).name}")
+        name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}"
+        result = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name))
+        record = result.run
+        assert record is not None
+        progress(f"{label}: done in {record.duration_ms / 1000:.1f} s" + (f" ({record.problem})" if record.problem else ""))
+        results.append(result)
+    return results
+
+
+async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> TraceResult:
+    task, runner = run.task, run.cell.settings
+    assert task.prompt is not None
+    with tempfile.TemporaryDirectory(prefix="mcph-eval-") as directory:
+        workdir = Path(directory)
+        mcp_config = workdir / "mcp.json"
+        _write_mcp_config(mcp_config, target, config, trace)
+        values = {
+            "prompt": task.prompt,
+            "mcp_config": str(mcp_config),
+            "server": target.entry,
+            "task": task.id,
+            "workdir": str(workdir),
+            "model": run.cell.model or "",
+        }
+        sandboxed = runner.preset == "claude"
+        output: Output = ClaudeOutput(target.entry) if sandboxed else TextOutput()
+        finished = await run_command(
+            [fill(argument, values) for argument in run.command],
+            cwd=workdir,
+            env=os.environ,
+            timeout=runner.timeout,
+            output=output,
+            stdin_text=task.prompt if sandboxed else None,
+        )
+    await _wait_for_trace(trace)
+    _ensure_trace(trace, target)
+    analysis = analyze(read_trace(trace))
+    record = RunRecord(
+        prompt=task.prompt,
+        command=run.command,
+        exit_code=finished.exit_code,
+        timed_out=finished.timed_out,
+        duration_ms=finished.duration_ms,
+        answer=finished.answer,
+        problem=finished.problem,
+        stderr_tail=finished.stderr_tail,
+        agent=finished.agent,
+    )
+    return check_subject(
+        _shown(trace),
+        Subject(analysis, answer=finished.answer, run=record),
+        run.suite.suite.settings_for(task),
+        task,
+        suite=run.suite.name,
+        cell=run.cell,
+    )
+
+
+def _write_mcp_config(path: Path, target: Target, config: Config, trace: Path) -> None:
+    """The file that tells the agent how to start the server: the proxy, which records the session."""
+    arguments = ["-m", "mcph"]
+    if config.path is not None:
+        arguments += ["-c", str(config.path)]
+    arguments += [*target.proxy_args, "--trace-out", str(trace)]
+    path.write_text(
+        json.dumps({"mcpServers": {target.entry: {"command": sys.executable, "args": arguments}}}, indent=2),
+        encoding="utf-8",
+    )
+
+
+async def _wait_for_trace(path: Path) -> None:
+    """Give the proxy, which the agent has closed, the time to end the trace."""
+    deadline = time.monotonic() + TRACE_PATIENCE
+    while not _ended(path) and time.monotonic() < deadline:
+        await asyncio.sleep(0.05)
+
+
+def _ended(path: Path) -> bool:
+    try:
+        with path.open("rb") as file:
+            file.seek(0, os.SEEK_END)
+            file.seek(max(0, file.tell() - 4096))
+            lines = [line for line in file.read().splitlines() if line.strip()]
+        return json.loads(lines[-1]).get("type") == "session_end"
+    except (OSError, ValueError, IndexError, AttributeError):
+        return False
+
+
+def _ensure_trace(path: Path, target: Target) -> None:
+    """If the agent never connected, there is no trace: write the empty one that says so."""
+    try:
+        events = read_trace(path)
+    except TraceError:
+        events = []
+    if events and isinstance(events[0], SessionStart):
+        return
+    path.unlink(missing_ok=True)
+    if target.gateway:
+        writer = TraceWriter(path, proxy_mode="reserialized", upstreams=target.upstreams, namespace_tools=True)
+    else:
+        writer = TraceWriter(path, proxy_mode="reserialized", upstream=target.upstreams[0])
+    with writer:
+        pass
+
+
+def _shown(path: Path) -> str:
+    try:
+        return str(path.relative_to(Path.cwd()))
+    except ValueError:
+        return str(path)

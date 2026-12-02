@@ -1,9 +1,14 @@
-"""``mcph eval``: hold what a trace says against checks.
+"""``mcph eval``: run tasks against a server with an agent, and hold what a trace says against checks.
 
-``suite`` reads the YAML file that says which checks to apply and what a task expects, ``checks`` has
-the checks and runs them on what ``mcph.trace.analyze`` made of a trace, ``run`` does it for traces on
-disk, and ``report`` writes the result as text. ``json_report`` and ``junit`` write it as files
-(``output``), the first so that it can be read back (``docs/run-report.md``).
+``suite`` reads the YAML files that say which checks to apply and what a task expects, ``checks`` has the
+checks and runs them on what ``mcph.trace.analyze`` made of a trace, ``run`` does it for traces on disk,
+and ``report`` writes the result as text.
+
+How the tasks are run is the entry of each suite in ``evals`` of ``mcph.yaml``: ``config`` (the runners,
+the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
+``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
+the sandboxed ``claude -p``). ``json_report`` and ``junit`` write the results as files (``output``), the
+first so that it can be read back (``docs/run-report.md``). ``docs/eval-suites.md`` describes it all.
 """
 
 from mcph.eval.checks import (
@@ -18,8 +23,10 @@ from mcph.eval.checks import (
 )
 from mcph.eval.json_report import (
     SCHEMA_VERSION,
+    CellEntry,
     CheckEntry,
     Counts,
+    RunEntry,
     RunReport,
     Summary,
     TraceEntry,
@@ -29,8 +36,10 @@ from mcph.eval.json_report import (
 )
 from mcph.eval.junit import format_junit
 from mcph.eval.output import write_file
+from mcph.eval.record import RunRecord
 from mcph.eval.report import format_results
 from mcph.eval.run import TraceResult, check_traces
+from mcph.eval.runner import Runner
 from mcph.eval.suite import (
     DEFAULT_MAX_REPEATS,
     AnswerCheck,
@@ -38,6 +47,7 @@ from mcph.eval.suite import (
     EvalError,
     ExpectedArgs,
     Suite,
+    SuiteFile,
     Task,
     load_suite,
 )
@@ -48,16 +58,21 @@ __all__ = [
     "SESSION_CHECKS",
     "TASK_CHECKS",
     "AnswerCheck",
+    "CellEntry",
     "CheckEntry",
     "CheckResult",
     "CheckSettings",
     "Counts",
     "EvalError",
     "ExpectedArgs",
+    "RunEntry",
+    "RunRecord",
     "RunReport",
+    "Runner",
     "SkipCheck",
     "Subject",
     "Suite",
+    "SuiteFile",
     "Summary",
     "Task",
     "TraceEntry",

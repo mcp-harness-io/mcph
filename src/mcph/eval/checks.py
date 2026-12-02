@@ -21,6 +21,7 @@ from typing import Any, Protocol
 from jsonschema import validators
 from jsonschema.exceptions import best_match
 
+from mcph.eval.record import RunRecord
 from mcph.eval.suite import CheckSettings, Task
 from mcph.trace import Analysis, Call
 from mcph.trace.text import (
@@ -71,6 +72,8 @@ class Subject:
     analysis: Analysis
     answer: str | None = None
     """The final text of the agent. A recorded trace has none: it is not part of the traffic."""
+    run: RunRecord | None = None
+    """How the agent was run, when it was run for this (and the trace is not a recording)."""
 
 
 class _Named(Protocol):
@@ -330,6 +333,8 @@ def _answer(subject: Subject, task: Task) -> list[str]:
     expected = task.answer
     assert expected is not None
     if subject.answer is None:
+        if subject.run is not None:
+            raise SkipCheck("the agent gave no answer")
         raise SkipCheck("a recorded trace has no answer: the final text of the agent is not part of the traffic")
     text = subject.answer.strip()
     problems = []
@@ -366,13 +371,27 @@ TASK_CHECKS: tuple[TaskCheck, ...] = (
 # --- running them ---------------------------------------------------------------------------------------------------
 
 
+def _agent_finished(subject: Subject) -> list[str]:
+    run = subject.run
+    assert run is not None
+    if run.problem is None:
+        return []
+    return [run.problem, *([f"the end of its standard error: {clip(run.stderr_tail, 300)}"] if run.stderr_tail else [])]
+
+
 def run_checks(subject: Subject, settings: CheckSettings, task: Task | None = None) -> list[CheckResult]:
-    """Hold a trace against the checks: those of the ``task`` first, then the session checks.
+    """Hold a trace against the checks: first ``agent_finished`` when the agent was run for it, then
+    those of the ``task``, then the session checks.
 
     A task check the task does not ask for is not listed; a session check that the settings switch
     off is listed as off.
     """
     results: list[CheckResult] = []
+    if subject.run is not None:
+        if settings.agent_finished:
+            results.append(_run("agent_finished", lambda sub, _: _agent_finished(sub), subject, None))
+        else:
+            results.append(CheckResult("agent_finished", Verdict.OFF, reason="switched off in the suite"))
     if task is not None:
         results += [_run(check.id, check.check, subject, task) for check in TASK_CHECKS if check.given(task)]
     for session in SESSION_CHECKS:

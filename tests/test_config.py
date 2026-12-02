@@ -215,7 +215,7 @@ def test_top_level_must_be_a_mapping(tmp_path):
     assert "list" in message
 
 
-@pytest.mark.parametrize("key", ["gateway", "eval", "typo"])
+@pytest.mark.parametrize("key", ["gateway", "typo"])
 def test_unknown_top_level_key_is_rejected(tmp_path, key):
     message = error_for(tmp_path, MINIMAL + f"{key}: {{}}\n")
 

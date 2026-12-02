@@ -20,6 +20,15 @@ def format_ms(value: float) -> str:
     return f"{value:.0f} ms" if value >= 10 else f"{value:.1f} ms"
 
 
+def format_duration(ms: float) -> str:
+    """A time that can be long: milliseconds up to a second, then seconds, then minutes."""
+    if ms < 1000:
+        return format_ms(ms)
+    if ms < 60_000:
+        return f"{ms / 1000:.1f} s"
+    return f"{int(ms // 60_000)} min {int(ms % 60_000 // 1000)} s"
+
+
 def format_size(size: int) -> str:
     if size < 1024:
         return f"{size} B"

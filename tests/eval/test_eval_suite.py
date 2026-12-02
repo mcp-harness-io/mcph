@@ -344,3 +344,31 @@ def test_several_tasks_and_none_named_is_an_error_that_lists_them(tmp_path):
 
     with pytest.raises(EvalError, match=r"name the one the trace is for with --task \(known: a, b\)"):
         suite.task_named(None)
+
+
+# --- what is not part of a suite -----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", ["runner", "runners", "target", "matrix"])
+def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(tmp_path, key):
+    message = problem_with(tmp_path, f"{key}: {{}}\ntasks: []\n")
+
+    assert f"{key}: not part of a suite, which says what to check" in message
+    assert "the entry of the suite in `evals:` of mcph.yaml" in message and "docs/eval-suites.md" in message
+
+
+def test_every_key_that_is_misplaced_is_named(tmp_path):
+    message = problem_with(tmp_path, "runner: {preset: claude}\ntarget: orders\n")
+
+    assert "runner, target: not part of a suite" in message
+
+
+def test_a_task_has_a_prompt_that_is_not_empty(tmp_path):
+    assert loaded(tmp_path, "tasks: [{id: a, prompt: 'Where is order 1042?'}]\n").tasks[0].prompt == "Where is order 1042?"
+    assert loaded(tmp_path, "tasks: [{id: a}]\n").tasks[0].prompt is None
+    assert "tasks[0].prompt: String should have at least 1 character" in problem_with(tmp_path, "tasks: [{id: a, prompt: ''}]\n")
+
+
+def test_the_agent_finishing_is_a_check_that_is_on_unless_it_is_switched_off(tmp_path):
+    assert CheckSettings().agent_finished is True
+    assert loaded(tmp_path, "checks: {agent_finished: false}\n").checks.agent_finished is False

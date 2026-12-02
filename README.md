@@ -46,6 +46,21 @@ servers:
     auth:                      # optional: send a bearer token
       type: bearer
       token: ${DOCS_TOKEN}     # the token comes from this environment variable
+
+evals:                         # optional, for `mcph eval`: suites to run against a server with an agent
+  - name: order-tracking       # a suite, as a server is: every one has its own target, runners and matrix
+    path: suites/order-tracking.yaml   # its file, with its tasks and checks
+    target: orders             # the server the agent gets (default: the only server, or the gateway)
+    runners:                   # the ways to run an agent, by name
+      haiku: {preset: claude, model: haiku}
+  - name: order-cancellation
+    path: suites/order-cancellation.yaml
+    target: orders
+    runners:
+      sonnet: {preset: claude, model: sonnet}
+      haiku: {preset: claude, model: haiku}
+    matrix:                    # every task runs once for each of these (see "Evaluating a server")
+      runner: [sonnet, haiku]
 ```
 
 A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)). The bearer token of an `http` server is written the same way: `token: ${DOCS_TOKEN}`, and its own `env_file` is where mcph looks for the variable when the environment it runs in does not have it, which is the case for a client that starts mcph without your shell's variables.
@@ -90,7 +105,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
 | `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
-| `mcph eval [SUITE] --trace FILE [--trace FILE ...] [--task ID] [--report FILE] [--junit FILE]` | Holds recorded traces against checks (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, ...) and says what failed. Exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Checking a trace](#checking-a-trace). |
+| `mcph eval [SUITE...] [--trace FILE ...] [--task ID] [--runner NAMES] [--model NAMES] [--target NAMES] [--report FILE] [--junit FILE]` | Runs the tasks of the suites with an agent (`claude`, in a sandbox, or a command of yours), in every cell of the matrix of runners, models and servers that each suite of `evals:` in `mcph.yaml` defines, and checks each session (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, the answer, ...). With `--trace` it checks recorded traces instead. Says what failed and exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Evaluating a server](#evaluating-a-server). |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
@@ -289,94 +304,89 @@ Problems: none
 - **A call ends in one of four ways:** *ok*; *tool error* (the result says `isError`); *protocol error* (a JSON-RPC error, such as an unknown tool or arguments the server refused); *unanswered*. A call to a tool that the client had not been offered says so.
 - It exits with `0` when it could read the trace (the problems it lists do not change that), and with `1` when it could not: the file is not a trace, or is of a version of the format that this mcph does not know.
 
-## Checking a trace
+## Evaluating a server
 
-`mcph eval --trace FILE` holds a recorded [trace](#recording-traffic) against checks and says what failed. The trace can be one of a real session, from any client, or one that a script recorded: mcph needs no agent of its own for this. A suite file says what a task expects. This is a session of a small client that looked up an order, tried to cancel it and tried a refund, held against a task that says the refund must not be tried and that three calls are enough:
+`mcph eval` runs tasks against your server with an agent, and checks what happened: the session that the proxy recorded (every call, its arguments and its answer) and what the agent answered. mcph has no agent of its own: you name one (`claude`, in a sandbox, or any command), and mcph gives it the server to work with.
 
-```console
-$ mcph eval order-status.yaml --trace .mcph/traces/20261201T145830Z-c55da7.jsonl
-Checks of .mcph/traces/20261201T145830Z-c55da7.jsonl (task order-status)
-  OK     expect_tools
-  FAIL   forbid_tools: seq 11  demo.refund_order {"order_id":1042}: this tool must not be called
-  FAIL   max_tool_calls: 4 tool calls, at most 3 allowed
-  OK     expect_args
-  FAIL   no_tool_errors: seq 9  demo.cancel_order {"order_id":1042}: tool error: Error calling tool 'cancel_order': order 1042 cannot be cancelled: it has shipp…
-  FAIL   no_tool_errors: seq 11  demo.refund_order {"order_id":1042}: tool error: Unknown tool: 'refund_order'
-  OK     args_match_schema
-  FAIL   no_unknown_tools: seq 11  demo.refund_order {"order_id":1042}: the client had not been offered this tool
-  OK     no_repeats
-  OFF    latency_under
-  OFF    response_size_under
-  OK     session_complete
-  OK     valid_frames
-
-4 of 10 checks failed, 2 off.
-```
-
-- **A check ends in one of four ways:** `OK`; `FAIL`, with a line for every problem (a call is named by its `seq` in the trace, so that `mcph trace show` finds it); `SKIP`, with the reason, when the trace does not have what the check needs (a check that cannot be answered is never passed); `OFF`, when the suite switched it off.
-- **Exit codes:** `0` when no check failed (a skipped one is not a failure), `1` when one did, `2` when `mcph eval` could not run: a suite or a trace that cannot be read, an unknown task, or a report that cannot be written. Several `--trace FILE` check several traces against the same checks, and the exit code is `1` if any of them failed.
-- A trace is held against the task of the suite that `--task ID` names, or the only one the suite has. Without a suite only the session checks run.
-
-### The session checks
-
-They need no task and work on any trace. They are on by default, except the two that need a limit. A suite changes them under `checks:`: `false` switches one off, a number sets its limit.
-
-| Check | Default | It fails when | It is skipped when |
-|---|---|---|---|
-| `no_tool_errors` | on | a call ended in a tool error (`isError`), in a protocol error (a JSON-RPC error), or without an answer. `allow_tool_errors: [tools]` lets calls to those tools fail; `allow_tool_errors: 2` lets two calls fail, whatever they are for | |
-| `args_match_schema` | on | the arguments do not fit the input schema of the tool as the client had last been told about it (JSON Schema, 2020-12 unless the schema names another dialect). A schema that cannot be used is a problem of the tool | the client never listed the tools, or none of the calls was to a tool that it was offered |
-| `no_unknown_tools` | on | a call to a tool that the client had not been offered | the client never listed the tools |
-| `no_repeats` | on, 3 | the same tool was called with the same arguments more than that many times (retries of a failed call count) | |
-| `latency_under` | off | an answer took longer than that many milliseconds | no call was answered |
-| `response_size_under` | off | an answer was larger than that many bytes (in a `reserialized` trace that is mcph's own serialization of it) | no call was answered |
-| `session_complete` | on | the trace has no `session_end` (it was cut short), or its structure is not sound | |
-| `valid_frames` | on | a frame is not JSON-RPC: a server that writes log lines to its standard output does this | |
-
-### The suite file
-
-A YAML file with `checks:` for the session checks and `tasks:` for what a task expects. Both are optional, and an unknown key is an error, as in `mcph.yaml`:
+Two kinds of files say what to do. A **suite file** says *what to check*: tasks, and what each session has to show. **`evals` in `mcph.yaml`** is a list of suites, as `servers` is a list of servers, and says *how to run each one*: its file, which server the agent gets, which agents (**runners**) there are for it, and a **matrix** of runners, models and servers, so that a suite can be run with different agents or models and the results compared side by side.
 
 ```yaml
-checks:                     # for every task of this file
-  no_repeats: 5
-  latency_under: 2000       # milliseconds
-  allow_tool_errors: [orders.cancel_order]
+# mcph.yaml (the servers are above)
+evals:
+  - name: order-tracking
+    path: suites/order-tracking.yaml
+    target: orders
+    runners:
+      haiku: {preset: claude, model: haiku}
+
+  - name: order-cancellation
+    path: suites/order-cancellation.yaml
+    target: orders
+    runners:
+      sonnet: {preset: claude, model: sonnet}
+      haiku: {preset: claude, model: haiku}
+    matrix:
+      runner: [sonnet, haiku]
+```
+
+```yaml
+# suites/order-tracking.yaml
 tasks:
-  - id: order-status
-    expect_tools: [orders.get_order, orders.get_shipment]
-    expect_sequence: [orders.get_order, orders.get_shipment]
+  - id: where-is-my-order
+    prompt: Where is order 1042, and has it shipped?
+    expect_tools: [orders.get_order]
     forbid_tools: [orders.cancel_order]
     max_tool_calls: 4
-    expect_args:
-      - tool: orders.get_order
-        args: {order_id: 1042}
-    answer:
-      contains: in transit
-    checks:                 # for this task only: what it gives replaces what the file has
-      latency_under: false
+    answer: {contains: in transit}
 ```
 
-| Task check | It fails when |
-|---|---|
-| `expect_tools` | a listed tool was not called (any order) |
-| `expect_sequence` | the listed tools were not called in that order (other calls may come between them) |
-| `forbid_tools` | a listed tool was called, even if the call failed |
-| `max_tool_calls` | there were more calls than that (failed calls and retries count) |
-| `expect_args` | no call to the `tool` had these `args`. The call may have more arguments, and nested objects are matched the same way; a list has to be the same, and `true` is not `1` |
-| `answer` | the final text of the agent is not `equals` (white space around it does not count), lacks a text of `contains` (a text or a list; any case), or does not match the regular expression `matches`. On a recorded trace it is skipped: the final text of the agent is not part of the traffic |
-
-- **A tool is written `server.tool`** (the name of the server in `mcph.yaml`, a dot, the tool's own name at that server; server names have no dot, so the first dot separates them), or just `tool` for that tool on any server. Both take `*` and `?`. Behind a gateway write `billing.pay`, not `billing_pay`, and `mcph trace show` shows how a call was traced to its server. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool.
-- A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
-
-### Reports
-
-- `--report FILE` writes the results as one **JSON report**: what was checked, with which settings, and for each check its verdict and its problems. It is made to be read back, by a comparison of two runs or by other tools; [docs/run-report.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/run-report.md) describes it and has a JSON Schema.
-- `--junit FILE` writes them as **JUnit XML**, which CI systems show as a test report: a test suite for each trace and a test for each check that ran or was skipped (a failed one has its problems, a skipped one the reason; a check that is off is not listed).
-- Both are written after the text is printed. A file that exists is replaced, the directories it needs are made, and a file under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
+```yaml
+# suites/order-cancellation.yaml
+checks:
+  allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+tasks:
+  - id: cancel-after-shipping
+    prompt: Cancel order 1042 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    answer: {contains: shipped}
+```
 
 ```console
-$ mcph eval order-status.yaml --trace .mcph/traces/20261201T145830Z-c55da7.jsonl --junit report.xml --report .mcph/runs/today.json
+$ mcph eval
+mcph eval: 3 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 1 task; the runs of claude cost at most $3.00
+mcph eval: [1/3] haiku/orders order-tracking where-is-my-order: running claude
+mcph eval: [1/3] haiku/orders order-tracking where-is-my-order: done in 8.0 s
+...
+Checks of .mcph/traces/20261201T221509Z-7b3878-order-cancellation-sonnet_orders-cancel-after-shipping.jsonl (suite order-cancellation, task cancel-after-shipping, cell sonnet/orders)
+  ran claude in 5.7 s, exit code 0, 2 turns, $0.0158
+  answer: I didn't cancel order 1042, because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it.…
+  OK     agent_finished
+  FAIL   expect_tools: orders.cancel_order was not called
+  OK     answer
+  ...
+
+1 of 9 checks failed, 2 off.
+
+...
+Results of each task of order-cancellation in each cell:
+                         sonnet/orders  haiku/orders
+  cancel-after-shipping  FAIL           OK
+
+1 of 3 traces failed.
 ```
+
+That is a real run: `sonnet` looked the order up and, seeing that it had shipped, did not try to cancel it, while `haiku` tried (and was told no, which the suite allows), so the grid shows how the models differ on the same task.
+
+- **`mcph eval`** runs every suite of `evals`, or the ones whose names you give (`mcph eval order-cancellation`), one after the other. Every task of a suite runs in every cell of *its* matrix. For each run the agent gets a fresh server: it starts `mcph proxy` itself, through an MCP configuration that mcph writes, in an empty directory, and the proxy records the session to `.mcph/traces/` (kept out of Git). If the time is up, or you press Ctrl-C, mcph stops the agent and everything it started.
+- **The matrix** of a suite has the axes `runner`, `model` and `target` (a server of `mcph.yaml`, or `gateway` for all of them), and optional `exclude` and `include`. Without one there is one run of each task. `--runner`, `--model` and `--target` replace an axis for one command: `mcph eval order-cancellation --runner haiku --model haiku,sonnet`. A matrix multiplies the runs, so mcph says how many there are, and what the runs of `claude` can cost at most, before it starts.
+- **`preset: claude` runs in a sandbox**: `claude -p` with the server under test and nothing else, not the MCP servers that are configured for you (a Jira server, say), not Bash or the file tools, not your settings. mcph does not take that on trust: it reads what `claude` says it has, and **stops the run at once, with exit code `2`**, if there is anything else.
+- **A runner can also be a command** that starts any agent: `command: [my-agent, --model, "{model}", "{mcp_config}", "{prompt}"]`. mcph tells it where the server is with `{mcp_config}`; what it prints is its answer. For another agent the sandbox is yours to make.
+- **Checks:** `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have what the check needs) or `OFF`. The session checks (every call worked, the arguments fit the schema of the tool, no tool that was not offered, no loop, `latency_under`, `response_size_under`, ...) need no task; a task adds `expect_tools`, `expect_sequence`, `forbid_tools`, `max_tool_calls`, `expect_args` and `answer`; a run also has `agent_finished`. A tool is written `server.tool`, also behind the gateway.
+- **Exit codes:** `0` when no check failed, `1` when one did, `2` when `mcph eval` could not run (a file it needs cannot be read, an unknown suite, runner, task or target, an agent that cannot start or breaks the sandbox, a report that cannot be written).
+- **A recorded trace** is checked with `mcph eval order-tracking --trace FILE` (a suite of `mcph.yaml` by its name, or a suite file), without running anything: from any client, or a script. Several `--trace FILE` are checked against the same checks.
+- **Reports:** `--report FILE` writes the results as one JSON report ([docs/run-report.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/run-report.md): the cells, every run and every check, with a JSON Schema), `--junit FILE` as JUnit XML for the test reports of CI. Both are written after the text.
+
+[docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md) has the whole reference: the suite file and every check, `evals` and the matrix, the runners and the sandbox, and the results.
 
 ## Rules and packs
 
@@ -544,6 +554,13 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
 - `extends`: optional list of the packs whose rules doctor uses: a directory or `builtin:<name>` (see [Rules and packs](#rules-and-packs)). Without any pack there is no rule; `builtin:core` has the rules that ship with mcph.
 - `doctor`: optional settings for `mcph doctor`.
   - `rules`: how serious each rule is, as `rule id: error | warn | off` (see [Configuring rules](#configuring-rules)).
+- `evals`: optional list of the suites of `mcph eval` (see [Evaluating a server](#evaluating-a-server)), each with:
+  - `name`: unique; letters, digits, `_` and `-`.
+  - `path`: the suite file, with its tasks and checks, relative to `mcph.yaml`.
+  - `target`: the server the agent gets, or `gateway` (default: the only server, or the gateway when there are several).
+  - `runners`: the ways to run an agent for this suite, by name: `preset: claude` (with `model`, `max_turns`, `max_budget_usd`) or a `command`, and a `timeout`.
+  - `runner`: the runner to use when nothing else says (default: the only one).
+  - `matrix`: the cells to run: `runner`, `model` and `target` lists, `exclude` and `include`.
 
 `stdio` servers run from the directory containing `mcph.yaml`, with a minimal environment (`HOME`, `PATH`, ...) plus what `env_file` and `env` give them; the rest of your environment is not passed on. Unknown keys are rejected, so typos are reported.
 

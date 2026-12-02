@@ -1,15 +1,20 @@
 """Suite files: which checks to apply and with which limits, and the tasks to hold a trace against.
 
-A suite is a YAML file with two keys, both optional::
+A suite is a YAML file; every key is optional::
 
     checks:                 # the session checks: on by default, switch one off or set its limit
       no_repeats: 5
       latency_under: 2000   # milliseconds
     tasks:
-      - id: order-status
+      - id: where-is-my-order
+        prompt: Where is order 1042?
         expect_tools: [orders.get_order]
         forbid_tools: [orders.cancel_order]
         max_tool_calls: 4
+
+How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
+suite can be run in several ways: it is the entry of the suite in ``evals`` of ``mcph.yaml``
+(``mcph.eval.config``).
 
 Unknown keys are errors, as in ``mcph.yaml``.
 """
@@ -18,6 +23,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -66,6 +72,8 @@ class CheckSettings(_Strict):
     """The largest an answer may be, in bytes; ``false`` (the default) switches the check off."""
     session_complete: bool = True
     valid_frames: bool = True
+    agent_finished: bool = True
+    """For a run of an agent (not for a recorded trace): the command exited with 0 within the time limit."""
 
     @field_validator("no_repeats", mode="before")
     @classmethod
@@ -138,6 +146,8 @@ class Task(_Strict):
     """What a trace has to show for one task."""
 
     id: str
+    prompt: str | None = Field(default=None, min_length=1)
+    """What the agent is asked. Needed to run the task; a recorded trace has no use for it."""
     expect_tools: list[ToolPattern] = Field(default_factory=list)
     """Each of these was called, in any order."""
     expect_sequence: list[ToolPattern] = Field(default_factory=list)
@@ -162,6 +172,17 @@ class Task(_Strict):
 class Suite(_Strict):
     checks: CheckSettings = Field(default_factory=CheckSettings)
     tasks: list[Task] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _how_to_run_is_not_here(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if misplaced := [key for key in ("runner", "runners", "target", "matrix") if key in data]:
+                raise ValueError(
+                    f"{', '.join(misplaced)}: not part of a suite, which says what to check: how the tasks "
+                    "are run is in the entry of the suite in `evals:` of mcph.yaml (see docs/eval-suites.md)"
+                )
+        return data
 
     @model_validator(mode="after")
     def _ids_are_unique(self) -> Suite:
@@ -225,6 +246,16 @@ def load_suite(path: str | os.PathLike[str]) -> Suite:
         return Suite.model_validate(data)
     except ValidationError as exc:
         raise EvalError(_validation_detail(suite_path, exc)) from exc
+
+
+@dataclass(frozen=True)
+class SuiteFile:
+    """A suite that was read from its file."""
+
+    name: str
+    """What the results call it: the ``name`` of its entry in ``evals`` of ``mcph.yaml``."""
+    path: Path
+    suite: Suite
 
 
 def _yaml_detail(exc: yaml.YAMLError) -> str:

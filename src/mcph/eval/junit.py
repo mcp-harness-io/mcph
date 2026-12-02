@@ -1,7 +1,8 @@
 """The results of ``mcph eval`` as JUnit XML, for the test reports of CI.
 
 A ``testsuite`` for each trace and a ``testcase`` for each check that ran or was skipped. A check that
-is off is not listed: it was not meant to run.
+is off is not listed: it was not meant to run. For a trace that mcph made with an agent, the answer of
+the agent is the output of the suite and the end of its standard error the error output.
 """
 
 from __future__ import annotations
@@ -46,9 +47,20 @@ def _suite(result: TraceResult) -> ET.Element:
     )
     properties = ET.SubElement(suite, "properties")
     ET.SubElement(properties, "property", name="session_id", value=_safe(result.session_id))
+    if result.suite:
+        ET.SubElement(properties, "property", name="suite", value=_safe(result.suite))
     if result.task:
         ET.SubElement(properties, "property", name="task", value=_safe(result.task))
+    if result.cell is not None:
+        for name, value in (("cell", result.cell.id), ("runner", result.cell.runner), ("model", result.cell.model), ("target", result.cell.target)):
+            if value:
+                ET.SubElement(properties, "property", name=name, value=_safe(value))
     suite.extend(_case(result, check) for check in listed)
+    if result.run is not None:  # the answer of the agent is what the run printed; the rest of the output is its stderr
+        if result.run.answer:
+            ET.SubElement(suite, "system-out").text = _safe(result.run.answer)
+        if result.run.stderr_tail:
+            ET.SubElement(suite, "system-err").text = _safe(result.run.stderr_tail)
     return suite
 
 

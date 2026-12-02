@@ -22,6 +22,7 @@ from mcph.config import (
 from mcph.doctor import format_report, format_rules, run_doctor
 from mcph.eval import (
     EvalError,
+    Suite,
     build_run_report,
     check_traces,
     format_junit,
@@ -30,6 +31,7 @@ from mcph.eval import (
     load_suite,
     write_file,
 )
+from mcph.eval.live import chosen_suites, plan_run, run_plan
 from mcph.extensions import (
     Registry,
     format_packs,
@@ -730,12 +732,12 @@ def show_trace(
 
 @app.command()
 def eval(
-    suite: Annotated[
-        Path | None,
+    ctx: typer.Context,
+    suites: Annotated[
+        list[str] | None,
         typer.Argument(
-            exists=True,
-            dir_okay=False,
-            help="A suite file: which checks to apply, and the tasks to check a trace against.",
+            help="The suites to run: their names in `evals` of mcph.yaml (all of them when none is given). "
+            "With --trace the suite whose checks the trace is held against: a name, or a suite file.",
             show_default=False,
         ),
     ] = None,
@@ -745,7 +747,7 @@ def eval(
             "--trace",
             exists=True,
             dir_okay=False,
-            help="A recorded trace to check. Repeat it for several.",
+            help="A recorded trace to check, instead of running the tasks. Repeat it for several.",
             show_default=False,
         ),
     ] = None,
@@ -753,8 +755,35 @@ def eval(
         str | None,
         typer.Option(
             "--task",
-            help="The task of the suite whose expectations the trace is held against "
-            "(not needed when the suite has just one).",
+            help="The task to run, or whose expectations a trace is held against "
+            "(a trace needs it when the suite has several).",
+            show_default=False,
+        ),
+    ] = None,
+    runner: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--runner",
+            help="Run with these runners of the suites: a name, or a comma-separated list "
+            "(replaces the runners of the matrix).",
+            show_default=False,
+        ),
+    ] = None,
+    model: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--model",
+            help="Run with these models, for the runners that take one: a name, or a comma-separated list "
+            "(replaces the models of the matrix).",
+            show_default=False,
+        ),
+    ] = None,
+    target: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--target",
+            help="Run against these servers of mcph.yaml, or `gateway` for all of them: a name, or a "
+            "comma-separated list (replaces the targets of the matrix).",
             show_default=False,
         ),
     ] = None,
@@ -775,43 +804,85 @@ def eval(
         ),
     ] = None,
 ) -> None:
-    """Check recorded traces, and say what failed.
+    """Check recorded traces, or run the suites of mcph.yaml with an agent, and say what failed.
 
     mcph eval --trace FILE holds a trace against the session checks, which
     need no task: every call worked, the arguments fit the schema of the
     tool, no tool was called that the client was not offered, and so on.
-    With a SUITE file you set their limits and say what a task expects
-    (tools that must, or must not, be called; at most so many calls).
+    With a SUITE you set their limits and say what a task expects (tools
+    that must, or must not, be called; at most so many calls).
+
+    mcph eval [SUITE...] without --trace runs the tasks of the suites
+    that `evals` of mcph.yaml names (all of them when none is named), one
+    after the other, and checks each session. Each suite has its own
+    target, `runners` and `matrix` of runners, models and targets: every
+    task runs in each cell of it. --runner, --model and --target choose
+    what to run instead. The preset `claude` runs `claude -p` in a
+    sandbox: with the server under test and nothing else, not your own
+    MCP servers.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed, 1 when one did, and 2 when it could not
-    run: a suite or a trace that cannot be read, an unknown task, or a
-    file for --report or --junit that cannot be written (the results are
-    printed first).
+    run: a suite, a trace or mcph.yaml that cannot be read, an unknown
+    suite, task, runner or target, an agent that cannot be started, one
+    that breaks the sandbox, or a file for --report or --junit that cannot
+    be written (the results are printed first).
     """
-    if not trace:
-        typer.echo(
-            "Error: give the trace to check with --trace FILE "
-            "(mcph eval checks recorded traces for now)",
-            err=True,
-        )
-        raise typer.Exit(2)
-    if task is not None and suite is None:
-        typer.echo("Error: --task names a task of a suite file: give the suite", err=True)
-        raise typer.Exit(2)
+    given = list(suites or [])
+    chosen = {"--runner": runner, "--model": model, "--target": target}
     try:
-        results = check_traces(trace, load_suite(suite) if suite is not None else None, task)
+        if trace:
+            if used := [flag for flag, values in chosen.items() if values]:
+                raise EvalError(f"{', '.join(used)}: only for running the tasks, not for checking a trace")
+            if task is not None and not given:
+                raise EvalError("--task names a task of a suite: give the suite")
+            if len(given) > 1:
+                raise EvalError("a trace is held against one suite: give one name or one file")
+            suite, suite_name = _suite_to_hold(ctx, given[0]) if given else (None, None)
+            results = check_traces(trace, suite, task, suite_name=suite_name)
+        else:
+            config = _load_config_or_exit(ctx)
+            plan = plan_run(
+                config,
+                chosen_suites(config, given),
+                runners=_names(runner),
+                models=_names(model),
+                targets=_names(target),
+                task_id=task,
+            )
+            typer.echo(f"mcph eval: {plan.describe()}", err=True)
+            results = run_plan(config, plan, progress=lambda message: typer.echo(f"mcph eval: {message}", err=True))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     typer.echo(format_results(results))
     try:
         if report is not None:
-            write_file(report, format_run_report(build_run_report(results, suite=str(suite) if suite else None)))
+            write_file(report, format_run_report(build_run_report(results)))
         if junit is not None:
             write_file(junit, format_junit(results))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     raise typer.Exit(1 if any(result.failed for result in results) else 0)
+
+
+def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str]:
+    """The suite that a trace is held against, and what the results call it: a suite file, or the name of
+    a suite of ``evals`` in mcph.yaml."""
+    if Path(argument).is_file():
+        return load_suite(argument), argument
+    config = _load_config_if_present(ctx)
+    if config is None:
+        raise EvalError(f"Suite file not found: {argument}")
+    for suite in config.evals:
+        if suite.name == argument:
+            return load_suite(config.base_dir / suite.path), suite.name
+    known = ", ".join(suite.name for suite in config.evals) or "none"
+    raise EvalError(f"{argument!r} is not a suite file, and not the name of a suite in evals of mcph.yaml (known: {known})")
+
+
+def _names(values: list[str] | None) -> list[str]:
+    """What an option that may be repeated and may be a comma-separated list says, as a list."""
+    return [name.strip() for value in values or [] for name in value.split(",") if name.strip()]

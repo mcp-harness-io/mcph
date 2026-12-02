@@ -17,6 +17,8 @@ from trace_builders import (
 )
 from trace_scenarios import S2C
 
+from result_builders import record
+
 from mcph.eval import (
     SESSION_CHECKS,
     TASK_CHECKS,
@@ -42,8 +44,8 @@ def order_tools():
     return listing(tool("get_order", inputSchema=ORDER_SCHEMA), tool("cancel_order"), tool("pay"))
 
 
-def subject_of(tmp_path, *frames, answer=None, **options) -> Subject:
-    return Subject(analysis_of(tmp_path, list(frames), **options), answer=answer)
+def subject_of(tmp_path, *frames, answer=None, run=None, **options) -> Subject:
+    return Subject(analysis_of(tmp_path, list(frames), **options), answer=answer, run=run)
 
 
 def calls(*specs):
@@ -977,3 +979,69 @@ def test_an_empty_answer_is_an_answer(tmp_path):
     subject = subject_of(tmp_path, *order_tools(), answer="")
 
     assert only(subject, "answer", task=task_with_answer(contains=["x"])).verdict is Verdict.FAIL
+
+
+# --- a run of an agent -----------------------------------------------------------------------------------------------------------------
+
+
+def ran(tmp_path, *frames, answer="an answer", **run_fields) -> Subject:
+    return subject_of(tmp_path, *frames, answer=answer, run=record(**run_fields))
+
+
+def test_agent_finished_is_listed_first_for_a_run_and_passes_when_the_command_ended_well(tmp_path):
+    found = run_checks(ran(tmp_path, *order_tools()), CheckSettings(), task_of(max_tool_calls=3))
+
+    assert [r.id for r in found][:3] == ["agent_finished", "max_tool_calls", "no_tool_errors"]
+    assert found[0].verdict is Verdict.PASS and found[0].problems == ()
+
+
+def test_agent_finished_is_not_listed_for_a_recorded_trace(tmp_path):
+    found = run_checks(subject_of(tmp_path, *order_tools()), CheckSettings())
+
+    assert "agent_finished" not in [r.id for r in found]
+    assert len(found) == len(SESSION_CHECKS)
+
+
+def test_agent_finished_fails_with_what_went_wrong_and_the_end_of_the_standard_error(tmp_path):
+    subject = ran(tmp_path, *order_tools(), exit_code=3, problem="the command exited with 3", stderr_tail="Traceback\n  line 1\nValueError: boom")
+
+    found = only(subject, "agent_finished")
+
+    assert found.verdict is Verdict.FAIL
+    assert found.problems == (
+        "the command exited with 3",
+        "the end of its standard error: Traceback line 1 ValueError: boom",
+    )
+
+
+def test_agent_finished_fails_without_a_standard_error_to_show(tmp_path):
+    subject = ran(tmp_path, *order_tools(), exit_code=None, timed_out=True, problem="the command did not finish in 120 s and was stopped")
+
+    assert only(subject, "agent_finished").problems == ("the command did not finish in 120 s and was stopped",)
+
+
+def test_a_long_standard_error_is_cut(tmp_path):
+    subject = ran(tmp_path, *order_tools(), problem="the command exited with 1", stderr_tail="e" * 1000)
+
+    shown = only(subject, "agent_finished").problems[1]
+
+    assert shown.endswith("…") and len(shown) < 400
+
+
+def test_agent_finished_can_be_switched_off_and_is_then_listed_as_off(tmp_path):
+    found = run_checks(ran(tmp_path, *order_tools(), problem="x"), CheckSettings(agent_finished=False))
+
+    assert (found[0].id, found[0].verdict, found[0].reason) == ("agent_finished", Verdict.OFF, "switched off in the suite")
+
+
+def test_the_answer_of_a_run_is_checked_like_the_one_that_was_given(tmp_path):
+    task = task_with_answer(contains=["transit"])
+
+    assert only(ran(tmp_path, *order_tools(), answer="It is in transit."), "answer", task=task).verdict is Verdict.PASS
+    assert only(ran(tmp_path, *order_tools(), answer="Lost."), "answer", task=task).verdict is Verdict.FAIL
+
+
+def test_a_run_that_gave_no_answer_has_the_answer_check_skipped_and_the_reason_is_not_about_recordings(tmp_path):
+    found = only(ran(tmp_path, *order_tools(), answer=None), "answer", task=task_with_answer(contains=["x"]))
+
+    assert found.verdict is Verdict.SKIPPED and found.reason == "the agent gave no answer"

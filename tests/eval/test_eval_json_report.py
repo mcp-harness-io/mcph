@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from result_builders import STARTED, failed, off, passed, result, skipped
+from result_builders import STARTED, cell, failed, off, passed, record, result, skipped
 
 from mcph import __version__
 from mcph.eval import (
@@ -26,9 +26,9 @@ SCHEMA_FILE = Path(__file__).parents[2] / "docs" / "run-report.schema.json"
 NOW = datetime(2026, 12, 1, 15, 3, 31, 400000, tzinfo=UTC)
 
 
-def written(*results, suite=None, now=NOW) -> dict:
+def written(*results, now=NOW) -> dict:
     """What the file says, read back as plain JSON."""
-    return json.loads(format_run_report(build_run_report(list(results), suite=suite, now=now)))
+    return json.loads(format_run_report(build_run_report(list(results), now=now)))
 
 
 # --- what the report says ---------------------------------------------------------------------------------------------------
@@ -42,17 +42,16 @@ def test_a_report_of_a_trace_that_failed():
             skipped("answer", "a recorded trace has no answer"),
             off("latency_under"),
             task="order-status",
+            suite="evals/orders",
             path=".mcph/traces/x.jsonl",
             settings=CheckSettings(no_repeats=5, latency_under=2000),
         ),
-        suite="evals/orders.yaml",
     )
 
     assert report == {
         "schema_version": 1,
         "mcph_version": __version__,
         "created": "2026-12-01T15:03:31.400Z",
-        "suite": "evals/orders.yaml",
         "passed": False,
         "summary": {
             "traces": 1,
@@ -65,6 +64,7 @@ def test_a_report_of_a_trace_that_failed():
                 "session_id": "20261130T101503Z-3f9a1c",
                 "started": "2026-11-30T10:15:03.422Z",
                 "duration_ms": 240.0,
+                "suite": "evals/orders",
                 "task": "order-status",
                 "passed": False,
                 "counts": {"passed": 1, "failed": 1, "skipped": 1, "off": 1},
@@ -78,6 +78,7 @@ def test_a_report_of_a_trace_that_failed():
                     "response_size_under": None,
                     "session_complete": True,
                     "valid_frames": True,
+                    "agent_finished": True,
                 },
                 "checks": [
                     {"id": "expect_tools", "verdict": "pass"},
@@ -107,9 +108,9 @@ def test_the_version_of_the_format_and_of_mcph_are_in_the_report():
 def test_what_is_null_is_left_out_but_a_limit_that_is_not_set_stays_in_the_settings():
     report = written(result(passed("a"), off("b")))
 
-    assert "suite" not in report
+    assert "suite" not in report and "cells" not in report
     entry = report["results"][0]
-    assert "task" not in entry
+    assert "task" not in entry and "suite" not in entry and "cell" not in entry
     assert entry["checks"] == [{"id": "a", "verdict": "pass"}, {"id": "b", "verdict": "off", "reason": "switched off in the suite"}]
     assert entry["settings"]["latency_under"] is None
 
@@ -205,7 +206,6 @@ def test_a_report_reads_back_into_the_report_it_was():
             result(passed("a"), failed("b", "x", "y"), skipped("c", "why"), off("d"), task="t", settings=CheckSettings(latency_under=10)),
             result(passed("a"), path="two.jsonl"),
         ],
-        suite="s.yaml",
         now=NOW,
     )
 
@@ -281,3 +281,135 @@ def test_the_schema_says_what_the_format_document_says():
     assert set(schema["required"]) == {"mcph_version", "created", "passed", "summary", "results"}
     verdicts = schema["$defs"]["Verdict"]["enum"]
     assert verdicts == ["pass", "fail", "skipped", "off"]
+
+
+# --- a run of an agent ------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_recorded_trace_has_no_run_in_its_report():
+    assert "run" not in written(result(passed("a")))["results"][0]
+
+
+def test_the_report_of_a_run_says_how_the_agent_was_run_and_what_it_answered():
+    run = record(
+        command=("claude", "-p", "--mcp-config", "{mcp_config}"),
+        answer="Order 1042 is in transit.",
+        duration_ms=6400.5,
+        agent={"agent": "claude", "version": "2.1.323", "mcp_servers": ["orders"], "tools": ["mcp__orders__get_order"], "turns": 3, "cost_usd": 0.0081},
+    )
+
+    entry = written(result(passed("agent_finished"), run=run))["results"][0]
+
+    assert entry["run"] == {
+        "prompt": "Where is order 1042?",
+        "command": ["claude", "-p", "--mcp-config", "{mcp_config}"],
+        "exit_code": 0,
+        "timed_out": False,
+        "duration_ms": 6400.5,
+        "answer": "Order 1042 is in transit.",
+        "agent": {"agent": "claude", "version": "2.1.323", "mcp_servers": ["orders"], "tools": ["mcp__orders__get_order"], "turns": 3, "cost_usd": 0.0081},
+    }
+
+
+def test_a_run_that_went_wrong_says_so_and_what_is_not_known_is_left_out():
+    run = record(exit_code=None, timed_out=True, answer=None, problem="the command did not finish in 120 s and was stopped", stderr_tail="boom")
+
+    entry = written(result(failed("agent_finished", "x"), run=run))["results"][0]["run"]
+
+    assert entry == {
+        "prompt": "Where is order 1042?",
+        "command": ["agent", "{mcp_config}"],
+        "timed_out": True,
+        "duration_ms": 1500.0,
+        "problem": "the command did not finish in 120 s and was stopped",
+        "stderr_tail": "boom",
+    }
+
+
+def test_a_run_reads_back_into_the_run_it_was():
+    built = build_run_report([result(passed("a"), run=record(agent={"turns": 2}), task="t")], now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    assert read.results[0].run is not None and read.results[0].run.agent == {"turns": 2}
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_a_run():
+    data = written(result(passed("a"), run=record()))
+    data["results"][0]["run"]["future"] = 1
+
+    assert RunReport.model_validate(data).results[0].run is not None
+
+
+def test_the_schema_has_the_run_of_a_trace():
+    schema = report_json_schema()
+
+    assert "run" in schema["$defs"]["TraceEntry"]["properties"]
+    assert set(schema["$defs"]["RunEntry"]["required"]) == {"prompt", "command", "duration_ms"}
+
+
+# --- the suite and the cell of a run -------------------------------------------------------------------------------------------------------
+
+
+def test_a_run_says_which_suite_and_which_cell_it_was_and_the_report_lists_the_cells_once():
+    one, two = cell("sonnet", suite="order-tracking"), cell("haiku", model="small", suite="order-tracking")
+
+    report = written(
+        result(passed("a"), suite="order-tracking", task="t1", run=record(), cell=one),
+        result(passed("a"), suite="order-tracking", task="t2", run=record(), cell=one),
+        result(failed("a", "x"), suite="order-tracking", task="t1", run=record(), cell=two),
+    )
+
+    assert report["cells"] == [
+        {"suite": "order-tracking", "id": "sonnet/orders", "runner": "sonnet", "target": "orders"},
+        {"suite": "order-tracking", "id": "haiku/small/orders", "runner": "haiku", "target": "orders", "model": "small"},
+    ]
+    assert [(e["suite"], e["task"], e["cell"]) for e in report["results"]] == [
+        ("order-tracking", "t1", "sonnet/orders"),
+        ("order-tracking", "t2", "sonnet/orders"),
+        ("order-tracking", "t1", "haiku/small/orders"),
+    ]
+
+
+def test_suites_have_runners_of_their_own_so_the_same_cell_id_of_two_suites_is_two_cells():
+    report = written(
+        result(passed("a"), suite="order-tracking", task="t", run=record(), cell=cell("sonnet", suite="order-tracking")),
+        result(passed("a"), suite="returns", task="t", run=record(), cell=cell("sonnet", suite="returns")),
+    )
+
+    assert [(c["suite"], c["id"]) for c in report["cells"]] == [("order-tracking", "sonnet/orders"), ("returns", "sonnet/orders")]
+
+
+def test_a_recorded_trace_has_no_cell_and_the_report_has_no_cells():
+    report = written(result(passed("a"), suite="evals/orders", task="t"))
+
+    assert "cells" not in report and "cell" not in report["results"][0]
+    assert report["results"][0]["suite"] == "evals/orders"
+
+
+def test_the_cells_and_the_suite_of_a_run_read_back_into_what_they_were():
+    built = build_run_report(
+        [result(passed("a"), suite="s", task="t", run=record(), cell=cell("c", model="m", target="gateway", suite="s"))], now=NOW
+    )
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    assert (read.cells[0].suite, read.cells[0].id, read.cells[0].model) == ("s", "c/m/gateway", "m")
+    assert read.results[0].cell == "c/m/gateway"
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_a_cell():
+    data = written(result(passed("a"), run=record(), cell=cell()))
+    data["cells"][0]["future"] = 1
+
+    assert RunReport.model_validate(data).cells[0].id == "agent/orders"
+
+
+def test_the_schema_has_the_cells_and_the_suite_and_the_cell_of_a_trace():
+    schema = report_json_schema()
+
+    assert set(schema["$defs"]["CellEntry"]["required"]) == {"suite", "id", "runner", "target"}
+    assert {"suite", "cell"} <= set(schema["$defs"]["TraceEntry"]["properties"])
+    assert "cells" in schema["properties"] and "suite" not in schema["properties"]

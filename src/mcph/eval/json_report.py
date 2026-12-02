@@ -14,7 +14,9 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, PlainSerializer
 
 from mcph import __version__
+from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
 
 SCHEMA_VERSION = 1
@@ -52,6 +54,42 @@ class CheckEntry(_Model):
     """For a skipped check why it could not be answered, and for one that is off that it is."""
 
 
+class RunEntry(_Model):
+    """How the agent was run, when mcph ran it (a recorded trace has none)."""
+
+    prompt: str
+    command: list[str]
+    """The command as the suite has it: the placeholders are not filled in."""
+    exit_code: int | None = None
+    """What the command exited with. Missing when mcph stopped it before it did."""
+    timed_out: bool = False
+    duration_ms: float
+    answer: str | None = None
+    """What the agent answered: what the command printed, or for ``claude`` what it said its answer was."""
+    problem: str | None = None
+    """Why the run did not end well, if it did not."""
+    stderr_tail: str | None = None
+    """The end of what the command wrote to its standard error, if anything."""
+    agent: dict[str, Any] | None = None
+    """What the agent reported about itself. For ``claude``: ``version``, ``model``, ``turns``,
+    ``cost_usd``, and ``mcp_servers`` and ``tools``, which are what the sandbox left it."""
+
+
+class CellEntry(_Model):
+    """One way the tasks of a suite were run: a runner, a model and a target (a cell of its matrix)."""
+
+    suite: str
+    """The name of the suite: every suite has runners and a matrix of its own, so a cell is told by this and its ``id``."""
+    id: str
+    """``runner/target``, with the model between them when the matrix chose one: ``claude/haiku/gateway``."""
+    runner: str
+    """The name of the runner in the ``runners`` of the suite in ``mcph.yaml``."""
+    target: str
+    """The server the agent got, or ``gateway``."""
+    model: str | None = None
+    """The model the agent was asked to use, if one was."""
+
+
 class TraceEntry(_Model):
     """What the checks made of one trace."""
 
@@ -62,13 +100,21 @@ class TraceEntry(_Model):
     """When the session of the trace started."""
     duration_ms: float
     """How long the session lasted."""
+    suite: str | None = None
+    """The suite whose checks the trace was held against, if there was one: the path of its file without
+    the suffix (relative to ``mcph.yaml`` when it is inside that directory) for a run, as it was given for
+    a recorded trace."""
     task: str | None = None
     """The task whose expectations the trace was held against, if there was one."""
+    cell: str | None = None
+    """The ``id`` of the cell the run was made in (in ``cells``, with the ``suite`` of this result), when mcph ran the agent."""
     passed: bool
     """No check failed."""
     counts: Counts
     settings: dict[str, Any]
     """What the session checks ran with (the settings of the suite, and what the task put on top)."""
+    run: RunEntry | None = None
+    """How the agent was run, when mcph ran it for this trace."""
     checks: list[CheckEntry]
 
 
@@ -86,18 +132,19 @@ class RunReport(_Model):
     mcph_version: str
     created: Timestamp
     """When the report was made."""
-    suite: str | None = None
-    """The suite file that was used, as it was given."""
     passed: bool
     """No check of any trace failed."""
+    cells: list[CellEntry] | None = None
+    """The ways the tasks were run (the cells of the matrix), when mcph ran them."""
     summary: Summary
     results: list[TraceEntry]
     """One for each trace, in the order they were given."""
 
 
-def build_run_report(results: Sequence[TraceResult], *, suite: str | None = None, now: datetime | None = None) -> RunReport:
-    """The report of what ``check_traces`` made of the traces."""
+def build_run_report(results: Sequence[TraceResult], *, now: datetime | None = None) -> RunReport:
+    """The report of what ``check_traces`` made of the traces, or what the runs of ``mcph eval`` made."""
     failed = sum(1 for result in results if result.failed)
+    cells = list(dict.fromkeys(result.cell for result in results if result.cell is not None))
     total = Counts()
     for result in results:
         counts = _counts(result)
@@ -110,8 +157,8 @@ def build_run_report(results: Sequence[TraceResult], *, suite: str | None = None
     return RunReport(
         mcph_version=__version__,
         created=now or datetime.now(UTC),
-        suite=suite,
         passed=failed == 0,
+        cells=[_cell(cell) for cell in cells] or None,
         summary=Summary(traces=len(results), failed_traces=failed, checks=total),
         results=[_entry(result) for result in results],
     )
@@ -132,11 +179,34 @@ def _entry(result: TraceResult) -> TraceEntry:
         session_id=result.session_id,
         started=result.started,
         duration_ms=result.duration_ms,
+        suite=result.suite,
         task=result.task,
+        cell=result.cell.id if result.cell is not None else None,
         passed=not result.failed,
         counts=_counts(result),
         settings=result.settings.model_dump(mode="json"),
+        run=_run(result.run),
         checks=[_check(check) for check in result.checks],
+    )
+
+
+def _cell(cell: Cell) -> CellEntry:
+    return CellEntry(suite=cell.suite, id=cell.id, runner=cell.runner, target=cell.target, model=cell.model)
+
+
+def _run(run: RunRecord | None) -> RunEntry | None:
+    if run is None:
+        return None
+    return RunEntry(
+        prompt=run.prompt,
+        command=list(run.command),
+        exit_code=run.exit_code,
+        timed_out=run.timed_out,
+        duration_ms=run.duration_ms,
+        answer=run.answer,
+        problem=run.problem,
+        stderr_tail=run.stderr_tail or None,
+        agent=run.agent or None,
     )
 
 

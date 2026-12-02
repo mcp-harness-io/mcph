@@ -78,3 +78,16 @@ def test_the_doctor_options_moved_to_run(option):
 
     assert result.exit_code == 2
     assert "No such option" in plain(result.output)
+
+
+def test_python_dash_m_mcph_runs_the_command_line(monkeypatch, capsys):
+    import runpy
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["mcph", "version"])
+
+    with pytest.raises(SystemExit) as caught:
+        runpy.run_module("mcph", run_name="__main__")
+
+    assert caught.value.code == 0
+    assert capsys.readouterr().out.strip() == f"mcph {__version__}"
