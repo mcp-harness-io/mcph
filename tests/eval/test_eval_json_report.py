@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from result_builders import STARTED, cell, failed, off, passed, record, result, skipped
+from result_builders import STARTED, cell, failed, off, passed, record, result, runs, skipped, varied_results
 
 from mcph import __version__
 from mcph.eval import (
@@ -19,9 +19,11 @@ from mcph.eval import (
     Verdict,
     build_run_report,
     check_traces,
+    format_results,
     format_run_report,
     read_run_report,
     report_json_schema,
+    report_results,
 )
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
@@ -622,3 +624,78 @@ def test_what_a_later_version_adds_to_a_report_is_ignored_when_it_is_read_from_a
     path.write_text(json.dumps(data))
 
     assert read_run_report(path).outcomes[0].runs == 1
+
+
+# --- the results that a report was made of ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "results",
+    [varied_results(), runs([True, False]), runs([False] * 3, runner="a") + runs([True], runner="b"), [result(passed("a"), path="t.jsonl")], []],
+    ids=["everything", "two runs", "two cells", "a recorded trace", "nothing"],
+)
+def test_the_text_of_a_report_is_the_text_that_its_results_gave(results):
+    report = build_run_report(results, now=NOW)
+
+    assert format_results(report_results(report)) == format_results(results)
+
+
+def test_the_text_is_the_same_when_the_report_has_been_through_its_file(tmp_path):
+    results = varied_results()
+    path = tmp_path / "report.json"
+    path.write_text(format_run_report(build_run_report(results, now=NOW)))
+
+    assert format_results(report_results(read_run_report(path))) == format_results(results)
+
+
+def test_the_results_of_a_report_make_the_same_report_again():
+    report = build_run_report(varied_results(), now=NOW)
+
+    assert build_run_report(report_results(report), now=NOW) == report
+
+
+def test_the_results_of_a_report_that_has_no_settings_of_a_cell_keep_the_cell_otherwise():
+    report = build_run_report(runs([True], runner="sonnet", model="haiku"), now=NOW)
+
+    (read,) = report_results(report)
+
+    assert (read.cell.suite, read.cell.runner, read.cell.target, read.cell.model, read.cell.id) == (
+        "order-cancellation", "sonnet", "orders", "haiku", "sonnet/haiku/orders",
+    )
+    assert read.cell.settings is None
+    assert read.repetition == Repetition(1, 1, 1.0)
+
+
+def test_a_run_that_a_report_has_without_its_repeat_is_a_run_without_a_place_among_its_repeats():
+    data = written(*runs([True, True]))
+    for entry in data["results"]:
+        del entry["repeat"]
+
+    assert [r.repetition for r in report_results(RunReport.model_validate(data))] == [None, None]
+
+
+def test_a_setting_that_this_mcph_does_not_know_is_left_out_and_one_that_it_cannot_read_gives_the_default():
+    data = written(*runs([True]))
+    data["results"][0]["settings"]["a_check_of_the_future"] = 7
+
+    assert report_results(RunReport.model_validate(data))[0].settings == CheckSettings()
+
+    data["results"][0]["settings"]["no_repeats"] = "many"
+
+    assert report_results(RunReport.model_validate(data))[0].settings == CheckSettings()
+
+
+def test_a_result_in_a_cell_that_the_report_does_not_list_is_an_error():
+    data = written(*runs([True]))
+    data["cells"] = []
+
+    with pytest.raises(EvalError, match=r"a result in the cell 'sonnet/orders' of the suite 'order-cancellation', and no such cell in its `cells`"):
+        report_results(RunReport.model_validate(data))
+
+
+def test_a_run_that_the_report_has_no_outcome_for_is_an_error():
+    data = written(*runs([True]))
+    data["outcomes"] = []
+
+    with pytest.raises(EvalError, match=r"a run of the task 'cancel-after-shipping' in the cell 'sonnet/orders', and no outcome for it"):
+        report_results(RunReport.model_validate(data))

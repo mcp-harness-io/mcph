@@ -493,13 +493,21 @@ def test_a_task_that_is_run_once_has_no_repeat_in_its_trace_name_nor_in_its_prog
 # --- comparing two runs: mcph report diff -----------------------------------------------------------------------------------------------
 
 
-def test_the_reports_of_two_runs_are_compared_and_a_task_that_stopped_passing_is_a_regression(project, tmp_path):
+def test_the_reports_of_two_runs_are_printed_as_eval_printed_them_and_compared(project, tmp_path):
     write_suite(project, tasks=[task("lookup", expect_tools=["orders.get_order"])])
     base, head = tmp_path / "base.json", tmp_path / "head.json"
     configure(project, runners={"agent": agent("--call", "get_order")})
-    assert project.mcph("eval", "--report", str(base)).exit_code == 0
+    ran_base = project.mcph("eval", "--report", str(base))
     configure(project, runners={"agent": agent("--call", "list_orders")})  # the same agent, which now uses another tool
-    assert project.mcph("eval", "--report", str(head)).exit_code == 1
+    ran_head = project.mcph("eval", "--report", str(head))
+    assert (ran_base.exit_code, ran_head.exit_code) == (0, 1)
+
+    # what `mcph eval` wrote after its progress lines is what a report prints
+    for ran, report in ((ran_base, base), (ran_head, head)):
+        printed = project.mcph("report", "print", str(report))
+        assert printed.exit_code == 0 and ran.output.endswith(printed.output), printed.output
+        assert "lookup" in printed.output and "Checks of " in printed.output
+    assert "FAIL   expect_tools: orders.get_order was not called" in project.mcph("report", "print", str(head)).output
 
     plain = project.mcph("report", "diff", str(base), str(head), "--fail-on-regression")
     markdown = project.mcph("report", "diff", str(base), str(head), "--markdown")

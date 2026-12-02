@@ -127,7 +127,7 @@ class Plan:
                 part += f" x {fewest} to {most} repeats" if fewest < most else f" x {plural(most, 'repeat')}"
             parts.append(part)
         text = f"{plural(len(self.runs), 'run')}: " + "; ".join(parts)
-        cap = sum(run.cell.settings.max_budget_usd for run in self.runs if run.cell.settings.preset == "claude")
+        cap = sum(run.cell.runner_settings.max_budget_usd for run in self.runs if run.cell.runner_settings.preset == "claude")
         return text + (f"; the runs of claude cost at most ${cap:.2f}" if cap else "")
 
 
@@ -180,7 +180,7 @@ def plan_run(
 
 
 def _command_of(cell: Cell) -> tuple[str, ...]:
-    settings = cell.settings
+    settings = cell.runner_settings
     command = claude_command(settings, cell.model) if settings.preset == "claude" else list(settings.command or [])
     if shutil.which(command[0]) is None:
         raise EvalError(
@@ -227,7 +227,7 @@ async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) 
 
 
 async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> TraceResult:
-    task, runner = run.task, run.cell.settings
+    task, runner = run.task, run.cell.runner_settings
     assert task.prompt is not None
     with tempfile.TemporaryDirectory(prefix="mcph-eval-") as directory:
         workdir = Path(directory)

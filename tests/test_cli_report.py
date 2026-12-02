@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 
 import pytest
-from result_builders import passed, report_of, result, runs
+from result_builders import passed, report_of, result, runs, varied_results
 from typer.testing import CliRunner
 
 from mcph.cli import app
-from mcph.eval import build_run_report, format_run_report
+from mcph.eval import build_run_report, format_results, format_run_report
 
 runner = CliRunner()
 
@@ -199,7 +199,7 @@ def test_the_help_of_the_group_lists_diff_and_the_help_of_diff_has_its_options()
     group = ANSI.sub("", runner.invoke(app, ["report", "--help"]).output)
     command = ANSI.sub("", diff("--help").output)
 
-    assert "diff" in group and "run reports" in group
+    assert "diff" in group and "print" in group and "run reports" in group
     for option in ("--cell", "--fail-on-regression", "--markdown"):
         assert option in command
     assert "regression" in command and "Exits with 0" in command
@@ -208,4 +208,101 @@ def test_the_help_of_the_group_lists_diff_and_the_help_of_diff_has_its_options()
 def test_the_report_group_without_a_command_shows_its_help():
     out = runner.invoke(app, ["report"])
 
-    assert "diff" in ANSI.sub("", out.output)
+    assert "diff" in ANSI.sub("", out.output) and "print" in ANSI.sub("", out.output)
+
+
+# --- mcph report print ---------------------------------------------------------------------------------------------------------------
+
+
+def printed(*args: str):
+    return runner.invoke(app, ["report", "print", *args])
+
+
+def results_file(tmp_path, results, name: str = "report.json") -> str:
+    path = tmp_path / name
+    path.write_text(format_run_report(build_run_report(results)))
+    return str(path)
+
+
+def test_it_prints_the_text_that_mcph_eval_printed(tmp_path):
+    results = varied_results()
+
+    out = printed(results_file(tmp_path, results))
+
+    assert out.exit_code == 0, out.output
+    assert out.output == format_results(results) + "\n"  # the text of `mcph eval`, which is echoed with a newline
+
+
+def test_it_prints_the_report_of_recorded_traces_as_mcph_eval_printed_them(tmp_path):
+    results = [result(passed("expect_tools"), task="t", path="trace-1.jsonl"), result(passed("session_complete"), path="trace-2.jsonl")]
+
+    out = printed(results_file(tmp_path, results))
+
+    assert out.exit_code == 0
+    assert out.output == format_results(results) + "\n"
+    assert out.output.startswith("Checks of trace-1.jsonl (task t)\n")
+
+
+def test_it_does_not_judge_what_it_prints_so_a_run_that_failed_is_exit_code_0(tmp_path):
+    results = runs([False, False])
+
+    out = printed(results_file(tmp_path, results))
+
+    assert out.exit_code == 0
+    assert "FAIL   expect_tools: orders.cancel_order was not called" in out.output
+    assert out.output.rstrip().endswith("2 of 2 traces failed.")
+
+
+def test_a_report_without_results_prints_nothing(tmp_path):
+    out = printed(results_file(tmp_path, []))
+
+    assert out.exit_code == 0 and out.output == "\n"
+
+
+def test_a_file_that_is_not_a_run_report_ends_with_2_when_it_is_printed_too(tmp_path):
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({"hello": "world"}))
+
+    out = printed(str(other))
+
+    assert out.exit_code == 2
+    assert out.output == f"Error: {other} is not a run report of mcph eval: it has no `schema_version` at its top level\n"
+
+
+def test_a_report_of_a_version_that_this_mcph_does_not_read_is_not_printed(tmp_path):
+    path = Path(results_file(tmp_path, runs([True])))
+    data = json.loads(path.read_text())
+    data["schema_version"] = 2
+    path.write_text(json.dumps(data))
+
+    out = printed(str(path))
+
+    assert out.exit_code == 2
+    assert f"Error: {path} is of version 2 of the run report, and this mcph reads version 1" in out.output
+
+
+def test_a_report_whose_results_do_not_fit_its_cells_ends_with_2(tmp_path):
+    path = Path(results_file(tmp_path, runs([True])))
+    data = json.loads(path.read_text())
+    data["cells"] = []
+    path.write_text(json.dumps(data))
+
+    out = printed(str(path))
+
+    assert out.exit_code == 2
+    assert out.output == "Error: the report has a result in the cell 'sonnet/orders' of the suite 'order-cancellation', and no such cell in its `cells`\n"
+
+
+def test_a_file_that_is_not_there_or_is_a_directory_is_refused_before_it_is_read(tmp_path):
+    missing = printed(str(tmp_path / "missing.json"))
+    directory = printed(str(tmp_path))
+
+    assert missing.exit_code == directory.exit_code == 2
+    assert "does not exist" in " ".join(ANSI.sub("", missing.output).replace("│", " ").split())
+
+
+def test_the_help_of_print_says_what_it_prints_and_when_it_fails():
+    command = " ".join(ANSI.sub("", printed("--help").output).replace("│", " ").split())
+
+    assert "Print a run report as `mcph eval` printed it" in command
+    assert "Exits with 0 when the report could be read, whatever it says" in command

@@ -9,7 +9,8 @@ the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one wa
 ``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
 the sandboxed ``claude -p``). ``json_report`` and ``junit`` write the results as files (``output``), the
 first so that it can be read back (``docs/run-report.md``), which ``diff`` does for two of them: what passed
-in a cell before and does not now. ``docs/eval-suites.md`` describes it all.
+in a cell before and does not now, and ``report_results`` turns one back into results, so that what ``mcph eval``
+printed can be printed again. ``docs/eval-suites.md`` describes it all.
 """
 
 from mcph.eval.checks import (
@@ -37,6 +38,7 @@ from mcph.eval.json_report import (
     format_run_report,
     read_run_report,
     report_json_schema,
+    report_results,
 )
 from mcph.eval.junit import format_junit
 from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
@@ -102,6 +104,7 @@ __all__ = [
     "matches",
     "read_run_report",
     "report_json_schema",
+    "report_results",
     "run_failed",
     "outcomes",
     "run_checks",

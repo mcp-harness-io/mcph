@@ -18,10 +18,10 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer, ValidationError
 from mcph import __version__
 from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Verdict
-from mcph.eval.outcome import Outcome, outcomes, run_failed
+from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
-from mcph.eval.suite import EvalError
+from mcph.eval.suite import CheckSettings, EvalError
 
 SCHEMA_VERSION = 1
 
@@ -310,6 +310,78 @@ def read_run_report(path: str | os.PathLike[str]) -> RunReport:
         return RunReport.model_validate(data)
     except ValidationError as exc:
         raise EvalError(_validation_detail(report_path, exc)) from exc
+
+
+def report_results(report: RunReport) -> list[TraceResult]:
+    """The results that a report was made of, as ``build_run_report`` took them: the opposite of it.
+
+    That is what lets the text that ``mcph eval`` printed be printed again from the file. What a report does
+    not hold is not there: the runner of a cell (its ``settings``). Raises :class:`EvalError` when a result
+    names a cell, or a run of a task, that the report does not have.
+    """
+    cells = {(cell.suite, cell.id): Cell(cell.suite, cell.runner, cell.target, cell.model, cell.id) for cell in report.cells or []}
+    outcomes_by_task = {(outcome.suite, outcome.task, outcome.cell): outcome for outcome in report.outcomes or []}
+    return [_result(entry, cells, outcomes_by_task) for entry in report.results]
+
+
+def _result(
+    entry: TraceEntry,
+    cells: dict[tuple[str, str], Cell],
+    outcomes_by_task: dict[tuple[str | None, str | None, str | None], OutcomeEntry],
+) -> TraceResult:
+    cell = repetition = None
+    if entry.cell is not None:
+        cell = cells.get((entry.suite or "", entry.cell))
+        if cell is None:
+            raise EvalError(f"the report has a result in the cell {entry.cell!r} of the suite {entry.suite!r}, and no such cell in its `cells`")
+    if entry.repeat is not None:
+        outcome = outcomes_by_task.get((entry.suite, entry.task, entry.cell))
+        if outcome is None:
+            raise EvalError(f"the report has a run of the task {entry.task!r} in the cell {entry.cell!r}, and no outcome for it")
+        repetition = Repetition(entry.repeat, outcome.runs, outcome.required)
+    return TraceResult(
+        path=entry.trace,
+        session_id=entry.session_id,
+        started=entry.started,
+        duration_ms=entry.duration_ms,
+        task=entry.task,
+        settings=_settings(entry.settings),
+        checks=tuple(_check_result(check) for check in entry.checks),
+        run=_record(entry.run),
+        suite=entry.suite,
+        cell=cell,
+        repetition=repetition,
+    )
+
+
+def _settings(data: dict[str, Any]) -> CheckSettings:
+    """What the session checks ran with. A setting that this mcph does not know (a newer one wrote the report),
+    or cannot read, is left out: the text of the results does not need them."""
+    known = {name: value for name, value in data.items() if name in CheckSettings.model_fields}
+    try:
+        return CheckSettings.model_validate(known)
+    except ValidationError:
+        return CheckSettings()
+
+
+def _check_result(check: CheckEntry) -> CheckResult:
+    return CheckResult(check.id, check.verdict, problems=tuple(check.problems or ()), reason=check.reason or "")
+
+
+def _record(run: RunEntry | None) -> RunRecord | None:
+    if run is None:
+        return None
+    return RunRecord(
+        prompt=run.prompt,
+        command=tuple(run.command),
+        exit_code=run.exit_code,
+        timed_out=run.timed_out,
+        duration_ms=run.duration_ms,
+        answer=run.answer,
+        problem=run.problem,
+        stderr_tail=run.stderr_tail or "",
+        agent=dict(run.agent or {}),
+    )
 
 
 def _validation_detail(path: Path, exc: ValidationError) -> str:

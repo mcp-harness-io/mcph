@@ -5,7 +5,7 @@
 - **A suite file** says *what to check*: tasks (a prompt, and what the session has to show) and the limits of the session checks. It does not say how its tasks are run.
 - **`eval` in `mcph.yaml`** has a list of `suites`, as the top of the file has a list of `servers`, and says *how to run each one*: its file, which server the agent gets (its **target**), which agents (**runners**) there are for it, and a **matrix** of runners, models and servers. Every suite has its own, so a suite can be run with different agents, models or servers, and the results compared side by side.
 
-Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [eval in mcph.yaml](#eval-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Comparing two runs](#comparing-two-runs-mcph-report-diff) · [Recorded traces](#recorded-traces)
+Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [eval in mcph.yaml](#eval-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Printing a report](#printing-a-report-mcph-report-print) · [Comparing two runs](#comparing-two-runs-mcph-report-diff) · [Recorded traces](#recorded-traces)
 
 ## A project
 
@@ -428,6 +428,45 @@ Results of each task of order-cancellation in each cell:
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
 - For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated.
 - `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
+
+## Printing a report: mcph report print
+
+`mcph eval` prints its results once, when the runs are done. The report that `--report` writes holds the same, and `mcph report print FILE` prints it again, as `mcph eval` printed it: the same text, made by the same code. There is a block for each run (how it went, what the agent answered, every check), then the grid of how each task did in each cell, and the count of the traces that failed. It is for reading a report later, from a CI artifact or on another machine. The progress lines that `mcph eval` writes to the standard error while it runs are not in a report, so they are not printed.
+
+This is the report `head.json` of the example in the next section (a real run), of which only the first run and the end are shown:
+
+```console
+$ mcph report print head.json
+Checks of .mcph/traces/20261202T105848Z-5ffa24-order-tracking-haiku_orders-where-is-my-order.jsonl (suite order-tracking, task where-is-my-order, cell haiku/orders)
+  ran claude in 9.5 s, exit code 0, 2 turns, $0.0113
+  answer: The orders database is currently unavailable. I'm unable to look up the status and shipping information for order 1042 at this moment. You may want to try again in a few minutes or check your order s…
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  FAIL   answer: the answer does not contain 'in transit': it is "The orders database is currently unavailable. I'm unable to look up the status and shipping informa…"
+  FAIL   no_tool_errors: seq 13  orders.get_order {"order_id":1042}: tool error: Error calling tool 'get_order': the orders database is unavailable
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+
+2 of 11 checks failed, 2 off.
+
+...
+
+Results of each task of order-cancellation in each cell:
+                          sonnet/orders  haiku/orders
+  cancel-after-shipping   0/5 FAIL       5/5
+  cancel-before-shipping  FAIL           OK
+
+7 of 13 traces failed.
+```
+
+It exits with `0` when the report could be read, whatever the report says: it shows the results, it does not judge them (the exit code of `mcph eval` does, and `mcph report diff --fail-on-regression`). It exits with `2` when it could not read the file, as `mcph report diff` does: not a run report, or a version of the format that this mcph does not read. A report of recorded traces (`mcph eval --trace FILE --report FILE`) is printed as `mcph eval --trace` printed it.
 
 ## Comparing two runs: mcph report diff
 

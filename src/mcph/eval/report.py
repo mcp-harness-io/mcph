@@ -56,11 +56,15 @@ def _grids(results: Sequence[TraceResult]) -> list[str]:
             continue
         tasks = list(dict.fromkeys(outcome.task for outcome in mine))
         marks = {(outcome.task, outcome.cell): _mark(outcome) for outcome in mine}
+
+        def mark(task: str, cell: str) -> str:
+            return marks.get((task, cell), "-")  # `mcph eval` runs every task in every cell, but a report may come from elsewhere
+
         width = max(len(task) for task in tasks)
-        widths = [max(len(cell), 4, *(len(marks[(task, cell)]) for task in tasks)) for cell in cells]
+        widths = [max(len(cell), 4, *(len(mark(task, cell)) for task in tasks)) for cell in cells]
         lines = [f"Results of each task of {suite} in each cell:", _row("", [(cell, w) for cell, w in zip(cells, widths, strict=True)], width)]
         for task in tasks:
-            lines.append(_row(task, [(marks[(task, cell)], w) for cell, w in zip(cells, widths, strict=True)], width))
+            lines.append(_row(task, [(mark(task, cell), w) for cell, w in zip(cells, widths, strict=True)], width))
         grids.append("\n".join(lines))
     return grids
 

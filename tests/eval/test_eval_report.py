@@ -340,6 +340,17 @@ def test_a_suite_that_has_a_single_cell_has_a_grid_when_its_tasks_are_repeated()
     assert "Results of each task" not in format_results(repeated([True]))  # one cell, one run: nothing to compare
 
 
+def test_a_task_that_was_not_run_in_a_cell_has_a_dash_there_for_a_report_that_does_not_come_from_one_run():
+    text = format_results([run_in("sonnet", "only-here", failed("a", "x")), run_in("haiku", "only-there")])
+
+    assert text.split("\n\n")[-2] == (
+        "Results of each task of order-tracking in each cell:\n"
+        "              sonnet/orders  haiku/orders\n"
+        "  only-here   FAIL           -\n"
+        "  only-there  -              OK"
+    )
+
+
 def test_a_column_is_as_wide_as_the_longest_of_its_marks():
     text = format_results(repeated([False, False, False], runner="a/b"))
 
