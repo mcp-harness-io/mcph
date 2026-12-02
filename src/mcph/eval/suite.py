@@ -15,7 +15,7 @@ A suite is a YAML file; every key is optional::
         pass_rate: 0.8        # passes when 4 of the 5 runs do
 
 How the tasks are run (which agent, which model, which server) is not part of a suite, so that the same
-suite can be run in several ways: it is the entry of the suite in ``evals`` of ``mcph.yaml``
+suite can be run in several ways: it is the entry of the suite in ``eval.suites`` of ``mcph.yaml``
 (``mcph.eval.config``). A task says only how often it has to be run and how many of its runs have to
 pass, because that depends on the task: the entry says it for every task that does not.
 
@@ -165,7 +165,7 @@ class Task(_Strict):
     """Settings for this task only: what it gives replaces what the suite has."""
     repeat: int | None = Field(default=None, ge=1)
     """How many times this task is run in each cell, when it needs other than what the entry of its suite in
-    ``evals`` says. Without it: as many as the entry says (``--repeat`` replaces both)."""
+    ``eval.suites`` says. Without it: as many as the entry says (``--repeat`` replaces both)."""
     pass_rate: float | None = Field(default=None, gt=0, le=1)
     """The share of its runs in a cell that has to pass, when that is other than what the entry of its suite
     says (by default every run)."""
@@ -189,12 +189,12 @@ class Suite(_Strict):
             if misplaced := [key for key in ("runner", "runners", "target", "matrix") if key in data]:
                 raise ValueError(
                     f"{', '.join(misplaced)}: not part of a suite, which says what to check: how the tasks "
-                    "are run is in the entry of the suite in `evals:` of mcph.yaml (see docs/eval-suites.md)"
+                    "are run is in the entry of the suite in `eval: suites:` of mcph.yaml (see docs/eval-suites.md)"
                 )
             if misplaced := [key for key in ("repeat", "pass_rate") if key in data]:
                 raise ValueError(
                     f"{', '.join(misplaced)}: not a key of the suite as a whole: a task has it for itself, and the "
-                    "entry of the suite in `evals:` of mcph.yaml has it for every task (see docs/eval-suites.md)"
+                    "entry of the suite in `eval: suites:` of mcph.yaml has it for every task (see docs/eval-suites.md)"
                 )
         return data
 
@@ -267,7 +267,7 @@ class SuiteFile:
     """A suite that was read from its file."""
 
     name: str
-    """What the results call it: the ``name`` of its entry in ``evals`` of ``mcph.yaml``."""
+    """What the results call it: the ``name`` of its entry in ``eval.suites`` of ``mcph.yaml``."""
     path: Path
     suite: Suite
 

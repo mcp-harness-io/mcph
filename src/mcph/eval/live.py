@@ -1,4 +1,4 @@
-"""Running the suites of ``evals`` with an agent: what ``mcph eval`` does without ``--trace``.
+"""Running the suites of ``eval.suites`` with an agent: what ``mcph eval`` does without ``--trace``.
 
 Every task of a suite is run in every cell of its matrix (``mcph.eval.config``). For each run mcph writes
 an MCP client configuration whose one entry starts ``mcph proxy`` for the target of the cell, runs the
@@ -74,20 +74,20 @@ def fill(argument: str, values: Mapping[str, str]) -> str:
 
 
 def chosen_suites(config: Config, names: Sequence[str]) -> list[SuiteConfig]:
-    """The suites of ``evals`` that are named, in the order they are named, or all of them.
+    """The suites of ``eval.suites`` that are named, in the order they are named, or all of them.
 
     Raises :class:`EvalError` when ``mcph.yaml`` has none, or a name is not one of them.
     """
-    if not config.evals:
+    if not config.eval.suites:
         raise EvalError(
-            "there are no evals in mcph.yaml: add `evals:` with a suite (its name, its path and its runners), "
-            "or check a recorded trace with --trace FILE"
+            "there are no suites in mcph.yaml: add `eval:` with `suites:`, a list with a suite (its name, its path and "
+            "its runners), or check a recorded trace with --trace FILE"
         )
     if not names:
-        return list(config.evals)
-    by_name = {suite.name: suite for suite in config.evals}
+        return list(config.eval.suites)
+    by_name = {suite.name: suite for suite in config.eval.suites}
     if unknown := [name for name in dict.fromkeys(names) if name not in by_name]:
-        raise EvalError(f"no suite named {', '.join(repr(name) for name in unknown)} in evals of mcph.yaml (known: {', '.join(by_name)})")
+        raise EvalError(f"no suite named {', '.join(repr(name) for name in unknown)} in eval.suites of mcph.yaml (known: {', '.join(by_name)})")
     return [by_name[name] for name in dict.fromkeys(names)]
 
 

@@ -1,25 +1,30 @@
-"""The ``evals:`` section of ``mcph.yaml``: the suites, and for each one how it is run.
+"""The ``eval:`` section of ``mcph.yaml``: everything about ``mcph eval``. For now that is its suites, and
+for each one how it is run.
 
-It is a list, as ``servers`` is, and every suite has its own target, runners and matrix::
+``suites`` is a list, as ``servers`` is, and every suite has its own target, runners and matrix::
 
-    evals:
-      - name: order-tracking                  # unique: letters, digits, _ and -
-        path: suites/order-tracking.yaml      # the suite file: its checks and tasks, relative to this file
-        target: orders                        # what the agent gets: a server of this file, or `gateway`
-        runners:                              # named ways to run an agent (see mcph.eval.runner)
-          sonnet: {preset: claude, model: sonnet}
-          haiku: {preset: claude, model: haiku}
-        runner: sonnet                        # the default runner
-        matrix:                               # every task is run once for each combination of these
-          runner: [sonnet, haiku]
-          target: [orders, gateway]
-          exclude: [{runner: haiku, target: gateway}]
-        repeat: 5                             # every task is run 5 times in each cell
-        pass_rate: 0.8                        # and passes when 4 of the 5 runs do (default: all of them)
+    eval:
+      suites:
+        - name: order-tracking                  # unique: letters, digits, _ and -
+          path: suites/order-tracking.yaml      # the suite file: its checks and tasks, relative to this file
+          target: orders                        # what the agent gets: a server of this file, or `gateway`
+          runners:                              # named ways to run an agent (see mcph.eval.runner)
+            sonnet: {preset: claude, model: sonnet}
+            haiku: {preset: claude, model: haiku}
+          runner: sonnet                        # the default runner
+          matrix:                               # every task is run once for each combination of these
+            runner: [sonnet, haiku]
+            target: [orders, gateway]
+            exclude: [{runner: haiku, target: gateway}]
+          repeat: 5                             # every task is run 5 times in each cell
+          pass_rate: 0.8                        # and passes when 4 of the 5 runs do (default: all of them)
 
 Only ``name`` and ``path`` are needed. Without a ``matrix`` there is one cell, the default runner against
 the default target, and without ``repeat`` one run of each task in it. A task of the suite file may have
 a ``repeat`` and a ``pass_rate`` of its own, which replace these for that task (``mcph.eval.suite``).
+
+``eval`` is an object, and not the list itself, to leave room beside ``suites`` for what concerns ``mcph
+eval`` as a whole.
 """
 
 from __future__ import annotations
@@ -86,7 +91,7 @@ class Matrix(_Strict):
 
 
 class SuiteConfig(_Strict):
-    """One suite of ``evals:``: its file, and how it is run."""
+    """One suite of ``eval: suites:``: its file, and how it is run."""
 
     name: str
     path: str
@@ -213,6 +218,23 @@ class SuiteConfig(_Strict):
         chosen = model if settings.takes_a_model and model != settings.model else None  # a model it cannot take is no axis
         parts = [runner, *([chosen] if chosen else []), target]
         return Cell(self.name, runner, target, chosen or settings.model, "/".join(parts), settings)
+
+
+class EvalConfig(_Strict):
+    """The ``eval:`` section of ``mcph.yaml``. Without it, or with no ``suites``, there is nothing to run."""
+
+    suites: list[SuiteConfig] = Field(default_factory=list)
+    """The suites of ``mcph eval``, each with its file and how an agent is run for it."""
+
+    @field_validator("suites")
+    @classmethod
+    def _names_are_unique(cls, suites: list[SuiteConfig]) -> list[SuiteConfig]:
+        seen: set[str] = set()
+        for suite in suites:
+            if suite.name in seen:
+                raise ValueError(f"duplicate suite name {suite.name!r}")
+            seen.add(suite.name)
+        return suites
 
 
 def _check_target(name: str, servers: Sequence[str]) -> None:

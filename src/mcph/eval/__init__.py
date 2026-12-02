@@ -4,7 +4,7 @@
 checks and runs them on what ``mcph.trace.analyze`` made of a trace, ``run`` does it for traces on disk,
 and ``report`` writes the result as text.
 
-How the tasks are run is the entry of each suite in ``evals`` of ``mcph.yaml``: ``config`` (the runners,
+How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.yaml``: ``config`` (the runners,
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
 ``live`` runs the tasks of the suites in every cell of theirs (``agent`` runs the command, ``claude`` is
 the sandboxed ``claude -p``). ``json_report`` and ``junit`` write the results as files (``output``), the

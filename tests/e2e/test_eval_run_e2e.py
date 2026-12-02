@@ -1,4 +1,4 @@
-"""End-to-end tests: ``mcph eval`` runs the suites of ``evals`` with an agent, in the cells of their matrices.
+"""End-to-end tests: ``mcph eval`` runs the suites of ``eval.suites`` with an agent, in the cells of their matrices.
 
 The agent is a real process that connects to a real server (the demo server) through the MCP
 configuration that mcph writes, so the proxy, the trace, the process group and the checks all work
@@ -6,7 +6,7 @@ as they do in life. One agent is a small program of this directory (``fake_agent
 stand-in for ``claude`` (``fake_claude.py``) that writes what the real one writes, so that the sandbox
 of ``preset: claude`` is tested without the real program, its login, or its cost.
 
-How a suite is run is its entry in ``evals`` of ``mcph.yaml``; the suite file says only what to check.
+How a suite is run is its entry in ``eval.suites`` of ``mcph.yaml``; the suite file says only what to check.
 """
 
 import json
@@ -47,13 +47,13 @@ def agent(*extra: str, timeout: float = 90) -> dict:
 
 
 def entry(runners: dict, name: str = SUITE, **options) -> dict:
-    """The entry of a suite in ``evals``: its name, the path of its file, and how it is run."""
+    """The entry of a suite in ``eval.suites``: its name, the path of its file, and how it is run."""
     return {"name": name, "path": f"suites/{name}.yaml", "runners": runners, **options}
 
 
 def configure(project, *, runners: dict, servers: list | None = None, name: str = SUITE, **options) -> None:
     """Write ``mcph.yaml``: the demo server (as ``orders``, unless there are others) and one suite."""
-    project.write_config(*(servers or [project.demo_server("orders")]), evals=[entry(runners, name, **options)])
+    project.write_config(*(servers or [project.demo_server("orders")]), suites=[entry(runners, name, **options)])
 
 
 def two_servers(project) -> list:
@@ -497,7 +497,7 @@ def suites_of_two_businesses(project, **tracking) -> None:
     """``order-tracking`` (a matrix of two runners, against ``orders``) and ``invoicing`` (one runner, against ``billing``)."""
     project.write_config(
         *two_servers(project),
-        evals=[
+        suites=[
             entry(
                 {"direct": agent("--call", "get_order"), "lazy": agent("--call", "list_orders")},
                 "order-tracking",
@@ -558,7 +558,7 @@ def test_the_suites_are_run_in_the_order_they_are_named(project):
 def test_the_same_file_can_be_run_in_two_ways_as_two_suites(project):
     project.write_config(
         *two_servers(project),
-        evals=[
+        suites=[
             entry({"agent": agent("--call-like", "get_order")}, "order-tracking-direct", target="orders"),
             entry({"agent": agent("--call-like", "get_order")}, "order-tracking-gateway", target="gateway"),
         ],
@@ -683,18 +683,18 @@ def test_a_program_that_the_agent_leaves_behind_is_stopped_after_it(project, tmp
 # --- what cannot start --------------------------------------------------------------------------------------------------------
 
 
-def test_without_evals_in_mcph_yaml_nothing_can_run(project):
+def test_without_suites_in_mcph_yaml_nothing_can_run(project):
     project.write_config(project.demo_server("orders"))
 
     result = project.mcph("eval")
 
     assert result.exit_code == 2
-    assert "there are no evals in mcph.yaml: add `evals:` with a suite" in result.output
+    assert "there are no suites in mcph.yaml: add `eval:` with `suites:`" in result.output
     assert traces(project) == []
 
 
 def test_a_suite_without_a_runner_cannot_run(project):
-    project.write_config(project.demo_server("orders"), evals=[entry({})])
+    project.write_config(project.demo_server("orders"), suites=[entry({})])
 
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
@@ -744,7 +744,7 @@ def test_a_target_that_mcph_yaml_names_but_does_not_have_is_an_error_of_the_file
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "evals: the target 'billing' of the suite 'order-tracking' is not a server of this file (known: orders, and gateway for all of them)" in result.output
+    assert "eval.suites: the target 'billing' of the suite 'order-tracking' is not a server of this file (known: orders, and gateway for all of them)" in result.output
 
 
 def test_a_task_without_a_prompt_cannot_be_run(project):
@@ -815,7 +815,7 @@ def test_a_suite_that_is_not_in_mcph_yaml_is_refused_with_the_ones_that_are(proj
     result = project.mcph("eval", "invoicing")
 
     assert result.exit_code == 2
-    assert "no suite named 'invoicing' in evals of mcph.yaml (known: order-tracking)" in result.output
+    assert "no suite named 'invoicing' in eval.suites of mcph.yaml (known: order-tracking)" in result.output
     assert traces(project) == []
 
 
@@ -826,7 +826,7 @@ def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(projec
     result = project.mcph("eval", suite)
 
     assert result.exit_code == 2
-    assert "runner: not part of a suite" in result.output and "the entry of the suite in `evals:` of mcph.yaml" in result.output
+    assert "runner: not part of a suite" in result.output and "the entry of the suite in `eval: suites:` of mcph.yaml" in result.output
 
 
 def test_a_command_that_never_uses_the_configuration_is_an_error_of_mcph_yaml(project):
@@ -835,7 +835,7 @@ def test_a_command_that_never_uses_the_configuration_is_an_error_of_mcph_yaml(pr
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "evals[0].runners.agent: the `command` never uses {mcp_config}" in result.output
+    assert "eval.suites[0].runners.agent: the `command` never uses {mcp_config}" in result.output
 
 
 def test_a_claude_command_without_strict_mcp_config_is_an_error_of_mcph_yaml(project):
