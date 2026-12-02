@@ -342,7 +342,7 @@ The program and its arguments, with these filled in for each run:
 ## What mcph does for each run
 
 1. It writes an MCP client configuration with **one entry**, named after the target, that starts `python -m mcph -c <your mcph.yaml> proxy --server <target> --trace-out <file>` (or `--gateway`). So the agent starts a fresh target itself, and the proxy records the session.
-2. It runs the command in an empty temporary directory, in a process group of its own, with the time limit. When the time is up, or on Ctrl-C, the whole group is stopped (asked to stop, then killed), so no server is left behind.
+2. It runs the command in an empty temporary directory, in a process group of its own, with the time limit. When the time is up, or on Ctrl-C, the whole group is stopped (asked to stop, then killed), so no server is left behind. Process groups are a macOS and Linux thing: `mcph eval` is for those (or WSL), and it has not been tried on Windows. `mcph eval --trace`, `mcph trace` and `mcph report` do not use them.
 3. It waits for the proxy to end its trace (up to ten seconds), and writes an empty trace if the agent never connected. The traces are `.mcph/traces/<run>-<suite>-<cell>-<task>.jsonl` (with `-r<n>` at the end when the task is repeated), next to `mcph.yaml` and out of version control; `mcph trace print FILE` reads one.
 4. It holds the trace against the checks, with the answer for `answer`.
 
