@@ -1,6 +1,6 @@
 """A cell: one way to run a suite, which is a runner, a model and a target.
 
-The matrix of a suite (``matrix`` of an entry of ``evals`` in ``mcph.yaml``) makes several cells, and
+The matrix of a suite (``matrix`` of an entry of ``eval.suites`` in ``mcph.yaml``) makes several cells, and
 every task of the suite is run once in each. Without a matrix there is one cell.
 """
 
@@ -17,7 +17,7 @@ class Cell:
     """The runner, the model and the target of a run."""
 
     suite: str
-    """The name of the suite whose cell it is (its ``name`` in ``evals``): suites have runners of their own."""
+    """The name of the suite whose cell it is (its ``name`` in ``eval.suites``): suites have runners of their own."""
     runner: str
     """The name of the runner, in the ``runners`` of the suite."""
     target: str

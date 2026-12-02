@@ -1,4 +1,4 @@
-"""The ``evals`` section of ``mcph.yaml``: what a suite may say, and the cells that its matrix makes."""
+"""The ``eval`` section of ``mcph.yaml``: what a suite may say, and the cells that its matrix makes."""
 
 import textwrap
 
@@ -17,7 +17,7 @@ PLAIN = {"command": ["agent", "{mcp_config}"]}
 def config_file(tmp_path, suite_text: str, servers: str = SERVERS):
     """``mcph.yaml`` with one suite, called s, whose file is s.yaml: ``suite_text`` is the rest of its entry."""
     path = tmp_path / "mcph.yaml"
-    path.write_text(servers + "evals:\n  - name: s\n    path: s.yaml\n" + textwrap.indent(textwrap.dedent(suite_text), "    "))
+    path.write_text(servers + "eval:\n  suites:\n    - name: s\n      path: s.yaml\n" + textwrap.indent(textwrap.dedent(suite_text), "      "))
     return path
 
 
@@ -46,11 +46,57 @@ SERVER_NAMES = ["orders", "billing"]
 # --- what a file says -------------------------------------------------------------------------------------------------------------------
 
 
-def test_a_file_without_evals_has_none(tmp_path):
+def test_a_file_without_an_eval_section_has_no_suites(tmp_path):
     path = tmp_path / "mcph.yaml"
     path.write_text(SERVERS)
 
-    assert load_config(path).evals == []
+    assert load_config(path).eval.suites == []
+
+
+@pytest.mark.parametrize("section", ["eval: {}\n", "eval: {suites: []}\n"])
+def test_an_eval_section_without_suites_has_none(tmp_path, section):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + section)
+
+    assert load_config(path).eval.suites == []
+
+
+def test_the_suites_are_the_list_under_suites_of_the_eval_object(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "eval:\n  suites:\n    - {name: a, path: a.yaml}\n    - {name: b, path: b.yaml}\n")
+
+    assert [suite.name for suite in load_config(path).eval.suites] == ["a", "b"]
+
+
+def test_a_key_of_the_eval_object_that_is_not_known_is_an_error_that_says_where(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "eval:\n  suites: []\n  defaults: {}\n")
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert "  eval.defaults: Extra inputs are not permitted" in str(caught.value)
+
+
+def test_the_list_of_suites_is_not_a_key_of_the_file_any_more(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "evals:\n  - {name: a, path: a.yaml}\n")
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert "  evals: Extra inputs are not permitted" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("section", "where"),
+    [("eval: [a]\n", "eval"), ("eval: {suites: a}\n", "eval.suites"), ("eval: {suites: {name: a, path: a.yaml}}\n", "eval.suites")],
+)
+def test_the_eval_object_holds_a_list_of_suites_and_the_error_says_where(tmp_path, section, where):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + section)
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+
+    assert f"  {where}: Input should be a valid " in str(caught.value)
 
 
 def test_a_whole_suite_is_read(tmp_path):
@@ -71,7 +117,7 @@ def test_a_whole_suite_is_read(tmp_path):
         """,
     )
 
-    (suite,) = config.evals
+    (suite,) = config.eval.suites
     assert (suite.name, suite.path, suite.target, suite.runner) == ("s", "s.yaml", "orders", "sonnet")
     assert suite.runners["sonnet"] == Runner(preset="claude", model="sonnet")
     assert suite.runners["my-agent"].timeout == 30.0
@@ -82,7 +128,7 @@ def test_a_whole_suite_is_read(tmp_path):
 
 
 def test_a_suite_needs_only_a_name_and_a_path(tmp_path):
-    (suite,) = loaded(tmp_path, "").evals
+    (suite,) = loaded(tmp_path, "").eval.suites
 
     assert (suite.name, suite.path) == ("s", "s.yaml")
     assert (suite.target, suite.runners, suite.runner, suite.matrix) == (None, {}, None, None)
@@ -92,20 +138,21 @@ def test_every_suite_has_its_own_target_runners_and_matrix(tmp_path):
     path = tmp_path / "mcph.yaml"
     path.write_text(
         SERVERS
-        + """evals:
-  - name: order-tracking
-    path: suites/order-tracking.yaml
-    target: orders
-    runners: {sonnet: {preset: claude, model: sonnet}}
-  - name: invoicing
-    path: suites/invoicing.yaml
-    target: billing
-    runners: {sonnet: {preset: claude, model: haiku}, agent: {command: [agent, "{mcp_config}"]}}
-    matrix: {runner: [sonnet, agent]}
+        + """eval:
+  suites:
+    - name: order-tracking
+      path: suites/order-tracking.yaml
+      target: orders
+      runners: {sonnet: {preset: claude, model: sonnet}}
+    - name: invoicing
+      path: suites/invoicing.yaml
+      target: billing
+      runners: {sonnet: {preset: claude, model: haiku}, agent: {command: [agent, "{mcp_config}"]}}
+      matrix: {runner: [sonnet, agent]}
 """
     )
 
-    tracking, invoicing = load_config(path).evals
+    tracking, invoicing = load_config(path).eval.suites
 
     assert (tracking.target, invoicing.target) == ("orders", "billing")
     assert tracking.runners["sonnet"].model == "sonnet" and invoicing.runners["sonnet"].model == "haiku"
@@ -113,96 +160,96 @@ def test_every_suite_has_its_own_target_runners_and_matrix(tmp_path):
 
 
 def test_a_task_is_run_once_and_has_to_pass_every_time_unless_the_suite_says_otherwise(tmp_path):
-    (suite,) = loaded(tmp_path, "").evals
+    (suite,) = loaded(tmp_path, "").eval.suites
 
     assert (suite.repeat, suite.pass_rate) == (1, 1.0)
 
 
 def test_a_suite_may_repeat_its_tasks_and_ask_for_less_than_every_run_to_pass(tmp_path):
-    (suite,) = loaded(tmp_path, "repeat: 5\npass_rate: 0.8\n").evals
+    (suite,) = loaded(tmp_path, "repeat: 5\npass_rate: 0.8\n").eval.suites
 
     assert (suite.repeat, suite.pass_rate) == (5, 0.8)
 
 
 @pytest.mark.parametrize("given", ["0", "-1", "1.5", "many", "[]"])
 def test_the_number_of_repeats_is_a_whole_number_from_1(tmp_path, given):
-    assert "evals[0].repeat" in problem_with(tmp_path, f"repeat: {given}\n")
+    assert "eval.suites[0].repeat" in problem_with(tmp_path, f"repeat: {given}\n")
 
 
 @pytest.mark.parametrize("given", ["0", "-0.5", "1.1", "2", "most"])
 def test_the_pass_rate_is_a_number_above_0_and_at_most_1(tmp_path, given):
-    assert "evals[0].pass_rate" in problem_with(tmp_path, f"pass_rate: {given}\n")
+    assert "eval.suites[0].pass_rate" in problem_with(tmp_path, f"pass_rate: {given}\n")
 
 
 @pytest.mark.parametrize("given", ["1", "0.5", "0.01", "1.0"])
 def test_a_pass_rate_in_that_range_is_read(tmp_path, given):
-    assert loaded(tmp_path, f"pass_rate: {given}\n").evals[0].pass_rate == float(given)
+    assert loaded(tmp_path, f"pass_rate: {given}\n").eval.suites[0].pass_rate == float(given)
 
 
 def test_a_suite_has_to_have_a_name_and_a_path(tmp_path):
     path = tmp_path / "mcph.yaml"
-    path.write_text(SERVERS + "evals:\n  - target: orders\n")
+    path.write_text(SERVERS + "eval:\n  suites:\n    - target: orders\n")
     with pytest.raises(ConfigError) as caught:
         load_config(path)
 
-    assert "evals[0].name: Field required" in str(caught.value)
-    assert "evals[0].path: Field required" in str(caught.value)
+    assert "eval.suites[0].name: Field required" in str(caught.value)
+    assert "eval.suites[0].path: Field required" in str(caught.value)
 
 
 @pytest.mark.parametrize("name", ["a b", "a.b", "-a", "a/b", "_a", ""])
 def test_the_name_of_a_suite_is_a_name(tmp_path, name):
     path = tmp_path / "mcph.yaml"
-    path.write_text(SERVERS + f"evals:\n  - name: '{name}'\n    path: s.yaml\n")
+    path.write_text(SERVERS + f"eval:\n  suites:\n    - name: '{name}'\n      path: s.yaml\n")
     with pytest.raises(ConfigError) as caught:
         load_config(path)
 
-    assert "evals[0].name: the name must start with a letter or digit and have only letters, digits, '_' and '-'" in str(caught.value)
+    assert "eval.suites[0].name: the name must start with a letter or digit and have only letters, digits, '_' and '-'" in str(caught.value)
 
 
 def test_a_name_that_is_a_name_is_a_suite(tmp_path):
     path = tmp_path / "mcph.yaml"
-    path.write_text(SERVERS + "evals:\n  - {name: order-tracking_2, path: a.yaml}\n  - {name: 1st, path: b.yaml}\n")
+    path.write_text(SERVERS + "eval:\n  suites:\n    - {name: order-tracking_2, path: a.yaml}\n    - {name: 1st, path: b.yaml}\n")
 
-    assert [suite.name for suite in load_config(path).evals] == ["order-tracking_2", "1st"]
+    assert [suite.name for suite in load_config(path).eval.suites] == ["order-tracking_2", "1st"]
 
 
 def test_two_suites_cannot_have_the_same_name(tmp_path):
     path = tmp_path / "mcph.yaml"
-    path.write_text(SERVERS + "evals:\n  - {name: a, path: a.yaml}\n  - {name: b, path: b.yaml}\n  - {name: a, path: c.yaml}\n")
+    path.write_text(SERVERS + "eval:\n  suites:\n    - {name: a, path: a.yaml}\n    - {name: b, path: b.yaml}\n    - {name: a, path: c.yaml}\n")
     with pytest.raises(ConfigError) as caught:
         load_config(path)
 
-    assert "evals: duplicate suite name 'a'" in str(caught.value)
+    assert "eval.suites: duplicate suite name 'a'" in str(caught.value)
 
 
 def test_two_suites_may_have_the_same_file(tmp_path):
     path = tmp_path / "mcph.yaml"
-    path.write_text(SERVERS + "evals:\n  - {name: direct, path: s.yaml, target: orders}\n  - {name: behind-gateway, path: s.yaml, target: gateway}\n")
+    path.write_text(SERVERS + "eval:\n  suites:\n    - {name: direct, path: s.yaml, target: orders}\n    - {name: behind-gateway, path: s.yaml, target: gateway}\n")
 
-    assert [suite.path for suite in load_config(path).evals] == ["s.yaml", "s.yaml"]
+    assert [suite.path for suite in load_config(path).eval.suites] == ["s.yaml", "s.yaml"]
 
 
 def test_the_path_of_a_suite_is_not_empty_nor_blank(tmp_path):
     path = tmp_path / "mcph.yaml"
     for value in ("''", "' '"):
-        path.write_text(SERVERS + f"evals:\n  - {{name: a, path: {value}}}\n")
+        path.write_text(SERVERS + f"eval:\n  suites:\n    - {{name: a, path: {value}}}\n")
         with pytest.raises(ConfigError) as caught:
             load_config(path)
 
-        assert "evals[0].path: the path of the suite file must not be empty" in str(caught.value)
+        assert "eval.suites[0].path: the path of the suite file must not be empty" in str(caught.value)
 
 
 def test_a_key_that_is_not_known_is_an_error_that_says_where(tmp_path):
-    assert "evals[0].model: Extra inputs are not permitted" in problem_with(tmp_path, "model: x\n")
-    assert "evals[0].suites: Extra inputs are not permitted" in problem_with(tmp_path, "suites: x\n")
-    assert "evals[0].matrix.models: Extra inputs are not permitted" in problem_with(tmp_path, "matrix: {models: [a]}\n")
-    assert "evals[0].runners.a.tools: Extra inputs are not permitted" in problem_with(tmp_path, "runners: {a: {preset: claude, tools: all}}\n")
+    assert "eval.suites[0].model: Extra inputs are not permitted" in problem_with(tmp_path, "model: x\n")
+    assert "eval.suites[0].suites: Extra inputs are not permitted" in problem_with(tmp_path, "suites: x\n")
+    assert "eval.suites[0].matrix.models: Extra inputs are not permitted" in problem_with(tmp_path, "matrix: {models: [a]}\n")
+    assert "eval.suites[0].runners.a.tools: Extra inputs are not permitted" in problem_with(tmp_path, "runners: {a: {preset: claude, tools: all}}\n")
 
 
 def test_a_runner_that_is_wrong_is_an_error_with_its_name_in_the_place(tmp_path):
     message = problem_with(tmp_path, "runners:\n  agent: {command: [x, '{prompt}']}\n")
 
-    assert "evals[0].runners.agent: the `command` never uses {mcp_config}" in message
+    assert "eval.suites[0].runners.agent: the `command` never uses {mcp_config}" in message
 
 
 @pytest.mark.parametrize("name", ["a b", "a.b", "-a", "a/b"])
@@ -214,17 +261,17 @@ def test_the_name_of_a_runner_is_a_name(tmp_path, name):
 
 @pytest.mark.parametrize("name", ["a", "claude-haiku", "my_agent_2", "1st"])
 def test_a_name_that_is_a_name_is_a_runner(tmp_path, name):
-    assert name in loaded(tmp_path, f"runners: {{{name}: {{preset: claude}}}}\n").evals[0].runners
+    assert name in loaded(tmp_path, f"runners: {{{name}: {{preset: claude}}}}\n").eval.suites[0].runners
 
 
 def test_the_default_runner_has_to_be_a_runner(tmp_path):
     message = problem_with(tmp_path, "runners: {a: {preset: claude}}\nrunner: b\n")
 
-    assert "evals[0]: runner: 'b' is not a runner of this suite (known: a)" in message
+    assert "eval.suites[0]: runner: 'b' is not a runner of this suite (known: a)" in message
 
 
 def test_a_runner_with_no_runners_says_that_none_are_defined(tmp_path):
-    assert "evals[0]: runner: 'a' is not a runner of this suite (known: none are defined)" in problem_with(tmp_path, "runner: a\n")
+    assert "eval.suites[0]: runner: 'a' is not a runner of this suite (known: none are defined)" in problem_with(tmp_path, "runner: a\n")
 
 
 def test_every_runner_the_matrix_names_has_to_be_a_runner(tmp_path):
@@ -266,22 +313,22 @@ def test_a_target_is_a_name(tmp_path, target):
 def test_a_target_has_to_be_a_server_of_the_file_or_the_gateway(tmp_path):
     for text in ("target: shipping\n", "matrix: {target: [orders, shipping]}\n", "matrix: {exclude: [{target: shipping}]}\n", "matrix: {include: [{target: shipping}]}\n"):
         assert (
-            "evals: the target 'shipping' of the suite 's' is not a server of this file "
+            "eval.suites: the target 'shipping' of the suite 's' is not a server of this file "
             "(known: orders, billing, and gateway for all of them)"
         ) in problem_with(tmp_path, text)
 
 
 def test_the_targets_of_every_suite_are_checked_not_only_those_of_the_first(tmp_path):
     path = tmp_path / "mcph.yaml"
-    path.write_text(SERVERS + "evals:\n  - {name: a, path: a.yaml, target: orders}\n  - {name: b, path: b.yaml, target: shipping}\n")
+    path.write_text(SERVERS + "eval:\n  suites:\n    - {name: a, path: a.yaml, target: orders}\n    - {name: b, path: b.yaml, target: shipping}\n")
     with pytest.raises(ConfigError) as caught:
         load_config(path)
 
-    assert "evals: the target 'shipping' of the suite 'b' is not a server of this file" in str(caught.value)
+    assert "eval.suites: the target 'shipping' of the suite 'b' is not a server of this file" in str(caught.value)
 
 
 def test_the_gateway_is_a_target_whatever_the_servers_are_called(tmp_path):
-    (suite,) = loaded(tmp_path, "target: gateway\nmatrix: {target: [gateway, orders]}\n").evals
+    (suite,) = loaded(tmp_path, "target: gateway\nmatrix: {target: [gateway, orders]}\n").eval.suites
 
     assert suite.target == "gateway" and suite.matrix.target == ["gateway", "orders"]
 

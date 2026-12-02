@@ -24,14 +24,14 @@ FILE_KEYS = ("checks", "tasks")
 
 def config_of(tmp_path, *names: str, **suites: dict) -> Config:
     """``mcph.yaml`` with these servers (``orders`` when none), and the suites that are given by name: each is
-    the settings of its entry in ``evals``, and its ``checks`` and ``tasks`` are written to its suite file."""
+    the settings of its entry in ``eval.suites``, and its ``checks`` and ``tasks`` are written to its suite file."""
     data: dict = {"servers": [{"name": name, "transport": "stdio", "command": "x"} for name in names or ("orders",)]}
     entries = []
     for name, fields in suites.items():
         (tmp_path / f"{name}.yaml").write_text(yaml.safe_dump({key: value for key, value in fields.items() if key in FILE_KEYS}))
         entries.append({"name": name, "path": f"{name}.yaml", **{key: value for key, value in fields.items() if key not in FILE_KEYS}})
     if entries:
-        data["evals"] = entries
+        data["eval"] = {"suites": entries}
     path = tmp_path / "mcph.yaml"
     path.write_text(yaml.safe_dump(data))
     return load_config(path)
@@ -161,7 +161,7 @@ def test_the_suites_that_are_named_are_run_in_the_order_they_are_named_and_once(
 def test_a_name_that_is_not_a_suite_is_an_error_that_lists_the_ones_there_are(tmp_path):
     config = config_of(tmp_path, one={}, two={})
 
-    with pytest.raises(EvalError, match=r"no suite named 'three', 'four' in evals of mcph.yaml \(known: one, two\)"):
+    with pytest.raises(EvalError, match=r"no suite named 'three', 'four' in eval\.suites of mcph\.yaml \(known: one, two\)"):
         chosen_suites(config, ["one", "three", "four", "three"])
 
 
@@ -169,7 +169,7 @@ def test_without_suites_in_mcph_yaml_there_is_nothing_to_run_and_the_error_says_
     config = config_of(tmp_path)
 
     for names in ([], ["one"]):
-        with pytest.raises(EvalError, match="there are no evals in mcph.yaml: add `evals:` with a suite.*or check a recorded trace with --trace FILE"):
+        with pytest.raises(EvalError, match="there are no suites in mcph.yaml: add `eval:` with `suites:`.*or check a recorded trace with --trace FILE"):
             chosen_suites(config, names)
 
 
@@ -199,7 +199,7 @@ def test_the_suite_file_is_read_from_the_path_of_its_entry_relative_to_mcph_yaml
     config = config_of(tmp_path, one={"runners": {"a": COMMAND}, "tasks": tasks("x")})
     (tmp_path / "suites").mkdir()
     (tmp_path / "one.yaml").rename(tmp_path / "suites" / "tracking.yaml")
-    config.evals[0].path = "suites/tracking.yaml"
+    config.eval.suites[0].path = "suites/tracking.yaml"
 
     (run,) = plan_of(config).runs
 
@@ -211,7 +211,7 @@ def test_the_path_of_a_suite_may_be_absolute(tmp_path, agent_on_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (tmp_path / "one.yaml").rename(elsewhere / "file.yaml")
-    config.evals[0].path = str(elsewhere / "file.yaml")
+    config.eval.suites[0].path = str(elsewhere / "file.yaml")
 
     assert plan_of(config).runs[0].suite.path == elsewhere / "file.yaml"
 

@@ -31,7 +31,7 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `session_id` | string | The session id of the trace (see the [trace format](trace-format.md)). |
 | `started` | string | When the session of the trace started (UTC, as `created`). |
 | `duration_ms` | number | How long the session lasted. |
-| `suite` | string | The suite whose checks the trace was held against. For a run, its `name` in `evals` of `mcph.yaml`; for a recorded trace, the name or the path of the suite file as it was given. Missing when the trace was held against none. |
+| `suite` | string | The suite whose checks the trace was held against. For a run, its `name` in `eval.suites` of `mcph.yaml`; for a recorded trace, the name or the path of the suite file as it was given. Missing when the trace was held against none. |
 | `task` | string | The task whose expectations the trace was held against. Missing when there was none. |
 | `cell` | string | The `id` of the cell that the run was made in (see `cells`; with the `suite` of this result it tells the cell). Missing for a recorded trace. |
 | `repeat` | integer | Which of the runs of the task in the cell this is, from 1: a task may be repeated (`repeat`, of the task or of its suite). Missing for a recorded trace. |

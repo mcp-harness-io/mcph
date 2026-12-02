@@ -737,7 +737,7 @@ def eval(
     suites: Annotated[
         list[str] | None,
         typer.Argument(
-            help="The suites to run: their names in `evals` of mcph.yaml (all of them when none is given). "
+            help="The suites to run: their names in `eval.suites` of mcph.yaml (all of them when none is given). "
             "With --trace the suite whose checks the trace is held against: a name, or a suite file.",
             show_default=False,
         ),
@@ -824,7 +824,7 @@ def eval(
     that must, or must not, be called; at most so many calls).
 
     mcph eval [SUITE...] without --trace runs the tasks of the suites
-    that `evals` of mcph.yaml names (all of them when none is named), one
+    that `eval.suites` of mcph.yaml names (all of them when none is named), one
     after the other, and checks each session. Each suite has its own
     target, `runners` and `matrix` of runners, models and targets: every
     task runs in each cell of it, `repeat` times when the task or its
@@ -885,17 +885,17 @@ def eval(
 
 def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str]:
     """The suite that a trace is held against, and what the results call it: a suite file, or the name of
-    a suite of ``evals`` in mcph.yaml."""
+    a suite of ``eval.suites`` in mcph.yaml."""
     if Path(argument).is_file():
         return load_suite(argument), argument
     config = _load_config_if_present(ctx)
     if config is None:
         raise EvalError(f"Suite file not found: {argument}")
-    for suite in config.evals:
+    for suite in config.eval.suites:
         if suite.name == argument:
             return load_suite(config.base_dir / suite.path), suite.name
-    known = ", ".join(suite.name for suite in config.evals) or "none"
-    raise EvalError(f"{argument!r} is not a suite file, and not the name of a suite in evals of mcph.yaml (known: {known})")
+    known = ", ".join(suite.name for suite in config.eval.suites) or "none"
+    raise EvalError(f"{argument!r} is not a suite file, and not the name of a suite in eval.suites of mcph.yaml (known: {known})")
 
 
 def _names(values: list[str] | None) -> list[str]:
