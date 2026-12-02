@@ -117,7 +117,7 @@ def test_the_oauth_checks_that_passed_are_listed_as_ok(project, start_http_serve
     result = project.doctor()
 
     assert result.exit_code == 1, result.output  # nobody is logged in
-    assert "  ERROR  not logged in (run `mcph auth login docs`)" in result.output
+    assert "  ERROR  not logged in (run `mcph server auth login docs`)" in result.output
     out = lines(result.output)
     assert f"  SKIP   {SNAKE_CASE}: {NO_CONNECTION}" in out
     for rule_id in OAUTH_IDS.split(", "):

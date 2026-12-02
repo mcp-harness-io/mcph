@@ -72,7 +72,7 @@ _HTTP_OAUTH = """\
     transport: http               # a server that is already running; mcph does not start it
     url: https://example.com/mcp
     auth:
-      type: oauth                 # sign in through the browser with: mcph auth login docs
+      type: oauth                 # sign in through the browser with: mcph server auth login docs
       # scopes: [api.read]
       # ignore_issuer_trailing_slash: true   # only if login stops with an issuer mismatch
 """

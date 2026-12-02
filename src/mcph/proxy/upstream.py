@@ -4,7 +4,7 @@ The relay uses the SDK's own Streamable HTTP transport, which takes a ready ``ht
 client. This module builds that client for a server of ``mcph.yaml``, in two parts:
 
 * the **authentication** of the entry: nothing, a bearer token (``token: ${NAME}``), or
-  the OAuth token that ``mcph auth login`` stored, kept fresh for as long as the proxy
+  the OAuth token that ``mcph server auth login`` stored, kept fresh for as long as the proxy
   lives (:class:`StoredTokenAuth`);
 * a **transport** that makes sure every request is answered
   (:class:`ExplainingTransport`). When a server cannot be reached the SDK transport lets
@@ -38,7 +38,7 @@ READ_TIMEOUT_SECONDS = 300.0
 
 
 class StoredTokenAuth(httpx2.Auth):
-    """Sends the token that ``mcph auth login`` stored, and keeps it fresh while the proxy runs.
+    """Sends the token that ``mcph server auth login`` stored, and keeps it fresh while the proxy runs.
 
     The store is read for every request, so a login in another terminal, or a refresh by
     another mcph, is used at once, and the token is renewed with the same code that
@@ -107,7 +107,7 @@ class StoredTokenAuth(httpx2.Auth):
         except RefreshError as exc:
             self._fail(
                 f"the server rejected the stored token and refreshing it failed: {exc} "
-                f"(run `mcph auth login {self._server.name}`)"
+                f"(run `mcph server auth login {self._server.name}`)"
             )
             return None
 

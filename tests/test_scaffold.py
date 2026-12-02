@@ -59,7 +59,7 @@ def test_the_text_explains_itself_with_comments():
 def test_the_oauth_template_tells_how_to_sign_in_and_when_to_use_the_trailing_slash_option():
     text = render_config(Template.OAUTH)
 
-    assert "mcph auth login docs" in text
+    assert "mcph server auth login docs" in text
     assert "# ignore_issuer_trailing_slash: true" in text
 
 

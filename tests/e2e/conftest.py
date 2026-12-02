@@ -69,7 +69,7 @@ class Project:
 
         With ``token_variable`` the entry sends the bearer token from that variable
         (``token: ${NAME}``);
-        with ``oauth`` it uses the token stored by ``mcph auth login`` (pass a
+        with ``oauth`` it uses the token stored by ``mcph server auth login`` (pass a
         dict for extra ``auth`` settings).
         """
         entry = {"name": name, "transport": "http", "url": str(url)}  # YAML wants a plain str

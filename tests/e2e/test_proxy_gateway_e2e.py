@@ -521,7 +521,7 @@ def test_an_oauth_server_is_reached_with_the_login_that_mcph_auth_login_left(
 ):
     url = start_http_server(auth="oauth", tools="get_order,pay")
     project.write_config(project.demo_server("orders"), project.http_entry("billing", url, oauth=True))
-    login = project.mcph("auth", "login", "billing")
+    login = project.mcph("server", "auth", "login", "billing")
     assert login.exit_code == 0, login.output
     client = gateway()
     handshake(client)
@@ -544,7 +544,7 @@ def test_an_oauth_server_without_a_login_stops_the_gateway_with_what_to_do(
     result = run_gateway(project, tmp_path)
 
     assert result.returncode == 1
-    assert "mcph auth login billing" in result.stderr.decode()
+    assert "mcph server auth login billing" in result.stderr.decode()
     assert browser == []
 
 

@@ -180,7 +180,7 @@ async def snapshot_http_server(
     token is sent with every request: read from the environment variable the
     config names (or, if that is not set, from the ``env_file`` of the server, which
     is relative to ``base_dir``, the directory of ``mcph.yaml``), or, for
-    ``type: oauth``, the token ``mcph auth login`` stored in
+    ``type: oauth``, the token ``mcph server auth login`` stored in
     ``store`` (refreshed first if it has expired or is about to, when the login
     left a refresh token). It never appears in an error. Raises
     :class:`ServerError` if the token is missing or expired and cannot be
@@ -229,7 +229,7 @@ async def _resolve_token(
 async def read_stored_token(
     server: HttpServerConfig, store: TokenStore, timeout: float
 ) -> str:
-    """The access token ``mcph auth login`` stored, renewed first if need be.
+    """The access token ``mcph server auth login`` stored, renewed first if need be.
 
     A token that has expired, or will within a minute, is refreshed when the login
     left a refresh token. If that fails, an expired token is an error that says why
@@ -237,7 +237,7 @@ async def read_stored_token(
     :class:`ServerError` with a message that says what to do. Shared with the proxy,
     which asks for the token again for every request.
     """
-    login = f"run `mcph auth login {server.name}`"
+    login = f"run `mcph server auth login {server.name}`"
     try:
         stored: StoredToken | None = await store.load(server)
     except TokenStoreError as exc:
@@ -298,7 +298,7 @@ def _auth_message(server: HttpServerConfig, auth: AuthInfo) -> str:
             "(add `auth` to this server in mcph.yaml)"
         )
     if isinstance(server.auth, OAuthAuthConfig):
-        again = f"run `mcph auth login {server.name}` again"
+        again = f"run `mcph server auth login {server.name}` again"
         if auth.error == "insufficient_scope":
             return (
                 "the stored token lacks a scope the server requires "
