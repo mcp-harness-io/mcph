@@ -2,7 +2,7 @@
 
 ``storage`` reads the frames of a trace; this module reads *into* them. It pairs every request with
 its answer, follows the client's lists of tools, and works out for each ``tools/call`` which server and
-tool it was for. A checker (``mcph eval``) and a reader (``mcph trace show``) can then start from the
+tool it was for. A checker (``mcph eval``) and a reader (``mcph trace print``) can then start from the
 calls instead of the JSON-RPC.
 
 The client's side of a trace is the frames without a ``server``: for a proxy of one server all of them,

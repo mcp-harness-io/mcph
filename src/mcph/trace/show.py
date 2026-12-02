@@ -1,4 +1,4 @@
-"""A trace in plain words: what ``mcph trace show`` prints."""
+"""A trace in plain words: what ``mcph trace print`` prints."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ _OUTCOMES = (
 
 
 def format_analysis(analysis: Analysis, *, path: str | None = None) -> str:
-    """The text of ``mcph trace show``: the session, the tools, the calls and what went wrong."""
+    """The text of ``mcph trace print``: the session, the tools, the calls and what went wrong."""
     title = f"Trace {analysis.session_id}" + (f" ({path})" if path else "")
     lines = [title, *_session_lines(analysis), ""]
     lines += _tool_lines(analysis)

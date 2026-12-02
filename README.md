@@ -106,7 +106,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph server auth login SERVER`, `status [SERVER]`, `logout SERVER` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. `mcph server` is the group of the commands about the servers of `mcph.yaml`; `auth` is the first of them. |
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
-| `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
+| `mcph trace print FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
 | `mcph eval [SUITE...] [--trace FILE ...] [--task ID] [--runner NAMES] [--model NAMES] [--target NAMES] [--repeat N] [--report FILE] [--junit FILE]` | Runs the tasks of the suites with an agent (`claude`, in a sandbox, or a command of yours), in every cell of the matrix of runners, models and servers that each suite of `eval.suites` in `mcph.yaml` defines, as many times as the suite or the task says (`repeat`: an agent does not do the same thing every time), and checks each session (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, the answer, ...). With `--trace` it checks recorded traces instead. Says what failed and exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Evaluating a server](#evaluating-a-server). |
 | `mcph report print FILE` | Prints a run report (the file of `mcph eval --report`) as `mcph eval` printed it: a block for each run, the grid of how each task did in each cell, and the count of the traces that failed. The same text, made by the same code, for reading a report later. Exits with `0` when it could be read, whatever the report says. See [Evaluating a server](#evaluating-a-server). |
 | `mcph report diff BASE HEAD [--cell ID ...] [--fail-on-regression] [--markdown]` | Compares two run reports (the files of `mcph eval --report`): the tasks that passed in a cell in `BASE` and do not pass in `HEAD` are regressions (a task passes when its pass rate reaches what its suite asks for), improvements and other changes are listed too, and for a regression the checks that failed. With `--fail-on-regression` it exits with `1` when there is a regression; `--markdown` writes it for a pull request comment. See [Evaluating a server](#evaluating-a-server). |
@@ -281,10 +281,10 @@ mcph proxy: listening on http://127.0.0.1:8081/mcp
 
 ### Reading a trace
 
-`mcph trace show FILE` prints what a trace says, so that you do not have to read the JSON lines:
+`mcph trace print FILE` prints what a trace says, so that you do not have to read the JSON lines:
 
 ```console
-$ mcph trace show .mcph/traces/20261130T101503Z-3f9a1c.jsonl
+$ mcph trace print .mcph/traces/20261130T101503Z-3f9a1c.jsonl
 Trace 20261130T101503Z-3f9a1c (.mcph/traces/20261130T101503Z-3f9a1c.jsonl)
   recorded by mcph 0.3.0 (reserialized); complete: 23 messages in 240 ms
   gateway of 2 servers, tool names prefixed with the server

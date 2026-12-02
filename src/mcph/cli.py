@@ -705,8 +705,8 @@ trace_app = typer.Typer(
 app.add_typer(trace_app, name="trace")
 
 
-@trace_app.command("show")
-def show_trace(
+@trace_app.command("print")
+def print_trace(
     file: Annotated[
         Path,
         typer.Argument(
