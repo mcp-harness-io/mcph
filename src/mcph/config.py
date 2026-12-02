@@ -384,9 +384,18 @@ def _validation_detail(path: Path, exc: ValidationError) -> str:
                 message = f"Field required ({' or '.join(choices)})"
             else:
                 message = "Input should be " + " or ".join(repr(c) for c in choices)
+                if key == "transport" and _is_sse(error.get("ctx", {}).get("tag")):
+                    message += (
+                        ". 'http' is Streamable HTTP; the old HTTP+SSE transport"
+                        " is not supported"
+                    )
         where = _format_loc(loc)
         lines.append(f"  {where}: {message}" if where else f"  {message}")
     return "\n".join(lines)
+
+
+def _is_sse(value: object) -> bool:
+    return isinstance(value, str) and value.strip().lower() == "sse"
 
 
 def _without_union_tag(loc: tuple[int | str, ...]) -> tuple[int | str, ...]:
