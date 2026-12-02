@@ -34,7 +34,7 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `suite` | string | The suite whose checks the trace was held against. For a run, its `name` in `evals` of `mcph.yaml`; for a recorded trace, the name or the path of the suite file as it was given. Missing when the trace was held against none. |
 | `task` | string | The task whose expectations the trace was held against. Missing when there was none. |
 | `cell` | string | The `id` of the cell that the run was made in (see `cells`; with the `suite` of this result it tells the cell). Missing for a recorded trace. |
-| `repeat` | integer | Which of the runs of the task in the cell this is, from 1: a suite may repeat its tasks (`repeat`). Missing for a recorded trace. |
+| `repeat` | integer | Which of the runs of the task in the cell this is, from 1: a task may be repeated (`repeat`, of the task or of its suite). Missing for a recorded trace. |
 | `passed` | boolean | No check of this trace failed. |
 | `counts` | object | How many checks ended each way: `passed`, `failed`, `skipped`, `off`. |
 | `settings` | object | What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found. |
@@ -43,7 +43,7 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 
 ### An outcome
 
-The runs of one task of a suite in one cell of it. A task is run `repeat` times, because an agent does not do the same thing every time (see [Evaluating a server](eval-suites.md#repeats-pass-rate-and-passk)); a task that is run once has an outcome of one run.
+The runs of one task of a suite in one cell of it. A task is run `repeat` times (its own, or its suite's: the tasks of a suite may be run a different number of times), because an agent does not do the same thing every time (see [Evaluating a server](eval-suites.md#repeats-pass-rate-and-passk)); a task that is run once has an outcome of one run.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -54,7 +54,7 @@ The runs of one task of a suite in one cell of it. A task is run `repeat` times,
 | `runs_passed` | integer | How many of the runs passed: none of their checks failed. |
 | `pass_rate` | number | `runs_passed` / `runs`. |
 | `pass_k` | boolean | Pass^k: every one of the `runs` passed, which says that the agent does the task reliably and not only sometimes. |
-| `required` | number | The pass rate that the suite asks for (`pass_rate` of the suite; by default 1, every run). |
+| `required` | number | The pass rate that the task asks for (its `pass_rate`, or that of its suite; by default 1, every run). |
 | `passed` | boolean | `pass_rate` reaches `required`. |
 
 ### A cell

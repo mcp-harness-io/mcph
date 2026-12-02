@@ -419,12 +419,12 @@ def test_the_schema_has_the_cells_and_the_suite_and_the_cell_of_a_trace():
 # --- the runs of a task that is repeated -------------------------------------------------------------------------------------------------------------
 
 
-def repeated(passes: list[bool], required: float = 1.0, **cell_options):
+def repeated(passes: list[bool], required: float = 1.0, task: str = "cancel-after-shipping", **cell_options):
     return [
         result(
             passed("a") if ok else failed("a", "x"),
             suite="order-cancellation",
-            task="cancel-after-shipping",
+            task=task,
             run=record(),
             cell=cell(suite="order-cancellation", **cell_options),
             repetition=Repetition(number, len(passes), required),
@@ -450,6 +450,19 @@ def test_a_result_says_which_run_of_its_task_it_is_and_the_outcome_what_the_runs
             "passed": True,
         }
     ]
+
+
+def test_the_tasks_of_a_suite_have_each_the_runs_and_the_pass_rate_that_were_asked_for_it():
+    report = written(
+        *repeated([True, False, True, True, True], required=0.8),
+        *repeated([True], required=1.0, task="cancel-before-shipping"),
+    )
+
+    assert [(o["task"], o["runs"], o["runs_passed"], o["required"], o["passed"]) for o in report["outcomes"]] == [
+        ("cancel-after-shipping", 5, 4, 0.8, True),
+        ("cancel-before-shipping", 1, 1, 1.0, True),
+    ]
+    assert [(r["task"], r["repeat"]) for r in report["results"]] == [("cancel-after-shipping", n) for n in range(1, 6)] + [("cancel-before-shipping", 1)]
 
 
 def test_every_task_in_every_cell_has_an_outcome():

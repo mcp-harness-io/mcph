@@ -38,7 +38,12 @@ def config_of(tmp_path, *names: str, **suites: dict) -> Config:
 
 
 def tasks(*ids: str) -> list[dict]:
-    return [{"id": task_id, "prompt": f"prompt of {task_id}"} for task_id in ids]
+    return [task_with(task_id) for task_id in ids]
+
+
+def task_with(task_id: str, **fields) -> dict:
+    """A task as ``tasks`` makes it, with these keys of its own on top."""
+    return {"id": task_id, "prompt": f"prompt of {task_id}", **fields}
 
 
 def plan_of(config: Config, *names: str, **flags):
@@ -324,6 +329,65 @@ def test_every_suite_has_the_repeats_and_the_pass_rate_of_its_own(tmp_path, agen
     ]
 
 
+def test_a_task_is_run_as_often_as_it_says_itself_and_the_others_as_often_as_the_suite_says(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        s={
+            "runners": {"a": COMMAND, "b": COMMAND},
+            "matrix": {"runner": ["a", "b"]},
+            "repeat": 3,
+            "tasks": [task_with("x"), task_with("y", repeat=1), task_with("z", repeat=5)],
+        },
+    )
+
+    plan = plan_of(config)
+
+    one_cell = [("x", index, 3) for index in (1, 2, 3)] + [("y", 1, 1)] + [("z", index, 5) for index in (1, 2, 3, 4, 5)]
+    assert [(run.cell.id, run.task.id, run.repetition.index, run.repetition.of) for run in plan.runs] == [
+        (cell, *run) for cell in ("a/orders", "b/orders") for run in one_cell
+    ]
+
+
+def test_a_task_that_is_not_repeated_by_its_suite_can_ask_to_be(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": [task_with("x"), task_with("y", repeat=2)]})
+
+    assert [(run.task.id, run.repetition.of) for run in plan_of(config).runs] == [("x", 1), ("y", 2), ("y", 2)]
+
+
+def test_a_task_asks_for_a_pass_rate_of_its_own_and_the_others_have_the_one_of_the_suite(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        s={
+            "runners": {"a": COMMAND},
+            "repeat": 2,
+            "pass_rate": 0.5,
+            "tasks": [task_with("x", pass_rate=1), task_with("y", pass_rate=0.9), task_with("z")],
+        },
+    )
+
+    plan = plan_of(config)
+
+    # `x` asks for what is the default of a suite as well, and has it though its suite asks for less
+    assert {run.task.id: run.repetition.required for run in plan.runs} == {"x": 1.0, "y": 0.9, "z": 0.5}
+
+
+def test_the_repeats_of_the_command_line_replace_those_of_the_tasks_as_well(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        s={"runners": {"a": COMMAND}, "repeat": 4, "tasks": [task_with("x", repeat=1), task_with("y", repeat=6), task_with("z")]},
+    )
+
+    plan = plan_of(config, repeat=2)
+
+    assert [(run.task.id, run.repetition.of) for run in plan.runs] == [(task, 2) for task in "xxyyzz"]
+
+
+def test_the_pass_rate_of_a_task_stays_when_the_repeats_are_chosen_on_the_command_line(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": [task_with("x", pass_rate=0.5)]})
+
+    assert {run.repetition.required for run in plan_of(config, repeat=2).runs} == {0.5}
+
+
 def test_the_command_of_a_run_has_its_placeholders_still_in_it(tmp_path, agent_on_path):
     config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
 
@@ -464,6 +528,26 @@ def test_the_repeats_are_said_in_the_description_when_there_are_any_and_every_ru
     assert plan_of(config).describe() == "13 runs: one: 2 cells (a/orders, b/orders) x 2 tasks x 3 repeats; two: 1 cell (c/orders) x 1 task"
 
 
+@pytest.mark.parametrize(
+    ("repeats", "said"),
+    [((1, 5), " x 1 to 5 repeats"), ((2, 5), " x 2 to 5 repeats"), ((3, 3), " x 3 repeats"), ((1, 1), "")],
+)
+def test_tasks_that_are_repeated_unlike_are_said_to_have_the_fewest_to_the_most_repeats(tmp_path, agent_on_path, repeats, said):
+    tasks_of_s = [task_with("x", repeat=repeats[0]), task_with("y", repeat=repeats[1])]
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks_of_s})
+
+    assert plan_of(config).describe() == f"{sum(repeats)} runs: s: 1 cell (a/orders) x 2 tasks{said}"
+
+
+def test_a_task_that_does_not_repeat_itself_next_to_ones_that_do_it_for_the_suite_is_said_the_same_way(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        s={"runners": {"a": COMMAND, "b": COMMAND}, "matrix": {"runner": ["a", "b"]}, "repeat": 3, "tasks": [task_with("x"), task_with("y", repeat=1)]},
+    )
+
+    assert plan_of(config).describe() == "8 runs: s: 2 cells (a/orders, b/orders) x 2 tasks x 1 to 3 repeats"
+
+
 def test_a_task_that_is_repeated_once_is_not_said_to_repeat(tmp_path, agent_on_path):
     config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "repeat": 1, "tasks": tasks("x")})
 
@@ -474,6 +558,13 @@ def test_the_cost_that_is_said_before_the_runs_counts_the_repeats(tmp_path, agen
     config = config_of(tmp_path, s={"runners": {"c": {"preset": "claude", "max_budget_usd": 0.5}}, "repeat": 4, "tasks": tasks("x", "y")})
 
     assert plan_of(config).describe().endswith("; the runs of claude cost at most $4.00")  # 8 runs of 0.5
+
+
+def test_the_cost_that_is_said_before_the_runs_counts_the_runs_of_each_task(tmp_path, agent_on_path):
+    runner = {"c": {"preset": "claude", "max_budget_usd": 0.5}}
+    config = config_of(tmp_path, s={"runners": runner, "tasks": [task_with("x", repeat=1), task_with("y", repeat=3)]})
+
+    assert plan_of(config).describe().endswith("; the runs of claude cost at most $2.00")  # 4 runs of 0.5
 
 
 def test_one_run_is_one_run_and_the_description_is_not_plural(tmp_path, agent_on_path):

@@ -68,6 +68,23 @@ def test_the_pass_rate_that_a_suite_asks_for_is_the_one_of_its_results():
     assert outcome.required == 0.5
 
 
+def test_the_tasks_of_one_suite_may_ask_for_other_pass_rates_and_each_outcome_has_its_own():
+    results = [*runs_of([True, False], task="easy", required=1.0), *runs_of([True, False], task="hard", required=0.5)]
+
+    easy, hard = outcomes(results)
+
+    assert (easy.task, easy.required, easy.passed) == ("easy", 1.0, False)
+    assert (hard.task, hard.required, hard.passed) == ("hard", 0.5, True)
+    assert run_failed(results) is True  # `easy` does not pass
+    assert run_failed(runs_of([True, False], task="hard", required=0.5)) is False
+
+
+def test_the_tasks_of_one_suite_may_be_run_a_different_number_of_times():
+    results = [*runs_of([True] * 5, task="often"), *runs_of([True], task="once")]
+
+    assert [(o.task, o.runs, o.runs_passed, o.pass_k) for o in outcomes(results)] == [("often", 5, 5, True), ("once", 1, 1, True)]
+
+
 def test_a_task_in_each_cell_is_an_outcome_of_its_own_and_so_is_a_task_in_each_suite():
     results = [
         *runs_of([True, True], runner="a"),

@@ -793,8 +793,8 @@ def eval(
         typer.Option(
             "--repeat",
             min=1,
-            help="Run every task this many times in each cell, whatever `repeat` the suites have: "
-            "an agent does not do the same thing every time.",
+            help="Run every task this many times in each cell, whatever `repeat` the tasks and the "
+            "suites have: an agent does not do the same thing every time.",
             show_default=False,
         ),
     ] = None,
@@ -827,12 +827,13 @@ def eval(
     that `evals` of mcph.yaml names (all of them when none is named), one
     after the other, and checks each session. Each suite has its own
     target, `runners` and `matrix` of runners, models and targets: every
-    task runs in each cell of it, `repeat` times when the suite says so
-    (--repeat chooses): a task passes in a cell when its pass rate, the
-    share of its runs that passed, reaches the `pass_rate` of the suite
-    (by default every run). --runner, --model and --target choose what to
-    run instead. The preset `claude` runs `claude -p` in a sandbox: with
-    the server under test and nothing else, not your own MCP servers.
+    task runs in each cell of it, `repeat` times when the task or its
+    suite says so (--repeat chooses): a task passes in a cell when its
+    pass rate, the share of its runs that passed, reaches its `pass_rate`
+    or that of its suite (by default every run). --runner, --model and
+    --target choose what to run instead. The preset `claude` runs
+    `claude -p` in a sandbox: with the server under test and nothing
+    else, not your own MCP servers.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits

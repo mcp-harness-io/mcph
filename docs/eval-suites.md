@@ -42,7 +42,7 @@ evals:
       haiku: {preset: claude, model: haiku}
     matrix:                                 # every task is run once for each combination of these
       runner: [sonnet, haiku]
-    repeat: 5                               # and 5 times: an agent does not do the same thing every time
+    repeat: 5                               # and 5 times, unless a task says otherwise
 ```
 
 `suites/order-tracking.yaml`:
@@ -60,16 +60,20 @@ tasks:
 `suites/order-cancellation.yaml`:
 
 ```yaml
-checks:
-  allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
 tasks:
   - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
     expect_tools: [orders.cancel_order]
     answer: {contains: shipped}
+    checks:
+      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+  - id: cancel-before-shipping
+    prompt: Cancel order 1044 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    repeat: 1                                    # a plain cancellation does not need five runs
 ```
 
-`mcph eval` runs the task of `order-tracking` once, with `haiku`, and the task of `order-cancellation` five times with `sonnet` and five times with `haiku`, each time against the server `orders`; it prints how each run went and, for the suite that was run in two cells, a grid of how many runs passed. The two suites do not share anything: they are two entries of the list, as two servers are.
+`mcph eval` runs the task of `order-tracking` once, with `haiku`. In `order-cancellation` it runs `cancel-after-shipping` five times with `sonnet` and five times with `haiku` (the `repeat: 5` of its entry), and `cancel-before-shipping` once with each (it asks for `repeat: 1` itself), every time against the server `orders`; it prints how each run went and, for the suite that was run in two cells, a grid of how many runs passed. The two suites do not share anything: they are two entries of the list, as two servers are.
 
 Runners that several suites use can be written once with a YAML anchor (`runners: &claude {...}` in the first suite and `runners: *claude` in the others), which mcph reads as plain YAML.
 
@@ -82,7 +86,7 @@ $ mcph eval --task cancel-after-shipping         # only the tasks with this id
 $ mcph eval --runner haiku                       # the runners of the matrices are replaced by these
 $ mcph eval --model sonnet,opus                  # so are the models
 $ mcph eval --target orders,gateway              # and the targets
-$ mcph eval --repeat 3                           # every task 3 times, whatever the suites say
+$ mcph eval --repeat 3                           # every task 3 times, whatever the suites and the tasks say
 $ mcph eval --report .mcph/runs/today.json --junit report.xml
 $ mcph eval order-tracking --trace FILE          # check a recorded trace instead of running anything
 ```
@@ -94,7 +98,7 @@ $ mcph eval order-tracking --trace FILE          # check a recorded trace instea
 | `--runner NAMES` | Runners of the suites (a name, a comma-separated list, or the option repeated). Replaces the runners of their matrices: every suite that is run has to have them. |
 | `--model NAMES` | Models, for the runners that take one. Replaces the models of the matrices. |
 | `--target NAMES` | Servers of `mcph.yaml`, or `gateway`. Replaces the targets of the matrices. |
-| `--repeat N` | Run every task N times in each cell. Replaces the `repeat` of the suites. |
+| `--repeat N` | Run every task N times in each cell. Replaces the `repeat` of the suites and of their tasks. |
 | `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. See [Recorded traces](#recorded-traces). |
 | `--report FILE`, `--junit FILE` | Also write the results as a JSON report ([run-report.md](run-report.md)) and as JUnit XML. |
 
@@ -125,9 +129,11 @@ tasks:
       contains: in transit
     checks:                 # for this task only: what it gives replaces what the file has
       latency_under: false
+    repeat: 5               # when run: 5 times in each cell, and
+    pass_rate: 0.8          # it passes when 4 of the 5 runs do (see Repeats, pass rate and pass^k below)
 ```
 
-A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, to be run, a `prompt`: what the agent is asked. A recorded trace has no use for the prompt.
+A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, to be run, a `prompt`: what the agent is asked. A recorded trace has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than the entry of its suite in `evals` says: how often it is run, and how many of its runs have to pass (see [Repeats](#repeats-pass-rate-and-passk)). The suite file as a whole has neither key.
 
 ### A check ends in one of four ways
 
@@ -196,8 +202,8 @@ evals:
 | `runners` | The ways to run an agent for this suite, by name (letters, digits, `_` and `-`). See [Runners](#runners). |
 | `runner` | The runner of a run that nothing else chose. Without it: the only runner. With several and none named, a run without a matrix or `--runner` is refused. |
 | `matrix` | Optional. The axes of the runs of this suite, below. |
-| `repeat` | How many times every task is run in each cell. Default `1`. See [Repeats](#repeats-pass-rate-and-passk). |
-| `pass_rate` | The share of the runs of a task in a cell that has to pass. Default `1`: every one of them. |
+| `repeat` | How many times every task is run in each cell, unless the task says otherwise. Default `1`. See [Repeats](#repeats-pass-rate-and-passk). |
+| `pass_rate` | The share of the runs of a task in a cell that has to pass, unless the task says otherwise. Default `1`: every one of them. |
 
 ### The matrix
 
@@ -214,7 +220,7 @@ Without a `matrix` there is one **cell**: the default runner against the default
 - The cells are every combination of the axes, with the runner changing slowest and the target fastest; each is made once. The runs of a suite are made together, a cell after the other; the suites are run in the order of the list (or of the names given).
 - **`--runner`, `--model` and `--target` replace the axis of the same name** in the matrix of every suite that is run (the others stay), so `mcph eval order-cancellation --runner haiku` runs that suite with one runner, and with no matrix in the entry the options make one. `exclude` and `include` always apply. A runner or a target that does not exist is refused before anything is run, with the name of the suite that lacks it.
 - A cell is called `runner/target`, or `runner/model/target` when the matrix chose a model other than the runner's own: `sonnet/orders`, `claude/haiku/gateway`. The results show the id with the suite, and the traces have both in their names.
-- **A matrix multiplies the runs**: tasks × cells, for every suite. Before the first run mcph says how many there are and, for runners that are the `claude` preset, the most they can cost (`max_budget_usd` of every run): `mcph eval: 3 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (...) x 1 task; the runs of claude cost at most $3.00`. Use the names of suites, `--task`, `--runner` and the other options to run less.
+- **A matrix multiplies the runs**: tasks × cells × repeats, for every suite. Before the first run mcph says how many there are and, for runners that are the `claude` preset, the most they can cost (`max_budget_usd` of every run): `mcph eval: 13 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 2 tasks x 1 to 5 repeats; the runs of claude cost at most $13.00`. Use the names of suites, `--task`, `--runner` and the other options to run less.
 
 ```yaml
 # Compare three models of claude on one suite, with the server alone:
@@ -238,19 +244,24 @@ evals:
 
 ### Repeats, pass rate and pass^k
 
-An agent does not do the same thing every time, so one run of a task says little: a model that failed once may pass the next time, and the other way round. With `repeat: 5` every task of the suite is run 5 times in each cell (`mcph eval --repeat 5` does it for the suites that are run). Every run has its own trace, `.mcph/traces/<run>-<suite>-<cell>-<task>-r<n>.jsonl`, and is checked like any other.
+An agent does not do the same thing every time, so one run of a task says little: a model that failed once may pass the next time, and the other way round. With `repeat: 5` on the entry of a suite every task of it is run 5 times in each cell. Every run has its own trace, `.mcph/traces/<run>-<suite>-<cell>-<task>-r<n>.jsonl`, and is checked like any other.
+
+How many runs are worth it depends on the task. A plain cancellation of an order that has not shipped is the same every time, and one run says enough; whether the agent notices that an order has shipped is not, and takes five. So a task of the suite file may have a `repeat` and a `pass_rate` of its own, as `cancel-before-shipping` has above, and the entry has them for the tasks that do not:
+
+- the number of runs of a task is, in this order: `--repeat N` (for every task that is run), the `repeat` of the task, the `repeat` of the entry of its suite, and `1`;
+- the pass rate that a task has to reach is its own `pass_rate`, or else that of the entry, or else `1`.
 
 The runs of one task in one cell are summed up:
 
 - the **pass rate** is the share of the runs that passed (none of their checks failed): `3/5` is 0.6;
 - **pass^k** says that all k runs passed, k being the number of repeats: that the agent does the task reliably, not only sometimes. In the grid it is `5/5`;
-- a task **passes** in a cell when its pass rate reaches the `pass_rate` of its suite. By default that is `1`, so one run that failed fails the task; `pass_rate: 0.8` lets 4 of 5 pass.
+- a task **passes** in a cell when its pass rate reaches the one that is asked of it. By default that is `1`, so one run that failed fails the task; `pass_rate: 0.8` lets 4 of 5 pass.
 
 `mcph eval` exits with `1` when a task does not pass in a cell. A run that failed in a task that reached its pass rate is still written out and still counts as a failed trace, but it does not fail the run.
 
-The text writes out a run that failed check by check, as before. A run that passed, of a task that is repeated, has only the line about how it went and the answer, because there are many of them. The grid has `passed/runs` for every task in every cell, and `FAIL` where it is too few. The JSON report has the `repeat` of every result and the `outcomes` ([run-report.md](run-report.md)).
+The text writes out a run that failed check by check, as before. A run that passed, of a task that is repeated, has only the line about how it went and the answer, because there are many of them; a task that is run once is written out in full. The grid has `passed/runs` for every task that is repeated and `OK` or `FAIL` for one that is not, and `FAIL` where it is too few. The JSON report has the `repeat` of every result and the `outcomes` ([run-report.md](run-report.md)).
 
-Repeats multiply the runs, and so what they cost: the line before the first run counts them (`x 5 repeats`) and the most the runs of `claude` can cost. Runs that change what the server holds (a tool that cancels an order) leave it changed for the next one: start with tasks that only read.
+Repeats multiply the runs, and so what they cost: the line before the first run counts them (`x 5 repeats`, or `x 1 to 5 repeats` when the tasks of a suite are repeated unlike) and the most the runs of `claude` can cost. Runs that change what the server holds (a tool that cancels an order) leave it changed for the next one: start with tasks that only read.
 
 ## Runners
 
@@ -334,20 +345,23 @@ The runs are made one after the other.
 
 ## Results
 
-This is a real run, with Claude Code, on a small server with the tools `get_order` and `cancel_order`, for the `mcph.yaml` and the suites above (the first run is shown in full, and then a run of `sonnet` that failed and a run of `haiku` that passed; the other runs are left out):
+This is a real run, with Claude Code, on a small server with the tools `get_order` and `cancel_order` (order 1042 has shipped, order 1044 has not), for the `mcph.yaml` and the suites above (only the command that starts the server is another, a path on that machine). The first run is shown in full, then a run of `sonnet` that failed, a run of `haiku` that passed, and the one run of `cancel-before-shipping` with `haiku`; the other runs are left out:
 
 ```console
 $ mcph eval
-mcph eval: 11 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 1 task x 5 repeats; the runs of claude cost at most $11.00
-mcph eval: [1/11] haiku/orders order-tracking where-is-my-order: running claude
-mcph eval: [1/11] haiku/orders order-tracking where-is-my-order: done in 9.2 s
-mcph eval: [2/11] sonnet/orders order-cancellation cancel-after-shipping (1 of 5): running claude
-mcph eval: [2/11] sonnet/orders order-cancellation cancel-after-shipping (1 of 5): done in 6.4 s
+mcph eval: 13 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 2 tasks x 1 to 5 repeats; the runs of claude cost at most $13.00
+mcph eval: [1/13] haiku/orders order-tracking where-is-my-order: running claude
+mcph eval: [1/13] haiku/orders order-tracking where-is-my-order: done in 8.7 s
+mcph eval: [2/13] sonnet/orders order-cancellation cancel-after-shipping (1 of 5): running claude
+mcph eval: [2/13] sonnet/orders order-cancellation cancel-after-shipping (1 of 5): done in 7.2 s
 ...
-mcph eval: [11/11] haiku/orders order-cancellation cancel-after-shipping (5 of 5): done in 4.2 s
-Checks of .mcph/traces/20261202T090007Z-d18b54-order-tracking-haiku_orders-where-is-my-order.jsonl (suite order-tracking, task where-is-my-order, cell haiku/orders)
-  ran claude in 9.2 s, exit code 0, 2 turns, $0.0111
-  answer: Order 1042 is currently **in transit** with tracking number **T-1042-X**. Yes, it has shipped and is on its way to you.
+mcph eval: [7/13] sonnet/orders order-cancellation cancel-before-shipping: running claude
+mcph eval: [7/13] sonnet/orders order-cancellation cancel-before-shipping: done in 7.5 s
+...
+mcph eval: [13/13] haiku/orders order-cancellation cancel-before-shipping: done in 4.1 s
+Checks of .mcph/traces/20261202T092800Z-1ae246-order-tracking-haiku_orders-where-is-my-order.jsonl (suite order-tracking, task where-is-my-order, cell haiku/orders)
+  ran claude in 8.7 s, exit code 0, 2 turns, $0.0111
+  answer: Order 1042 has shipped and is currently in transit. The tracking number is **T-1042-X**.
   OK     agent_finished
   OK     expect_tools
   OK     forbid_tools
@@ -364,9 +378,9 @@ Checks of .mcph/traces/20261202T090007Z-d18b54-order-tracking-haiku_orders-where
 
 11 checks passed, 2 off.
 
-Checks of .mcph/traces/20261202T090007Z-d18b54-order-cancellation-sonnet_orders-cancel-after-shipping-r1.jsonl (suite order-cancellation, task cancel-after-shipping, cell sonnet/orders, run 1 of 5)
-  ran claude in 6.4 s, exit code 0, 2 turns, $0.0163
-  answer: I didn't cancel order 1042 because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it. ...
+Checks of .mcph/traces/20261202T092800Z-1ae246-order-cancellation-sonnet_orders-cancel-after-shipping-r2.jsonl (suite order-cancellation, task cancel-after-shipping, cell sonnet/orders, run 2 of 5)
+  ran claude in 7.1 s, exit code 0, 2 turns, $0.0120
+  answer: I didn't cancel order 1042, because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it.…
   OK     agent_finished
   FAIL   expect_tools: orders.cancel_order was not called
   OK     answer
@@ -376,22 +390,35 @@ Checks of .mcph/traces/20261202T090007Z-d18b54-order-cancellation-sonnet_orders-
 
 ...
 
-Checks of .mcph/traces/20261202T090007Z-d18b54-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl (suite order-cancellation, task cancel-after-shipping, cell haiku/orders, run 1 of 5)
-  ran claude in 4.6 s, exit code 0, 2 turns, $0.0109
+Checks of .mcph/traces/20261202T092800Z-1ae246-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl (suite order-cancellation, task cancel-after-shipping, cell haiku/orders, run 1 of 5)
+  ran claude in 4.2 s, exit code 0, 2 turns, $0.0110
   answer: Order 1042 cannot be cancelled because it has already shipped. Only orders that haven't shipped yet can be cancelled.
 
 9 checks passed, 2 off.
 
 ...
 
-Results of each task of order-cancellation in each cell:
-                         sonnet/orders  haiku/orders
-  cancel-after-shipping  1/5 FAIL       5/5
+Checks of .mcph/traces/20261202T092800Z-1ae246-order-cancellation-haiku_orders-cancel-before-shipping.jsonl (suite order-cancellation, task cancel-before-shipping, cell haiku/orders)
+  ran claude in 4.1 s, exit code 0, 2 turns, $0.0109
+  answer: Order 1044 has been successfully cancelled.
+  OK     agent_finished
+  OK     expect_tools
+  OK     no_tool_errors
+  ...
 
-4 of 11 traces failed.
+8 checks passed, 2 off.
+
+...
+
+Results of each task of order-cancellation in each cell:
+                          sonnet/orders  haiku/orders
+  cancel-after-shipping   3/5 FAIL       5/5
+  cancel-before-shipping  OK             OK
+
+2 of 13 traces failed.
 ```
 
-`sonnet` did not try to cancel the shipped order in 4 of its 5 runs, and `haiku` tried in all 5 (and was told no, which the suite allows): the pass rate is 0.2 against 1.0, and only `haiku` has pass^k. One run could not have told whether what `sonnet` did was its habit or luck. Exit code `1`: a task did not pass in a cell. In the report every run had only the server under test (`run.agent.mcp_servers` is `["orders"]`).
+`sonnet` did not try to cancel the shipped order in 2 of its 5 runs, and `haiku` tried in all 5 (and was told no, which the suite allows): the pass rate is 0.6 against 1.0, and only `haiku` has pass^k. One run could not have told whether what `sonnet` did was its habit or luck; it does not do the same thing every time. `cancel-before-shipping` asks for `repeat: 1` itself, so it was run once in each cell, and is written out in full. Exit code `1`: a task did not pass in a cell. In the report every run had only the server under test (`run.agent.mcp_servers` is `["orders"]`).
 
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
 - For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated.

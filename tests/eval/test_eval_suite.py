@@ -369,6 +369,47 @@ def test_a_task_has_a_prompt_that_is_not_empty(tmp_path):
     assert "tasks[0].prompt: String should have at least 1 character" in problem_with(tmp_path, "tasks: [{id: a, prompt: ''}]\n")
 
 
+# --- how often a task is run ---------------------------------------------------------------------------------------------------------
+
+
+def test_a_task_may_say_how_often_it_is_run_and_how_many_of_its_runs_have_to_pass(tmp_path):
+    asking, silent = loaded(tmp_path, "tasks: [{id: a, repeat: 5, pass_rate: 0.8}, {id: b}]\n").tasks
+
+    assert (asking.repeat, asking.pass_rate) == (5, 0.8)
+    assert (silent.repeat, silent.pass_rate) == (None, None)  # then the entry of its suite says
+
+
+@pytest.mark.parametrize("given", ["0", "-1", "1.5", "many", "[]"])
+def test_the_repeats_of_a_task_are_a_whole_number_from_1(tmp_path, given):
+    message = problem_with(tmp_path, f"tasks: [{{id: a, repeat: {given}}}]\n")
+
+    assert "tasks[0].repeat" in message and "Extra inputs" not in message
+
+
+@pytest.mark.parametrize("given", ["0", "-0.5", "1.1", "2", "most"])
+def test_the_pass_rate_of_a_task_is_a_number_above_0_and_at_most_1(tmp_path, given):
+    message = problem_with(tmp_path, f"tasks: [{{id: a, pass_rate: {given}}}]\n")
+
+    assert "tasks[0].pass_rate" in message and "Extra inputs" not in message
+
+
+@pytest.mark.parametrize("given", ["1", "0.5", "0.01", "1.0"])
+def test_a_pass_rate_of_a_task_in_that_range_is_read(tmp_path, given):
+    assert loaded(tmp_path, f"tasks: [{{id: a, pass_rate: {given}}}]\n").tasks[0].pass_rate == float(given)
+
+
+@pytest.mark.parametrize("key", ["repeat", "pass_rate"])
+def test_the_suite_as_a_whole_has_no_repeats_and_the_error_says_where_they_are(tmp_path, key):
+    message = problem_with(tmp_path, f"{key}: 1\ntasks: []\n")
+
+    assert f"{key}: not a key of the suite as a whole: a task has it for itself" in message
+    assert "the entry of the suite in `evals:` of mcph.yaml has it for every task" in message and "docs/eval-suites.md" in message
+
+
+def test_both_keys_that_are_misplaced_in_the_suite_are_named(tmp_path):
+    assert "repeat, pass_rate: not a key of the suite as a whole" in problem_with(tmp_path, "repeat: 2\npass_rate: 0.5\n")
+
+
 def test_the_agent_finishing_is_a_check_that_is_on_unless_it_is_switched_off(tmp_path):
     assert CheckSettings().agent_finished is True
     assert loaded(tmp_path, "checks: {agent_finished: false}\n").checks.agent_finished is False

@@ -120,10 +120,12 @@ class Plan:
         parts = []
         for name, runs in by_suite.items():
             cells = list(dict.fromkeys(run.cell for run in runs))
-            repeats = runs[0].repetition.of
-            tasks = len(runs) // len(cells) // repeats
+            tasks = len({run.task.id for run in runs})
+            fewest, most = min(run.repetition.of for run in runs), max(run.repetition.of for run in runs)
             part = f"{name}: {plural(len(cells), 'cell')} ({', '.join(cell.id for cell in cells)}) x {plural(tasks, 'task')}"
-            parts.append(part + (f" x {plural(repeats, 'repeat')}" if repeats > 1 else ""))
+            if most > 1:  # the tasks of a suite need not be repeated alike
+                part += f" x {fewest} to {most} repeats" if fewest < most else f" x {plural(most, 'repeat')}"
+            parts.append(part)
         text = f"{plural(len(self.runs), 'run')}: " + "; ".join(parts)
         cap = sum(run.cell.settings.max_budget_usd for run in self.runs if run.cell.settings.preset == "claude")
         return text + (f"; the runs of claude cost at most ${cap:.2f}" if cap else "")
@@ -142,10 +144,11 @@ def plan_run(
     """The runs for every task of ``suites`` (or the one named) in every cell of the matrix of each.
 
     ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite, and ``repeat``
-    the number of times that a task is run. Raises :class:`EvalError` when a suite file cannot be read,
-    there is nothing to run, a task has no prompt, a runner cannot work (its program is not on this
-    machine, or it wants a model that nothing gives it), or a target cannot be had. Nothing has been
-    started then.
+    the number of times that every task is run, whatever the task and its suite say (otherwise a task is
+    run as often as it says itself, or as its suite does). Raises :class:`EvalError` when a suite file
+    cannot be read, there is nothing to run, a task has no prompt, a runner cannot work (its program is
+    not on this machine, or it wants a model that nothing gives it), or a target cannot be had. Nothing
+    has been started then.
     """
     servers = [server.name for server in config.servers]
     planned: list[tuple[SuiteFile, list[Cell], SuiteConfig]] = []
@@ -168,10 +171,11 @@ def plan_run(
     needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
     runs = []
     for suite, cells, entry in planned:
-        times = repeat or entry.repeat
         for cell in cells:
             for task in tasks_of[suite.name]:
-                runs += [Run(cell, suite, task, commands[cell], Repetition(index, times, entry.pass_rate)) for index in range(1, times + 1)]
+                times = repeat or task.repeat or entry.repeat
+                required = entry.pass_rate if task.pass_rate is None else task.pass_rate
+                runs += [Run(cell, suite, task, commands[cell], Repetition(index, times, required)) for index in range(1, times + 1)]
     return Plan(tuple(runs), needed)
 
 

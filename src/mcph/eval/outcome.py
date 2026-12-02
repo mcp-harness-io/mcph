@@ -1,8 +1,9 @@
 """What the runs of a task in a cell come to: how many passed, the pass rate, and pass^k.
 
-An agent does not do the same thing every time, so a suite may ask for ``repeat`` runs of each of its
-tasks. The runs of one task in one cell are an *outcome*. It passes when its pass rate, the share of the
-runs that passed (all their checks), reaches what the suite asks for (``pass_rate``, by default every run).
+An agent does not do the same thing every time, so a task may be run ``repeat`` times (the task says how
+often, or else its suite). The runs of one task in one cell are an *outcome*. It passes when its pass rate,
+the share of the runs that passed (all their checks), reaches what the task asks for (its ``pass_rate``, or
+that of its suite, by default every run).
 Pass^k says that all k runs passed, k being the number of repeats: that the agent does the task reliably,
 not only sometimes.
 """
@@ -22,14 +23,14 @@ TOLERANCE = 1e-9
 
 @dataclass(frozen=True)
 class Repetition:
-    """Which of the runs of a task in a cell a result is, and what the suite asks of the task."""
+    """Which of the runs of a task in a cell a result is, and what is asked of the task."""
 
     index: int
     """The number of the run, from 1."""
     of: int
     """How many times the task is run in the cell."""
     required: float
-    """The pass rate that the suite asks for: the share of the runs that has to pass."""
+    """The pass rate that the task asks for, or its suite: the share of the runs that has to pass."""
 
 
 @dataclass(frozen=True)

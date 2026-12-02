@@ -99,7 +99,7 @@ class OutcomeEntry(_Model):
     cell: str
     """The ``id`` of the cell, within the suite."""
     runs: int
-    """How many times the task was run in the cell (``repeat``)."""
+    """How many times the task was run in the cell (its ``repeat``, or that of its suite)."""
     runs_passed: int
     """How many of the runs passed: none of their checks failed."""
     pass_rate: float
@@ -107,7 +107,7 @@ class OutcomeEntry(_Model):
     pass_k: bool
     """Pass^k: every one of the ``runs`` passed, which says that the agent does the task reliably."""
     required: float
-    """The pass rate that the suite asks for (``pass_rate`` of the suite: by default 1, every run)."""
+    """The pass rate that the task asks for (its ``pass_rate``, or that of its suite: by default 1, every run)."""
     passed: bool
     """``pass_rate`` reaches ``required``."""
 
@@ -157,7 +157,7 @@ class RunReport(_Model):
     created: Timestamp
     """When the report was made."""
     passed: bool
-    """Every task passed in every cell that was run (its pass rate reached what its suite asks for), and no
+    """Every task passed in every cell that was run (its pass rate reached what is asked of it), and no
     check of a recorded trace failed."""
     cells: list[CellEntry] | None = None
     """The ways the tasks were run (the cells of the matrix), when mcph ran them."""

@@ -324,6 +324,17 @@ def test_a_rate_that_is_what_the_suite_asks_for_is_not_a_fail_though_a_run_faile
     assert text.endswith("1 of 5 traces failed.")  # the run that failed is still a failed trace
 
 
+def test_tasks_of_one_suite_that_are_run_a_different_number_of_times_share_a_grid():
+    text = format_results([*repeated([True] * 5), *repeated([True], task="cancel-before-shipping")])
+
+    assert text.split("\n\n")[-2] == (
+        "Results of each task of order-cancellation in each cell:\n"
+        "                          sonnet/orders\n"
+        "  cancel-after-shipping   5/5\n"
+        "  cancel-before-shipping  OK"
+    )
+
+
 def test_a_suite_that_has_a_single_cell_has_a_grid_when_its_tasks_are_repeated():
     assert "Results of each task of order-cancellation in each cell:" in format_results(repeated([True, True]))
     assert "Results of each task" not in format_results(repeated([True]))  # one cell, one run: nothing to compare
