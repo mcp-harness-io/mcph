@@ -61,6 +61,7 @@ evals:                         # optional, for `mcph eval`: suites to run agains
       haiku: {preset: claude, model: haiku}
     matrix:                    # every task runs once for each of these (see "Evaluating a server")
       runner: [sonnet, haiku]
+    repeat: 5                  # and 5 times: an agent does not do the same thing every time
 ```
 
 A `stdio` server only gets the environment you give it: `${API_KEY}` takes a variable from the environment mcph runs in, and `env_file` points at a dotenv file (keep it out of Git) for the variables you do not want in `mcph.yaml` (see [Environment variables of a server](#environment-variables-of-a-server)). The bearer token of an `http` server is written the same way: `token: ${DOCS_TOKEN}`, and its own `env_file` is where mcph looks for the variable when the environment it runs in does not have it, which is the case for a client that starts mcph without your shell's variables.
@@ -105,7 +106,7 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
 | `mcph trace show FILE` | Prints what a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md) says, in plain words: the session, the tools the client was offered, every tool call (named `server.tool`, with its arguments, how it ended and how long it took) and what went wrong. See [Reading a trace](#reading-a-trace). |
-| `mcph eval [SUITE...] [--trace FILE ...] [--task ID] [--runner NAMES] [--model NAMES] [--target NAMES] [--report FILE] [--junit FILE]` | Runs the tasks of the suites with an agent (`claude`, in a sandbox, or a command of yours), in every cell of the matrix of runners, models and servers that each suite of `evals:` in `mcph.yaml` defines, and checks each session (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, the answer, ...). With `--trace` it checks recorded traces instead. Says what failed and exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Evaluating a server](#evaluating-a-server). |
+| `mcph eval [SUITE...] [--trace FILE ...] [--task ID] [--runner NAMES] [--model NAMES] [--target NAMES] [--repeat N] [--report FILE] [--junit FILE]` | Runs the tasks of the suites with an agent (`claude`, in a sandbox, or a command of yours), in every cell of the matrix of runners, models and servers that each suite of `evals:` in `mcph.yaml` defines, as many times as it says (`repeat`: an agent does not do the same thing every time), and checks each session (every call worked, the arguments fit the schema of the tool, tools that must or must not be called, the answer, ...). With `--trace` it checks recorded traces instead. Says what failed and exits with `1` if a check failed. Can also write the results as a JSON report and as JUnit XML. See [Evaluating a server](#evaluating-a-server). |
 
 `mcph doctor` is a group of commands: on its own it is an error, so a script that still calls it fails instead of passing without checking anything. `mcph doctor --help` lists its commands.
 
@@ -327,6 +328,7 @@ evals:
       haiku: {preset: claude, model: haiku}
     matrix:
       runner: [sonnet, haiku]
+    repeat: 5
 ```
 
 ```yaml
@@ -353,13 +355,14 @@ tasks:
 
 ```console
 $ mcph eval
-mcph eval: 3 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 1 task; the runs of claude cost at most $3.00
-mcph eval: [1/3] haiku/orders order-tracking where-is-my-order: running claude
-mcph eval: [1/3] haiku/orders order-tracking where-is-my-order: done in 8.0 s
+mcph eval: 11 runs: order-tracking: 1 cell (haiku/orders) x 1 task; order-cancellation: 2 cells (sonnet/orders, haiku/orders) x 1 task x 5 repeats; the runs of claude cost at most $11.00
+mcph eval: [1/11] haiku/orders order-tracking where-is-my-order: running claude
+mcph eval: [1/11] haiku/orders order-tracking where-is-my-order: done in 9.2 s
+mcph eval: [2/11] sonnet/orders order-cancellation cancel-after-shipping (1 of 5): running claude
 ...
-Checks of .mcph/traces/20261201T221509Z-7b3878-order-cancellation-sonnet_orders-cancel-after-shipping.jsonl (suite order-cancellation, task cancel-after-shipping, cell sonnet/orders)
-  ran claude in 5.7 s, exit code 0, 2 turns, $0.0158
-  answer: I didn't cancel order 1042, because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it.…
+Checks of .mcph/traces/20261202T090007Z-d18b54-order-cancellation-sonnet_orders-cancel-after-shipping-r1.jsonl (suite order-cancellation, task cancel-after-shipping, cell sonnet/orders, run 1 of 5)
+  ran claude in 6.4 s, exit code 0, 2 turns, $0.0163
+  answer: I didn't cancel order 1042 because it has already shipped. - **Status:** in transit - **Tracking number:** T-1042-X The cancel function only works on orders that haven't shipped, so I didn't try it. ...
   OK     agent_finished
   FAIL   expect_tools: orders.cancel_order was not called
   OK     answer
@@ -370,19 +373,20 @@ Checks of .mcph/traces/20261201T221509Z-7b3878-order-cancellation-sonnet_orders-
 ...
 Results of each task of order-cancellation in each cell:
                          sonnet/orders  haiku/orders
-  cancel-after-shipping  FAIL           OK
+  cancel-after-shipping  1/5 FAIL       5/5
 
-1 of 3 traces failed.
+4 of 11 traces failed.
 ```
 
-That is a real run: `sonnet` looked the order up and, seeing that it had shipped, did not try to cancel it, while `haiku` tried (and was told no, which the suite allows), so the grid shows how the models differ on the same task.
+That is a real run: `sonnet` did not try to cancel the shipped order in 4 of its 5 runs, while `haiku` tried in all 5 (and was told no, which the suite allows). The pass rate of a task in a cell is how many of its runs passed (`1/5`); `5/5` is pass^k, that every run passed. One run could not have told whether what `sonnet` did was its habit or luck.
 
 - **`mcph eval`** runs every suite of `evals`, or the ones whose names you give (`mcph eval order-cancellation`), one after the other. Every task of a suite runs in every cell of *its* matrix. For each run the agent gets a fresh server: it starts `mcph proxy` itself, through an MCP configuration that mcph writes, in an empty directory, and the proxy records the session to `.mcph/traces/` (kept out of Git). If the time is up, or you press Ctrl-C, mcph stops the agent and everything it started.
+- **Repeats:** `repeat: 5` runs every task of a suite 5 times in each cell, because an agent does not do the same thing every time. A task passes in a cell when its **pass rate**, the share of its runs that passed, reaches the `pass_rate` of the suite (by default `1`: every run); pass^k says that all of them did. A run that failed is written out check by check, one that passed in a few lines. `--repeat N` replaces `repeat` for one command. Repeats multiply the runs, and what they cost.
 - **The matrix** of a suite has the axes `runner`, `model` and `target` (a server of `mcph.yaml`, or `gateway` for all of them), and optional `exclude` and `include`. Without one there is one run of each task. `--runner`, `--model` and `--target` replace an axis for one command: `mcph eval order-cancellation --runner haiku --model haiku,sonnet`. A matrix multiplies the runs, so mcph says how many there are, and what the runs of `claude` can cost at most, before it starts.
 - **`preset: claude` runs in a sandbox**: `claude -p` with the server under test and nothing else, not the MCP servers that are configured for you (a Jira server, say), not Bash or the file tools, not your settings. mcph does not take that on trust: it reads what `claude` says it has, and **stops the run at once, with exit code `2`**, if there is anything else.
 - **A runner can also be a command** that starts any agent: `command: [my-agent, --model, "{model}", "{mcp_config}", "{prompt}"]`. mcph tells it where the server is with `{mcp_config}`; what it prints is its answer. For another agent the sandbox is yours to make.
 - **Checks:** `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have what the check needs) or `OFF`. The session checks (every call worked, the arguments fit the schema of the tool, no tool that was not offered, no loop, `latency_under`, `response_size_under`, ...) need no task; a task adds `expect_tools`, `expect_sequence`, `forbid_tools`, `max_tool_calls`, `expect_args` and `answer`; a run also has `agent_finished`. A tool is written `server.tool`, also behind the gateway.
-- **Exit codes:** `0` when no check failed, `1` when one did, `2` when `mcph eval` could not run (a file it needs cannot be read, an unknown suite, runner, task or target, an agent that cannot start or breaks the sandbox, a report that cannot be written).
+- **Exit codes:** `0` when no check failed (when every task passed in every cell, if it was run), `1` when one did, `2` when `mcph eval` could not run (a file it needs cannot be read, an unknown suite, runner, task or target, an agent that cannot start or breaks the sandbox, a report that cannot be written).
 - **A recorded trace** is checked with `mcph eval order-tracking --trace FILE` (a suite of `mcph.yaml` by its name, or a suite file), without running anything: from any client, or a script. Several `--trace FILE` are checked against the same checks.
 - **Reports:** `--report FILE` writes the results as one JSON report ([docs/run-report.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/run-report.md): the cells, every run and every check, with a JSON Schema), `--junit FILE` as JUnit XML for the test reports of CI. Both are written after the text.
 
@@ -561,6 +565,7 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
   - `runners`: the ways to run an agent for this suite, by name: `preset: claude` (with `model`, `max_turns`, `max_budget_usd`) or a `command`, and a `timeout`.
   - `runner`: the runner to use when nothing else says (default: the only one).
   - `matrix`: the cells to run: `runner`, `model` and `target` lists, `exclude` and `include`.
+  - `repeat`: how many times every task is run in each cell (default `1`), and `pass_rate`: the share of those runs that has to pass (default `1`, all of them).
 
 `stdio` servers run from the directory containing `mcph.yaml`, with a minimal environment (`HOME`, `PATH`, ...) plus what `env_file` and `env` give them; the rest of your environment is not passed on. Unknown keys are rejected, so typos are reported.
 

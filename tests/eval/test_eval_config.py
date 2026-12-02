@@ -112,6 +112,33 @@ def test_every_suite_has_its_own_target_runners_and_matrix(tmp_path):
     assert tracking.matrix is None and invoicing.matrix.runner == ["sonnet", "agent"]
 
 
+def test_a_task_is_run_once_and_has_to_pass_every_time_unless_the_suite_says_otherwise(tmp_path):
+    (suite,) = loaded(tmp_path, "").evals
+
+    assert (suite.repeat, suite.pass_rate) == (1, 1.0)
+
+
+def test_a_suite_may_repeat_its_tasks_and_ask_for_less_than_every_run_to_pass(tmp_path):
+    (suite,) = loaded(tmp_path, "repeat: 5\npass_rate: 0.8\n").evals
+
+    assert (suite.repeat, suite.pass_rate) == (5, 0.8)
+
+
+@pytest.mark.parametrize("given", ["0", "-1", "1.5", "many", "[]"])
+def test_the_number_of_repeats_is_a_whole_number_from_1(tmp_path, given):
+    assert "evals[0].repeat" in problem_with(tmp_path, f"repeat: {given}\n")
+
+
+@pytest.mark.parametrize("given", ["0", "-0.5", "1.1", "2", "most"])
+def test_the_pass_rate_is_a_number_above_0_and_at_most_1(tmp_path, given):
+    assert "evals[0].pass_rate" in problem_with(tmp_path, f"pass_rate: {given}\n")
+
+
+@pytest.mark.parametrize("given", ["1", "0.5", "0.01", "1.0"])
+def test_a_pass_rate_in_that_range_is_read(tmp_path, given):
+    assert loaded(tmp_path, f"pass_rate: {given}\n").evals[0].pass_rate == float(given)
+
+
 def test_a_suite_has_to_have_a_name_and_a_path(tmp_path):
     path = tmp_path / "mcph.yaml"
     path.write_text(SERVERS + "evals:\n  - target: orders\n")

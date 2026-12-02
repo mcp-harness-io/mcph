@@ -14,9 +14,11 @@ It is a list, as ``servers`` is, and every suite has its own target, runners and
           runner: [sonnet, haiku]
           target: [orders, gateway]
           exclude: [{runner: haiku, target: gateway}]
+        repeat: 5                             # every task is run 5 times in each cell
+        pass_rate: 0.8                        # and passes when 4 of the 5 runs do (default: all of them)
 
-Only ``name`` and ``path`` are needed. Without a ``matrix`` there is one run of each task, with the
-default runner against the default target.
+Only ``name`` and ``path`` are needed. Without a ``matrix`` there is one cell, the default runner against
+the default target, and without ``repeat`` one run of each task in it.
 """
 
 from __future__ import annotations
@@ -95,6 +97,10 @@ class SuiteConfig(_Strict):
     runner: str | None = None
     """The runner to use when neither a matrix nor ``--runner`` says. Without it: the only runner."""
     matrix: Matrix | None = None
+    repeat: int = Field(default=1, ge=1)
+    """How many times every task is run in each cell: an agent does not do the same thing every time."""
+    pass_rate: float = Field(default=1.0, gt=0, le=1)
+    """The share of the runs of a task in a cell that has to pass: by default every one of them."""
 
     @field_validator("name")
     @classmethod

@@ -268,6 +268,62 @@ def test_a_runner_that_a_suite_has_not_is_an_error_that_names_the_suite(tmp_path
         plan_of(config, runners=["a"])
 
 
+def test_a_task_is_run_as_many_times_as_the_suite_says_one_run_after_the_other_in_each_cell(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        s={"runners": {"a": COMMAND, "b": COMMAND}, "matrix": {"runner": ["a", "b"]}, "repeat": 3, "pass_rate": 0.6, "tasks": tasks("x", "y")},
+    )
+
+    plan = plan_of(config)
+
+    assert [(run.cell.id, run.task.id, run.repetition.index) for run in plan.runs] == [
+        (cell, task, index) for cell in ("a/orders", "b/orders") for task in ("x", "y") for index in (1, 2, 3)
+    ]
+    assert {(run.repetition.of, run.repetition.required) for run in plan.runs} == {(3, 0.6)}
+
+
+def test_a_task_is_run_once_without_repeat_and_has_to_pass_every_time(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
+
+    (run,) = plan_of(config).runs
+
+    assert run.repetition == live.Repetition(1, 1, 1.0)
+
+
+def test_the_repeats_of_the_command_line_replace_those_of_every_suite_that_is_run(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "repeat": 4, "tasks": tasks("x")},
+        two={"runners": {"a": COMMAND}, "tasks": tasks("x")},
+    )
+
+    plan = plan_of(config, repeat=2)
+
+    assert [(run.suite.name, run.repetition.index, run.repetition.of) for run in plan.runs] == [
+        ("one", 1, 2),
+        ("one", 2, 2),
+        ("two", 1, 2),
+        ("two", 2, 2),
+    ]
+
+
+def test_every_suite_has_the_repeats_and_the_pass_rate_of_its_own(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND}, "repeat": 3, "pass_rate": 0.5, "tasks": tasks("x")},
+        two={"runners": {"a": COMMAND}, "tasks": tasks("x")},
+    )
+
+    plan = plan_of(config)
+
+    assert [(run.suite.name, run.repetition.of, run.repetition.required) for run in plan.runs] == [
+        ("one", 3, 0.5),
+        ("one", 3, 0.5),
+        ("one", 3, 0.5),
+        ("two", 1, 1.0),
+    ]
+
+
 def test_the_command_of_a_run_has_its_placeholders_still_in_it(tmp_path, agent_on_path):
     config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
 
@@ -396,6 +452,28 @@ def test_what_is_about_to_happen_is_said_in_one_line_with_a_part_for_each_suite(
     )
 
     assert plan_of(config).describe() == "5 runs: one: 2 cells (a/orders, b/orders) x 2 tasks; two: 1 cell (c/orders) x 1 task"
+
+
+def test_the_repeats_are_said_in_the_description_when_there_are_any_and_every_run_counts(tmp_path, agent_on_path):
+    config = config_of(
+        tmp_path,
+        one={"runners": {"a": COMMAND, "b": COMMAND}, "matrix": {"runner": ["a", "b"]}, "repeat": 3, "tasks": tasks("x", "y")},
+        two={"runners": {"c": COMMAND}, "tasks": tasks("x")},
+    )
+
+    assert plan_of(config).describe() == "13 runs: one: 2 cells (a/orders, b/orders) x 2 tasks x 3 repeats; two: 1 cell (c/orders) x 1 task"
+
+
+def test_a_task_that_is_repeated_once_is_not_said_to_repeat(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "repeat": 1, "tasks": tasks("x")})
+
+    assert "repeat" not in plan_of(config).describe()
+
+
+def test_the_cost_that_is_said_before_the_runs_counts_the_repeats(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s={"runners": {"c": {"preset": "claude", "max_budget_usd": 0.5}}, "repeat": 4, "tasks": tasks("x", "y")})
+
+    assert plan_of(config).describe().endswith("; the runs of claude cost at most $4.00")  # 8 runs of 0.5
 
 
 def test_one_run_is_one_run_and_the_description_is_not_plural(tmp_path, agent_on_path):
@@ -605,6 +683,18 @@ def test_the_settings_of_the_task_apply_to_a_run_as_they_do_to_a_trace():
 
     assert suite.settings_for(suite.tasks[0]).agent_finished is True
     assert suite.checks.agent_finished is False
+
+
+def test_the_result_of_a_run_knows_which_of_the_runs_of_its_task_it_is(tmp_path, monkeypatch):
+    Stub(monkeypatch)
+    config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "repeat": 3, "pass_rate": 0.7, "tasks": tasks("t")})
+    monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(live, "TRACE_PATIENCE", 0.2)
+    plan = plan_of(config)
+
+    result = asyncio.run(live._run_task(config, plan.runs[1], plan.targets["orders"], tmp_path / "traces" / "t.jsonl"))
+
+    assert result.repetition == live.Repetition(2, 3, 0.7)
 
 
 def test_a_plan_has_the_tasks_as_they_were_in_the_suite(tmp_path, agent_on_path):

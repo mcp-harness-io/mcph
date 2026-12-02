@@ -13,6 +13,7 @@ from mcph import __version__
 from mcph.eval import (
     SCHEMA_VERSION,
     CheckSettings,
+    Repetition,
     RunReport,
     Verdict,
     build_run_report,
@@ -413,3 +414,96 @@ def test_the_schema_has_the_cells_and_the_suite_and_the_cell_of_a_trace():
     assert set(schema["$defs"]["CellEntry"]["required"]) == {"suite", "id", "runner", "target"}
     assert {"suite", "cell"} <= set(schema["$defs"]["TraceEntry"]["properties"])
     assert "cells" in schema["properties"] and "suite" not in schema["properties"]
+
+
+# --- the runs of a task that is repeated -------------------------------------------------------------------------------------------------------------
+
+
+def repeated(passes: list[bool], required: float = 1.0, **cell_options):
+    return [
+        result(
+            passed("a") if ok else failed("a", "x"),
+            suite="order-cancellation",
+            task="cancel-after-shipping",
+            run=record(),
+            cell=cell(suite="order-cancellation", **cell_options),
+            repetition=Repetition(number, len(passes), required),
+        )
+        for number, ok in enumerate(passes, start=1)
+    ]
+
+
+def test_a_result_says_which_run_of_its_task_it_is_and_the_outcome_what_the_runs_came_to():
+    report = written(*repeated([True, False, True, True, False], required=0.5, runner="sonnet"))
+
+    assert [r["repeat"] for r in report["results"]] == [1, 2, 3, 4, 5]
+    assert report["outcomes"] == [
+        {
+            "suite": "order-cancellation",
+            "task": "cancel-after-shipping",
+            "cell": "sonnet/orders",
+            "runs": 5,
+            "runs_passed": 3,
+            "pass_rate": 0.6,
+            "pass_k": False,
+            "required": 0.5,
+            "passed": True,
+        }
+    ]
+
+
+def test_every_task_in_every_cell_has_an_outcome():
+    report = written(*repeated([True, True], runner="a"), *repeated([True, False], runner="b"))
+
+    assert [(o["cell"], o["runs_passed"], o["pass_k"], o["passed"]) for o in report["outcomes"]] == [
+        ("a/orders", 2, True, True),
+        ("b/orders", 1, False, False),
+    ]
+
+
+def test_the_report_has_passed_when_every_task_passed_in_every_cell_even_if_a_run_failed_when_the_rate_asked_for_is_reached():
+    relaxed = written(*repeated([True, False, True], required=0.6))
+    strict = written(*repeated([True, False, True], required=1.0))
+
+    assert relaxed["passed"] is True and relaxed["summary"]["failed_traces"] == 1
+    assert strict["passed"] is False and strict["summary"]["failed_traces"] == 1
+
+
+def test_a_recorded_trace_has_no_repeat_and_no_outcomes_and_a_failed_check_of_it_fails_the_report():
+    report = written(result(failed("a", "x"), suite="evals/orders", task="t"))
+
+    assert "outcomes" not in report and "repeat" not in report["results"][0]
+    assert report["passed"] is False
+
+
+def test_a_run_that_is_not_repeated_has_repeat_1_and_an_outcome_of_one_run():
+    report = written(result(passed("a"), suite="s", task="t", run=record(), cell=cell(suite="s")))
+
+    assert report["results"][0]["repeat"] == 1
+    assert (report["outcomes"][0]["runs"], report["outcomes"][0]["pass_rate"], report["outcomes"][0]["required"]) == (1, 1.0, 1.0)
+
+
+def test_the_outcomes_read_back_into_what_they_were():
+    built = build_run_report(repeated([True, False, True], required=0.6, runner="sonnet"), now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    assert (read.outcomes[0].runs, read.outcomes[0].pass_rate, read.outcomes[0].passed) == (3, pytest.approx(2 / 3), True)
+    assert read.results[2].repeat == 3
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_an_outcome():
+    data = written(*repeated([True]))
+    data["outcomes"][0]["future"] = 1
+
+    assert RunReport.model_validate(data).outcomes[0].runs == 1
+
+
+def test_the_schema_has_the_outcomes_and_the_repeat_of_a_result():
+    schema = report_json_schema()
+
+    assert set(schema["$defs"]["OutcomeEntry"]["required"]) == {
+        "suite", "task", "cell", "runs", "runs_passed", "pass_rate", "pass_k", "required", "passed",
+    }
+    assert "repeat" in schema["$defs"]["TraceEntry"]["properties"] and "outcomes" in schema["properties"]

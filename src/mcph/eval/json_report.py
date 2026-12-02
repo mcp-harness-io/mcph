@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer
 from mcph import __version__
 from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Verdict
+from mcph.eval.outcome import Outcome, outcomes, run_failed
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
 
@@ -90,6 +91,27 @@ class CellEntry(_Model):
     """The model the agent was asked to use, if one was."""
 
 
+class OutcomeEntry(_Model):
+    """What the runs of one task of a suite in one cell of it came to."""
+
+    suite: str
+    task: str
+    cell: str
+    """The ``id`` of the cell, within the suite."""
+    runs: int
+    """How many times the task was run in the cell (``repeat``)."""
+    runs_passed: int
+    """How many of the runs passed: none of their checks failed."""
+    pass_rate: float
+    """``runs_passed`` / ``runs``."""
+    pass_k: bool
+    """Pass^k: every one of the ``runs`` passed, which says that the agent does the task reliably."""
+    required: float
+    """The pass rate that the suite asks for (``pass_rate`` of the suite: by default 1, every run)."""
+    passed: bool
+    """``pass_rate`` reaches ``required``."""
+
+
 class TraceEntry(_Model):
     """What the checks made of one trace."""
 
@@ -108,6 +130,8 @@ class TraceEntry(_Model):
     """The task whose expectations the trace was held against, if there was one."""
     cell: str | None = None
     """The ``id`` of the cell the run was made in (in ``cells``, with the ``suite`` of this result), when mcph ran the agent."""
+    repeat: int | None = None
+    """Which of the runs of the task in the cell this is, from 1 (there are ``runs`` of them in its outcome), when mcph ran the agent."""
     passed: bool
     """No check failed."""
     counts: Counts
@@ -133,9 +157,12 @@ class RunReport(_Model):
     created: Timestamp
     """When the report was made."""
     passed: bool
-    """No check of any trace failed."""
+    """Every task passed in every cell that was run (its pass rate reached what its suite asks for), and no
+    check of a recorded trace failed."""
     cells: list[CellEntry] | None = None
     """The ways the tasks were run (the cells of the matrix), when mcph ran them."""
+    outcomes: list[OutcomeEntry] | None = None
+    """What the runs of each task in each cell came to, when mcph ran them."""
     summary: Summary
     results: list[TraceEntry]
     """One for each trace, in the order they were given."""
@@ -157,8 +184,9 @@ def build_run_report(results: Sequence[TraceResult], *, now: datetime | None = N
     return RunReport(
         mcph_version=__version__,
         created=now or datetime.now(UTC),
-        passed=failed == 0,
+        passed=not run_failed(results),
         cells=[_cell(cell) for cell in cells] or None,
+        outcomes=[_outcome(outcome) for outcome in outcomes(results)] or None,
         summary=Summary(traces=len(results), failed_traces=failed, checks=total),
         results=[_entry(result) for result in results],
     )
@@ -182,11 +210,26 @@ def _entry(result: TraceResult) -> TraceEntry:
         suite=result.suite,
         task=result.task,
         cell=result.cell.id if result.cell is not None else None,
+        repeat=result.repetition.index if result.repetition is not None else None,
         passed=not result.failed,
         counts=_counts(result),
         settings=result.settings.model_dump(mode="json"),
         run=_run(result.run),
         checks=[_check(check) for check in result.checks],
+    )
+
+
+def _outcome(outcome: Outcome) -> OutcomeEntry:
+    return OutcomeEntry(
+        suite=outcome.suite,
+        task=outcome.task,
+        cell=outcome.cell,
+        runs=outcome.runs,
+        runs_passed=outcome.runs_passed,
+        pass_rate=outcome.pass_rate,
+        pass_k=outcome.pass_k,
+        required=outcome.required,
+        passed=outcome.passed,
     )
 
 

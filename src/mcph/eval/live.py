@@ -26,6 +26,7 @@ from mcph.eval.cell import Cell
 from mcph.eval.checks import Subject
 from mcph.eval.claude import ClaudeOutput, claude_command
 from mcph.eval.config import GATEWAY, SuiteConfig
+from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult, check_subject
 from mcph.eval.runner import PLACEHOLDERS
@@ -92,13 +93,15 @@ def chosen_suites(config: Config, names: Sequence[str]) -> list[SuiteConfig]:
 
 @dataclass(frozen=True)
 class Run:
-    """One task of one suite, to be run in one cell."""
+    """One run of one task of one suite, to be made in one cell."""
 
     cell: Cell
     suite: SuiteFile
     task: Task
     command: tuple[str, ...]
     """The command with the placeholders still in it."""
+    repetition: Repetition
+    """Which of the runs of the task in the cell this is."""
 
 
 @dataclass(frozen=True)
@@ -117,8 +120,10 @@ class Plan:
         parts = []
         for name, runs in by_suite.items():
             cells = list(dict.fromkeys(run.cell for run in runs))
-            per_cell = len(runs) // len(cells)
-            parts.append(f"{name}: {plural(len(cells), 'cell')} ({', '.join(cell.id for cell in cells)}) x {plural(per_cell, 'task')}")
+            repeats = runs[0].repetition.of
+            tasks = len(runs) // len(cells) // repeats
+            part = f"{name}: {plural(len(cells), 'cell')} ({', '.join(cell.id for cell in cells)}) x {plural(tasks, 'task')}"
+            parts.append(part + (f" x {plural(repeats, 'repeat')}" if repeats > 1 else ""))
         text = f"{plural(len(self.runs), 'run')}: " + "; ".join(parts)
         cap = sum(run.cell.settings.max_budget_usd for run in self.runs if run.cell.settings.preset == "claude")
         return text + (f"; the runs of claude cost at most ${cap:.2f}" if cap else "")
@@ -131,36 +136,43 @@ def plan_run(
     runners: Sequence[str] = (),
     models: Sequence[str] = (),
     targets: Sequence[str] = (),
+    repeat: int | None = None,
     task_id: str | None = None,
 ) -> Plan:
     """The runs for every task of ``suites`` (or the one named) in every cell of the matrix of each.
 
-    ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite. Raises
-    :class:`EvalError` when a suite file cannot be read, there is nothing to run, a task has no prompt,
-    a runner cannot work (its program is not on this machine, or it wants a model that nothing gives
-    it), or a target cannot be had. Nothing has been started then.
+    ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite, and ``repeat``
+    the number of times that a task is run. Raises :class:`EvalError` when a suite file cannot be read,
+    there is nothing to run, a task has no prompt, a runner cannot work (its program is not on this
+    machine, or it wants a model that nothing gives it), or a target cannot be had. Nothing has been
+    started then.
     """
     servers = [server.name for server in config.servers]
-    planned: list[tuple[SuiteFile, list[Cell]]] = []
+    planned: list[tuple[SuiteFile, list[Cell], SuiteConfig]] = []
     for entry in suites:
         path = config.base_dir / entry.path
         cells = entry.plan_cells(servers, runners=runners, models=models, targets=targets)
-        planned.append((SuiteFile(entry.name, path, load_suite(path)), cells))
-    tasks_of = {suite.name: [task for task in suite.suite.tasks if task_id in (None, task.id)] for suite, _ in planned}
+        planned.append((SuiteFile(entry.name, path, load_suite(path)), cells, entry))
+    tasks_of = {suite.name: [task for task in suite.suite.tasks if task_id in (None, task.id)] for suite, _, _ in planned}
     names = ", ".join(tasks_of)
     has = "has" if len(planned) == 1 else "have"
     if task_id is not None and not any(tasks_of.values()):
-        known = ", ".join(sorted({task.id for suite, _ in planned for task in suite.suite.tasks})) or "none"
+        known = ", ".join(sorted({task.id for suite, _, _ in planned for task in suite.suite.tasks})) or "none"
         raise EvalError(f"{names} {has} no task {task_id!r} (known: {known})")
     if not any(tasks_of.values()):
         raise EvalError(f"{names} {has} no tasks to run")
     if without := [f"{name}:{task.id}" for name, tasks in tasks_of.items() for task in tasks if task.prompt is None]:
         raise EvalError(f"there is nothing to ask the agent: the task {', '.join(without)} has no `prompt`")
-    cells_to_run = [cell for suite, cells in planned if tasks_of[suite.name] for cell in cells]
+    cells_to_run = [cell for suite, cells, _ in planned if tasks_of[suite.name] for cell in cells]
     commands = {cell: _command_of(cell) for cell in cells_to_run}
     needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
-    runs = tuple(Run(cell, suite, task, commands[cell]) for suite, cells in planned for cell in cells for task in tasks_of[suite.name])
-    return Plan(runs, needed)
+    runs = []
+    for suite, cells, entry in planned:
+        times = repeat or entry.repeat
+        for cell in cells:
+            for task in tasks_of[suite.name]:
+                runs += [Run(cell, suite, task, commands[cell], Repetition(index, times, entry.pass_rate)) for index in range(1, times + 1)]
+    return Plan(tuple(runs), needed)
 
 
 def _command_of(cell: Cell) -> tuple[str, ...]:
@@ -197,9 +209,11 @@ async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) 
     run_id = new_session_id()
     results = []
     for number, run in enumerate(plan.runs, start=1):
+        repeats = run.repetition.of
         label = f"[{number}/{len(plan.runs)}] {run.cell.id} {run.suite.name} {run.task.id}"
+        label += f" ({run.repetition.index} of {repeats})" if repeats > 1 else ""
         progress(f"{label}: running {Path(run.command[0]).name}")
-        name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}"
+        name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}" + (f"-r{run.repetition.index}" if repeats > 1 else "")
         result = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name))
         record = result.run
         assert record is not None
@@ -254,6 +268,7 @@ async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> Tr
         task,
         suite=run.suite.name,
         cell=run.cell,
+        repetition=run.repetition,
     )
 
 

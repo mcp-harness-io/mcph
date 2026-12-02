@@ -29,6 +29,7 @@ from mcph.eval import (
     format_results,
     format_run_report,
     load_suite,
+    run_failed,
     write_file,
 )
 from mcph.eval.live import chosen_suites, plan_run, run_plan
@@ -787,6 +788,16 @@ def eval(
             show_default=False,
         ),
     ] = None,
+    repeat: Annotated[
+        int | None,
+        typer.Option(
+            "--repeat",
+            min=1,
+            help="Run every task this many times in each cell, whatever `repeat` the suites have: "
+            "an agent does not do the same thing every time.",
+            show_default=False,
+        ),
+    ] = None,
     report: Annotated[
         Path | None,
         typer.Option(
@@ -816,21 +827,23 @@ def eval(
     that `evals` of mcph.yaml names (all of them when none is named), one
     after the other, and checks each session. Each suite has its own
     target, `runners` and `matrix` of runners, models and targets: every
-    task runs in each cell of it. --runner, --model and --target choose
-    what to run instead. The preset `claude` runs `claude -p` in a
-    sandbox: with the server under test and nothing else, not your own
-    MCP servers.
+    task runs in each cell of it, `repeat` times when the suite says so
+    (--repeat chooses): a task passes in a cell when its pass rate, the
+    share of its runs that passed, reaches the `pass_rate` of the suite
+    (by default every run). --runner, --model and --target choose what to
+    run instead. The preset `claude` runs `claude -p` in a sandbox: with
+    the server under test and nothing else, not your own MCP servers.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
-    with 0 when no check failed, 1 when one did, and 2 when it could not
-    run: a suite, a trace or mcph.yaml that cannot be read, an unknown
+    with 0 when no check failed (when every task passed in every cell, if
+    it was run), 1 when one did, and 2 when it could not run: a suite, a trace or mcph.yaml that cannot be read, an unknown
     suite, task, runner or target, an agent that cannot be started, one
     that breaks the sandbox, or a file for --report or --junit that cannot
     be written (the results are printed first).
     """
     given = list(suites or [])
-    chosen = {"--runner": runner, "--model": model, "--target": target}
+    chosen = {"--runner": runner, "--model": model, "--target": target, "--repeat": repeat}
     try:
         if trace:
             if used := [flag for flag, values in chosen.items() if values]:
@@ -849,6 +862,7 @@ def eval(
                 runners=_names(runner),
                 models=_names(model),
                 targets=_names(target),
+                repeat=repeat,
                 task_id=task,
             )
             typer.echo(f"mcph eval: {plan.describe()}", err=True)
@@ -865,7 +879,7 @@ def eval(
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
-    raise typer.Exit(1 if any(result.failed for result in results) else 0)
+    raise typer.Exit(1 if run_failed(results) else 0)
 
 
 def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str]:

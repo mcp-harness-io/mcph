@@ -4,9 +4,12 @@ import textwrap
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+import pytest
+from result_builders import cell, failed, passed, record, result
 from typer.testing import CliRunner
 
 from mcph.cli import app
+from mcph.eval import Repetition
 
 runner = CliRunner()
 
@@ -154,11 +157,19 @@ def test_a_suite_without_a_runner_cannot_run_anything_and_says_how_to_add_one(tm
     assert result.output.startswith("Error: the suite 'order-tracking' has no runner to run an agent with: add `runners:` to it in mcph.yaml")
 
 
-def test_the_choice_of_runners_models_and_targets_is_only_for_running_tasks():
-    result = eval_("--trace", GATEWAY, "--runner", "a", "--model", "m", "--target", "orders")
+def test_the_choice_of_runners_models_targets_and_repeats_is_only_for_running_tasks():
+    result = eval_("--trace", GATEWAY, "--runner", "a", "--model", "m", "--target", "orders", "--repeat", "3")
 
     assert result.exit_code == 2
-    assert result.output == "Error: --runner, --model, --target: only for running the tasks, not for checking a trace\n"
+    assert result.output == "Error: --runner, --model, --target, --repeat: only for running the tasks, not for checking a trace\n"
+
+
+@pytest.mark.parametrize("given", ["0", "-2", "many"])
+def test_a_number_of_repeats_is_a_number_from_1(tmp_path, given):
+    result = eval_("--repeat", given, config=evals_file(tmp_path))
+
+    assert result.exit_code == 2
+    assert "--repeat" in ANSI.sub("", result.output)
 
 
 def test_a_trace_is_held_against_one_suite(tmp_path):
@@ -456,7 +467,46 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
     monkeypatch.setattr(cli, "plan_run", plan_run)
     monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
 
-    result = eval_("order-tracking", "--runner", "a,b", "--runner", "c", "--model", "m", "--target", "orders", "--task", "t", config=config)
+    result = eval_("order-tracking", "--runner", "a,b", "--runner", "c", "--model", "m", "--target", "orders", "--repeat", "4", "--task", "t", config=config)
 
     assert result.exit_code == 0
-    assert planned == {"suites": ["order-tracking"], "runners": ["a", "b", "c"], "models": ["m"], "targets": ["orders"], "task_id": "t"}
+    assert planned == {
+        "suites": ["order-tracking"],
+        "runners": ["a", "b", "c"],
+        "models": ["m"],
+        "targets": ["orders"],
+        "repeat": 4,
+        "task_id": "t",
+    }
+
+
+def results_of(passes: list[bool], required: float):
+    """The results of one task run in one cell once for each of ``passes``, as mcph makes them."""
+    runs = len(passes)
+    return [
+        result(passed("a") if ok else failed("a", "x"), suite="order-tracking", task="t", run=record(), cell=cell(suite="order-tracking"), repetition=Repetition(n, runs, required))
+        for n, ok in enumerate(passes, start=1)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("passes", "required", "exit_code"),
+    [
+        ([True, True, True], 1.0, 0),
+        ([True, False, True], 1.0, 1),  # a run failed, and every one has to pass
+        ([True, False, True], 0.6, 0),  # 2 of 3 is a pass rate of 0.67, which is what was asked
+        ([True, False, False], 0.6, 1),
+        ([False], 1.0, 1),
+    ],
+)
+def test_the_exit_code_is_1_when_a_task_does_not_reach_the_pass_rate_its_suite_asks_for_in_a_cell(tmp_path, monkeypatch, passes, required, exit_code):
+    from types import SimpleNamespace
+
+    from mcph import cli
+
+    monkeypatch.setattr(cli, "plan_run", lambda *args, **options: SimpleNamespace(describe=lambda: "some runs"))
+    monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: results_of(passes, required))
+
+    result = eval_(config=evals_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n"))
+
+    assert result.exit_code == exit_code
