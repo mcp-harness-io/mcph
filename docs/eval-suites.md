@@ -5,7 +5,9 @@
 - **A suite file** says *what to check*: tasks (a prompt, and what the session has to show) and the limits of the session checks. It does not say how its tasks are run.
 - **`eval` in `mcph.yaml`** has a list of `suites`, as the top of the file has a list of `servers`, and says *how to run each one*: its file, which server the agent gets (its **target**), which agents (**runners**) there are for it, and a **matrix** of runners, models and servers. Every suite has its own, so a suite can be run with different agents, models or servers, and the results compared side by side.
 
-Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [eval in mcph.yaml](#eval-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [Printing a report](#printing-a-report-mcph-report-print) · [Comparing two runs](#comparing-two-runs-mcph-report-diff) · [Recorded traces](#recorded-traces)
+To see what an agent makes of your server with a single prompt, and no suite, use [`mcph client-test`](client-test.md): the same sandbox and checks, for one prompt.
+
+Contents: [A project](#a-project) · [Running](#running) · [The suite file](#the-suite-file) · [eval in mcph.yaml](#eval-in-mcphyaml) · [Runners](#runners) · [What mcph does for each run](#what-mcph-does-for-each-run) · [Results](#results) · [One prompt: mcph client-test](client-test.md) · [Printing a report](#printing-a-report-mcph-report-print) · [Comparing two runs](#comparing-two-runs-mcph-report-diff) · [Recorded traces](#recorded-traces)
 
 ## A project
 
