@@ -567,3 +567,13 @@ def test_the_cells_of_two_suites_are_not_the_same_even_when_their_runners_have_t
     assert (one.suite, other.suite) == ("order-tracking", "invoicing") and one.id == other.id == "sonnet/orders"
     assert one != other and (one.model, other.model) == ("sonnet", "haiku")
     assert len({one, other}) == 2
+
+
+def test_a_cell_that_is_to_be_run_has_its_runner_and_one_that_was_read_from_a_report_has_none():
+    (planned,) = section(runners={"a": PLAIN}).plan_cells(SERVER_NAMES)
+    read = Cell("s", "a", "orders", None, "a/orders")
+
+    assert planned.runner_settings is planned.settings and planned.settings.command == PLAIN["command"]
+    assert read.settings is None and read.slug == "a_orders"
+    with pytest.raises(ValueError, match=r"the cell a/orders was read from a report, which does not say how to run it"):
+        read.runner_settings

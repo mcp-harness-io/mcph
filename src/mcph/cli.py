@@ -33,6 +33,7 @@ from mcph.eval import (
     format_run_report,
     load_suite,
     read_run_report,
+    report_results,
     run_failed,
     write_file,
 )
@@ -891,6 +892,39 @@ report_app = typer.Typer(
     help="Work with the run reports that `mcph eval --report` writes.", no_args_is_help=True
 )
 app.add_typer(report_app, name="report")
+
+
+@report_app.command("print")
+def report_print(
+    file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="A run report: the file of `mcph eval --report`.",
+            show_default=False,
+        ),
+    ],
+) -> None:
+    """Print a run report as `mcph eval` printed it.
+
+    The same text, made by the same code: a block for each run (how it
+    went, what the agent answered, every check), the grid of how each
+    task did in each cell, and the count of the traces that failed. The
+    progress that `mcph eval` writes to the standard error while it runs
+    is not in a report, and is not printed.
+
+    Exits with 0 when the report could be read, whatever it says (it shows
+    the results, it does not judge them), and with 2 when it could not: a
+    file that is not a run report, or is of a version this mcph does not
+    read.
+    """
+    try:
+        results = report_results(read_run_report(file))
+    except EvalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(format_results(results))
 
 
 @report_app.command("diff")

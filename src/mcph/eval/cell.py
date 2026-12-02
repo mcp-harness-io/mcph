@@ -28,8 +28,16 @@ class Cell:
     id: str
     """``runner/target``, with the model between them when the matrix chose one: ``sonnet/orders``,
     ``claude/haiku/gateway``. It is the name of the cell within its suite."""
-    settings: Runner = field(compare=False, repr=False)
-    """The runner as the mcph.yaml defines it."""
+    settings: Runner | None = field(default=None, compare=False, repr=False)
+    """The runner as the mcph.yaml defines it. A cell that was read back from a report does not have it:
+    a report does not hold it, and a cell that is to be run always does (see ``runner_settings``)."""
+
+    @property
+    def runner_settings(self) -> Runner:
+        """The runner of a cell that is to be run. Raises ``ValueError`` for one that was read from a report."""
+        if self.settings is None:
+            raise ValueError(f"the cell {self.id} was read from a report, which does not say how to run it")
+        return self.settings
 
     @property
     def slug(self) -> str:
