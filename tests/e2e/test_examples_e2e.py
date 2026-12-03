@@ -33,7 +33,7 @@ def copy_example(name: str, tmp_path: Path) -> Path:
     of the server, so the interpreter of the tests takes its place.
     """
     folder = tmp_path / name
-    shutil.copytree(EXAMPLES / name, folder)
+    shutil.copytree(EXAMPLES / name, folder, ignore=shutil.ignore_patterns(".mcph"))  # not the traces of a run of one's own
     config = folder / "mcph.yaml"
     text = config.read_text(encoding="utf-8")
     config.write_text(text.replace("command: python\n", f"command: {sys.executable}\n"), encoding="utf-8")

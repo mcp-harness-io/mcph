@@ -1,0 +1,20 @@
+$ mcph client-test --model haiku --prompt "What is the capital of France?"
+mcph client-test: running claude (haiku) against orders: at most 120 s, 10 turns, $1
+Ran claude in 3.0 s, exit code 0, 1 turn, $0.0064
+
+Answer:
+  The capital of France is Paris.
+
+Trace 20261203T161152Z-fd6fb1 (.mcph/traces/20261203T161151Z-774621-client-test-claude_haiku_orders-prompt.jsonl)
+  recorded by mcph 0.5.0 (passthrough); complete: 12 messages in 1915 ms, exit code of the server 143
+  server: orders  python ../orders-server/server.py (stdio, calls itself orders-server)
+  client: claude-code 2.1.323, MCP 2026-07-28
+
+Tools offered to the client (3): get_order, list_orders, cancelOrder
+Requests of the client: server/discover 2, subscriptions/listen 1, prompts/list 1, resources/list 1, tools/list 1
+
+Tool calls: none
+
+Problems: none
+
+7 checks passed, 2 off.

@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import typer.main
 import yaml
+from typer.testing import CliRunner
 
 from mcph.cli import app
 from mcph.config import Config, load_config
@@ -32,6 +33,7 @@ SITE_PAGES = sorted(
         *(DOCS / "getting-started").glob("*.md"),
         *(DOCS / "checks").glob("*.md"),
         *(DOCS / "proxy").glob("*.md"),
+        *(DOCS / "testing").glob("*.md"),
     ]
 )
 
@@ -134,6 +136,7 @@ EXAMPLE_FOLDERS = sorted(path for path in EXAMPLES_DIR.iterdir() if path.is_dir(
 def test_there_are_examples():
     assert [path.name for path in EXAMPLE_FOLDERS] == [
         "client",
+        "client-test",
         "docs-server",
         "gateway",
         "oauth-server",
@@ -207,3 +210,30 @@ def test_the_json_examples_are_valid(body: str):
 
 def test_there_are_json_examples_to_check():
     assert len(JSON_EXAMPLES) >= 4
+
+
+def test_every_recorded_output_of_the_client_test_example_is_on_a_page():
+    folder = EXAMPLES_DIR / "client-test"
+    pages = "\n".join(page.read_text(encoding="utf-8") for page in (DOCS / "testing").glob("*.md"))
+    outputs = sorted((folder / "outputs").glob("*.txt"))
+    assert outputs
+    for output in outputs:
+        assert f'--8<-- "examples/client-test/outputs/{output.name}"' in pages, f"{output.name} is not on a page"
+        # The first line of a recorded output is the command that was run.
+        assert output.read_text(encoding="utf-8").startswith("$ mcph "), output.name
+    assert (folder / "record.sh").is_file()
+    assert (folder / "traces" / "cancel-order.jsonl").is_file()
+
+
+def test_the_recorded_trace_of_the_client_test_example_gives_the_recorded_checks(monkeypatch):
+    # The last output of the page, made again: a recorded trace held against the suite needs no client.
+    folder = EXAMPLES_DIR / "client-test"
+    monkeypatch.chdir(folder)
+
+    result = CliRunner().invoke(
+        app, ["eval", "suites/cancel.yaml", "--task", "cancel-order", "--trace", "traces/cancel-order.jsonl"]
+    )
+
+    recorded = (folder / "outputs" / "6-eval-the-trace.txt").read_text(encoding="utf-8")
+    assert result.exit_code == 0, result.output
+    assert recorded.split("\n", 1)[1] == result.output

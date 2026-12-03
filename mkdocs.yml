@@ -7,12 +7,12 @@ repo_name: mcp-harness-io/mcph
 # The reference pages that predate this site (README links to them on GitHub). They link to
 # ../README.md, which is not part of the site; take a file off this list when it moves into the nav.
 exclude_docs: |
-  client-test.md
-  eval-suites.md
-  run-report.md
-  run-report.schema.json
-  trace-event.schema.json
-  trace-format.md
+  /client-test.md
+  /eval-suites.md
+  /run-report.md
+  /run-report.schema.json
+  /trace-event.schema.json
+  /trace-format.md
 
 theme:
   name: material
@@ -79,6 +79,9 @@ nav:
   - Server Checks:
       - Running Doctor: checks/doctor.md
       - Authentication & OAuth: checks/auth.md
+  - Single-Prompt Testing:
+      - Testing with a Real Client: testing/client-test.md
+      - Client Runners: testing/runners.md
   - Proxy & Gateway:
       - Recording & Relays: proxy/proxy.md
       - Authentication Through the Proxy: proxy/auth.md

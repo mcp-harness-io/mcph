@@ -1,0 +1,28 @@
+$ mcph client-test --model haiku --max-turns 1 --prompt "Look up order 1042 and order 1044, then compare them."
+mcph client-test: running claude (haiku) against orders: at most 120 s, 1 turn, $1
+Ran claude in 3.4 s, exit code 1, 2 turns, $0.0069
+
+Answer:
+  (the agent gave no answer)
+
+Trace 20261203T161148Z-9ad475 (.mcph/traces/20261203T161147Z-0ade92-client-test-claude_haiku_orders-prompt.jsonl)
+  recorded by mcph 0.5.0 (passthrough); complete: 16 messages in 2305 ms, exit code of the server 143
+  server: orders  python ../orders-server/server.py (stdio, calls itself orders-server)
+  client: claude-code 2.1.323, MCP 2026-07-28
+
+Tools offered to the client (3): get_order, list_orders, cancelOrder
+Requests of the client: server/discover 2, subscriptions/listen 1, prompts/list 1, resources/list 1, tools/list 1, tools/call 2
+
+Tool calls (2: 2 ok):
+  seq 13  orders.get_order {"order_id":"1042"}
+          ok, 1.9 ms, 270 B: Order 1042: shipped
+  seq 15  orders.get_order {"order_id":"1044"}
+          ok, 1.1 ms, 270 B: Order 1044: shipped
+
+Problems: none
+
+Checks that failed or were skipped:
+  FAIL   agent_finished: the command exited with 1: claude ended without an answer (max_turns)
+  FAIL   agent_finished: the end of its standard error: Warning: Opus: Opus 5.5 not available — using Opus 5 for this session
+
+1 of 7 checks failed, 2 off.
