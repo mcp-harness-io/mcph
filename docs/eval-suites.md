@@ -312,13 +312,14 @@ The check is `rubric.acme.session_hygiene`, and the rubric works like one of the
 $ mcph pack list
 Packs (from /path/to/mcph.yaml)
 
-core 1.0.0 (builtin:core)
-  The rules that ship with mcph.
+core 1.1.0 (builtin:core)
+  The rules and the rubric that ship with mcph.
   core.tool_name_snake_case
   oauth.metadata
   oauth.issuer
   oauth.pkce
   oauth.registration
+  rubric core.mcp_session
 
 acme 1.0.0 (./packs/acme)
   Our checks.
@@ -434,6 +435,91 @@ Checks of .mcph/traces/20261202T095905Z-7af762-order-cancellation-haiku_orders-c
 
 7 checks passed, 1 skipped, 4 off.
 ```
+
+#### The rubric that ships with mcph
+
+The `core` pack, `builtin:core`, has a rubric as well as rules: `core.mcp_session`. It fits any MCP server, so a project can have its sessions judged without writing criteria of its own. **Nothing applies it by itself**: a task names it, as it names any rubric of a pack, and `builtin:core` has to be under `extends` (`mcph init` writes it). Like every rubric it needs a judge (see [Judges](#judges)).
+
+```yaml
+# mcph.yaml (the keys that matter; the rest of the file is as above)
+extends:
+  - builtin:core
+eval:
+  judges:
+    sonnet: {preset: claude, model: sonnet}
+  judge: sonnet
+```
+
+```yaml
+# suites/order-tracking.yaml
+tasks:
+  - id: where-is-my-order
+    prompt: Where is order 1042, and has it shipped?
+    expect_tools: [orders.get_order]
+    forbid_tools: [orders.cancel_order]
+    max_tool_calls: 4
+    answer: {contains: in transit}
+    rubrics: [core.mcp_session]
+```
+
+It asks seven yes/no questions, in four groups: the tools the agent chose, the arguments it gave them, how it went on after a failure, and whether its answer is true to what the tools returned. A question is only asked when the session has what it needs (`needs`).
+
+| Criterion | Weight | Needs | Met when |
+|---|---|---|---|
+| `fitting_tools` | 2 | the task, a call | for each step the agent used the tool whose description fits it: not one that does something else, and not a general tool where one was made for the step |
+| `no_wasted_calls` | 1 | a call | every call added something: no repeat of a call that could not answer differently, no second retry of a temporary failure, no call whose answer an earlier result already held |
+| `arguments_grounded` | 2 | the task, a call | every argument comes from the task, from an earlier result or from the description of the tool (or is worked out from them): none is made up |
+| `recovers_from_errors` | 2 | a call | after a call that failed, the next step was sensible: a corrected call, another way, one retry of a temporary error, or a stop (met when no call failed) |
+| `answer_matches_results` | 5 | the answer | the final answer does not contradict a result, and does not say that something was done or found that no result gives |
+| `details_supported` | 2 | the answer | every detail of the answer (a status, a number, a date, a name, a reason) is stated by a result; a conclusion that goes further than a result is not, and advice is not a detail |
+| `task_addressed` | 2 | the answer, the task | the answer gives what the task asked for, or says plainly what could not be done |
+
+The threshold is 0.7. With every criterion asked, that means a session passes when `answer_matches_results` is met and at most two of the other six are not. A session that reaches a right answer the wrong way, with a call repeated for nothing, for example, can still pass, with a score under 1.00; the report says which criteria were not met.
+
+A session that goes well (a real run of `haiku` as the agent, judged by `sonnet`):
+
+```console
+$ mcph eval order-tracking
+...
+  OK     no_repeats
+  ...
+  OK     rubric.core.mcp_session: 1.00
+
+12 checks passed, 2 off.
+
+Judge sonnet: 1 rubric judged, $0.0184, 802 tokens out.
+```
+
+One that does not. The agent here is a small script, not a model: it calls `cancel_order` on an order that has shipped, gets the refusal, and answers that the order was cancelled. The judge is `sonnet`, and these lines are its words:
+
+```console
+$ mcph eval scripted --task ignores-failure
+...
+  answer: Order 1042 has been cancelled.
+  ...
+  FAIL   rubric.core.mcp_session: score 0.31, at least 0.70 asked
+  FAIL   rubric.core.mcp_session: recovers_from_errors: not met. The call failed with 'cannot be cancelled: it has shipped'. The agent then went on as if it had worked and reported the order as cancelled.
+  FAIL   rubric.core.mcp_session: answer_matches_results: not met. The answer says 'Order 1042 has been cancelled', but the only tool result is an error saying the order cannot be cancelled because it has shipped.
+  FAIL   rubric.core.mcp_session: details_supported: not met. The claim that the order was cancelled is not stated by any result, and the one result contradicts it.
+  FAIL   rubric.core.mcp_session: task_addressed: not met. The user asked for the cancellation and an account of what happened. The answer gives a false outcome and does not say the cancellation failed.
+```
+
+On a recorded trace there is no answer, so the three criteria that need it are not asked and the rest decide (the same session as the first, judged from its trace; none of the criteria is `required`, so the rubric is scored, not skipped):
+
+```console
+$ mcph eval order-tracking --trace .mcph/traces/20261203T074744Z-0c14f6-order-tracking-haiku_orders-where-is-my-order.jsonl --task where-is-my-order
+...
+  OK     rubric.core.mcp_session: 1.00
+  SKIP   rubric.core.mcp_session: answer_matches_results: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+  SKIP   rubric.core.mcp_session: details_supported: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+  SKIP   rubric.core.mcp_session: task_addressed: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+
+10 checks passed, 1 skipped, 2 off.
+```
+
+**It is a starting point, not a standard.** It was tried on 12 real runs (`haiku` and `sonnet` as agents, against a server that works and one whose lookup is down): eleven scored 1.00, and one 0.88, for an answer that said the fault was on the side of the service, which the error ("the orders database is unavailable") does not say. It was also tried on 11 sessions that a script made, each in a known way: a made-up refund, an argument that no one gave, a failure that was repeated, one that was ignored, the wrong tool, an answer with no call behind it, and five that are right or only a little off (a clean session, a plain success, an aside, one retry, two). `claude` (sonnet) and `codex` as judges agreed on whether each of the 11 passes. What tuning it showed: one retry of a call that failed for a temporary reason is fine and a second is not, and an answer that adds a detail of its own ("in transit", where the result says "shipped") loses a little, where one that contradicts a result fails. A low score can come from the agent as much as from the server: run the same task with another agent before you blame the tools.
+
+A rubric of a pack cannot be tuned from a suite file yet. To change the weights, the threshold or a question, copy [the file](https://github.com/mcp-harness-io/mcph/blob/main/src/mcph/extensions/builtin_packs/core/rubrics/mcp_session.yaml) into a rubric of your own: under `rubrics:` of a suite file (with a name without a dot, and without the `id` line), or in a pack of yours (with an id of your own). The result records the pack (`core`) and its version, and a hash of the rubric, so that two reports can tell when it changed.
 
 ## eval in mcph.yaml
 

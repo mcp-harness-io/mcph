@@ -210,13 +210,16 @@ def pack_with_a_rubric(tmp_path, name="acme", rule_file=None):
         (pack / "rules.py").write_text(rule_file)
 
 
-def test_the_rubrics_of_the_packs_under_extends_are_read(tmp_path):
+def test_the_rubrics_of_the_packs_under_extends_are_read(tmp_path, core_pack):
     pack_with_a_rubric(tmp_path)
     config = config_with(tmp_path, "extends:\n  - builtin:core\n  - ./packs/acme\n")
 
     index = load_pack_rubrics(config)
 
-    assert [(r.id, r.pack, r.version, r.source) for r in index.rubrics] == [("acme.session_hygiene", "acme", "1.4.0", "./packs/acme")]
+    assert [(r.id, r.pack, r.version, r.source) for r in index.rubrics] == [
+        ("core.mcp_session", "core", core_pack.manifest.version, "builtin:core"),
+        ("acme.session_hygiene", "acme", "1.4.0", "./packs/acme"),
+    ]
 
 
 def test_a_config_without_extends_has_no_rubrics(tmp_path):

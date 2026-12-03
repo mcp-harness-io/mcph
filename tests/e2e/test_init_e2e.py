@@ -25,11 +25,11 @@ def test_a_scaffolded_config_checks_a_real_server(project):
     assert "Warning: no rules" not in result.output  # the core pack is extended
 
 
-def test_the_scaffolded_config_is_the_one_the_other_commands_read(project):
+def test_the_scaffolded_config_is_the_one_the_other_commands_read(project, core_pack):
     CliRunner().invoke(app, ["init", str(project.root)])
 
     result = project.mcph("pack", "list")
 
     assert result.exit_code == 0, result.output
     assert f"Packs (from {project.config_path})" in result.output
-    assert "core 1.0.0 (builtin:core)" in result.output
+    assert f"core {core_pack.manifest.version} (builtin:core)" in result.output

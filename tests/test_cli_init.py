@@ -153,13 +153,13 @@ def test_an_unknown_template_is_a_usage_error(tmp_path):
     assert "minimal" in plain(result.output) and "multi-server" in plain(result.output)
 
 
-def test_the_new_project_works_with_the_other_commands(tmp_path):
+def test_the_new_project_works_with_the_other_commands(tmp_path, core_pack):
     runner.invoke(app, ["init", str(tmp_path)])
 
     listed = runner.invoke(app, ["-c", str(tmp_path / "mcph.yaml"), "pack", "list"])
     rules = runner.invoke(app, ["-c", str(tmp_path / "mcph.yaml"), "doctor", "rules"])
 
-    assert listed.exit_code == 0 and "core 1.0.0 (builtin:core)" in listed.output
+    assert listed.exit_code == 0 and f"core {core_pack.manifest.version} (builtin:core)" in listed.output
     assert rules.exit_code == 0 and "core.tool_name_snake_case" in rules.output
 
 
