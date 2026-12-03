@@ -23,9 +23,9 @@ DOCS = ROOT / "docs"
 EXAMPLES_DIR = ROOT / "examples"
 CLI_PAGE = DOCS / "getting-started" / "cli.md"
 
-# Pages of the site that are written for it, found by their directory or name. The reference pages
+# Pages of the site that are written for it, found by their directory. The reference pages
 # that predate the site are not checked here.
-SITE_PAGES = sorted([DOCS / "index.md", *(DOCS / "getting-started").glob("*.md")])
+SITE_PAGES = sorted([DOCS / "index.md", *(DOCS / "getting-started").glob("*.md"), *(DOCS / "checks").glob("*.md")])
 
 # Options that every command has, or that only the program as a whole has.
 GENERIC_OPTIONS = {"--help", "--install-completion", "--show-completion"}
@@ -124,7 +124,7 @@ EXAMPLE_FOLDERS = sorted(path for path in EXAMPLES_DIR.iterdir() if path.is_dir(
 
 
 def test_there_are_examples():
-    assert [path.name for path in EXAMPLE_FOLDERS] == ["docs-server", "orders-server", "orders-with-key"]
+    assert [path.name for path in EXAMPLE_FOLDERS] == ["docs-server", "oauth-server", "orders-server", "orders-with-key"]
 
 
 @pytest.mark.parametrize("folder", EXAMPLE_FOLDERS, ids=lambda folder: folder.name)

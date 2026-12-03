@@ -146,7 +146,7 @@ orders
 
 Now the exit code is `1`, which fails a CI job. `mcph doctor rules` lists every rule with its severity, without starting a server.
 
-### No server at hand?
+### Example server
 
 [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server) is the server used on these pages, with its `mcph.yaml`. It is written in Python with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk), because that is short to read. Its last tool is named `cancelOrder` on purpose.
 
@@ -172,7 +172,7 @@ mcph doctor run
 !!! note "About the examples"
     The output on these pages was made by running `mcph` 0.5.0 against the servers of `examples/`. The start times differ from machine to machine, and a path is written as `/path/to/`.
 
-## Where to go next
+## Next steps
 
 - **[Configuration & Auth](getting-started/configuration.md):** every key of `mcph.yaml`, the two kinds of server and how to authenticate to an `http` one.
 - **[Environment & Secrets](getting-started/environment.md):** how the variables and secrets that a server needs get to it.

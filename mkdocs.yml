@@ -39,6 +39,9 @@ theme:
     - search.highlight
     - search.suggest
 
+validation:
+  anchors: warn      # a link to a #section that does not exist fails the strict build
+
 plugins:
   - search
   - mkdocstrings:
@@ -73,6 +76,9 @@ nav:
       - Configuration & Auth: getting-started/configuration.md
       - Environment & Secrets: getting-started/environment.md
       - CLI Reference: getting-started/cli.md
+  - Server Checks:
+      - Running Doctor: checks/doctor.md
+      - Authentication & OAuth: checks/auth.md
 
 extra:
   version:

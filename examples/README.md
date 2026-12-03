@@ -7,12 +7,13 @@ Small servers and the `mcph.yaml` that goes with each, to try `mcph` on. They ar
 | [`orders-server/`](orders-server) | A `stdio` server with three tools, one of them badly named. | The [quick start](https://mcp-harness-io.github.io/mcph/): `mcph doctor run` and a rule that warns. |
 | [`orders-with-key/`](orders-with-key) | The same server, which cannot start without an `API_KEY`. | Giving a server its secrets: `${NAME}` and `env_file`. |
 | [`docs-server/`](docs-server) | An `http` (Streamable HTTP) server that wants a bearer token. | `auth: {type: bearer}`, and what `doctor` says when the token is missing or wrong. |
+| [`oauth-server/`](oauth-server) | An `http` server protected by OAuth, with its own authorization server in memory. | `auth: {type: oauth}`: signing in, the OAuth checks of `doctor`, and a server that announces its issuer wrongly. |
 
-`mcph` works with a server in any language. These happen to be written in Python, with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk), because that is easy to read and to run.
+`mcph` works with a server in any language. These happen to be written in Python, with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk) (the OAuth one with FastMCP), because that is easy to read and to run.
 
 ## Run one
 
-You need `mcph` and the SDK (`docs-server` also uses `uvicorn` and `starlette`, which the SDK installs):
+You need `mcph` and the SDK (`docs-server` also uses `uvicorn` and `starlette`, which the SDK installs; `oauth-server` needs the server part of FastMCP, which comes with `pip install "mcph[gateway]"`):
 
 ```bash
 pip install mcph "mcp>=2"
