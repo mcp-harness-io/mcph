@@ -1,6 +1,6 @@
 # Printing Reports
 
-`mcph eval` prints its results once, when the runs are done. The report it writes ([Running Evals](running.md#what-mcph-writes)) holds the same, and **`mcph report print FILE` prints it again, as `mcph eval` printed it**: the same text, made by the same code. It is for reading a report later, from an artifact of CI or on another machine, without running anything and without an agent.
+`mcph eval` prints its results once, when the runs are done. The report it writes ([Running Evals](running.md#what-mcph-writes); the format is on [Run Report](../reference/run-report.md)) holds the same, and **`mcph report print FILE` prints it again, as `mcph eval` printed it**: the same text, made by the same code. It is for reading a report later, from an artifact of CI or on another machine, without running anything and without an agent.
 
 ```console
 $ mcph report print reports/base.json

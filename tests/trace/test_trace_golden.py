@@ -8,7 +8,7 @@ from mcph.trace import Message, check_trace, event_json_schema, is_complete, rea
 from trace_scenarios import SCENARIOS, Ticks, write_cut_short
 
 GOLDEN = Path(__file__).parent / "golden"
-SCHEMA_FILE = Path(__file__).parents[2] / "docs" / "trace-event.schema.json"
+SCHEMA_FILE = Path(__file__).parents[2] / "schemas" / "trace-event.schema.json"
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -129,6 +129,6 @@ def test_the_command_that_regenerates_the_schema_prints_the_checked_in_file(caps
 
 def test_the_checked_in_json_schema_is_the_one_the_models_describe():
     assert json.loads(SCHEMA_FILE.read_text()) == event_json_schema(), (
-        "docs/trace-event.schema.json is out of date: "
-        "run `uv run python -m mcph.trace > docs/trace-event.schema.json`"
+        "schemas/trace-event.schema.json is out of date: "
+        "run `uv run python -m mcph.trace > schemas/trace-event.schema.json`"
     )

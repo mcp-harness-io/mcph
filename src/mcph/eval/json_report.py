@@ -1,7 +1,7 @@
 """The run report: the results of ``mcph eval`` as one JSON file that can be read back.
 
-The format is described in ``docs/run-report.md``; these models are its source of truth, and
-``docs/run-report.schema.json`` is generated from them (``python -m mcph.eval``).
+The format is described on the Run Report page of the documentation; these models are its source of truth, and
+``schemas/run-report.schema.json`` is generated from them (``python -m mcph.eval``).
 """
 
 from __future__ import annotations

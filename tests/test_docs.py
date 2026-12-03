@@ -28,8 +28,7 @@ DOCS = ROOT / "docs"
 EXAMPLES_DIR = ROOT / "examples"
 CLI_PAGE = DOCS / "getting-started" / "cli.md"
 
-# Pages of the site that are written for it, found by their directory. The reference pages
-# that predate the site are not checked here.
+# Pages of the site, found by their directory.
 SITE_PAGES = sorted(
     [
         DOCS / "index.md",
@@ -39,6 +38,7 @@ SITE_PAGES = sorted(
         *(DOCS / "testing").glob("*.md"),
         *(DOCS / "evals").glob("*.md"),
         *(DOCS / "extending").glob("*.md"),
+        *(DOCS / "reference").glob("*.md"),
     ]
 )
 

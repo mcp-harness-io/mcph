@@ -154,7 +154,7 @@ def test_a_trace_that_does_not_say_what_the_agent_was_asked_leaves_out_what_is_a
 
 
 def test_a_session_passes_when_its_answer_agrees_with_the_results_and_at_most_two_of_the_other_six_are_not_met(core_rubric):
-    # What docs/eval-suites.md says of the weights and the threshold, with every criterion asked.
+    # What the Rubrics page says of the weights and the threshold, with every criterion asked.
     rubric = core_rubric.rubric
     others = [criterion.id for criterion in rubric.criteria if criterion.id != "answer_matches_results"]
 

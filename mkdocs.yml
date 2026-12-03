@@ -4,16 +4,6 @@ site_url: https://mcp-harness-io.github.io/mcph/
 repo_url: https://github.com/mcp-harness-io/mcph
 repo_name: mcp-harness-io/mcph
 
-# The reference pages that predate this site (README links to them on GitHub). They link to
-# ../README.md, which is not part of the site; take a file off this list when it moves into the nav.
-exclude_docs: |
-  /client-test.md
-  /eval-suites.md
-  /run-report.md
-  /run-report.schema.json
-  /trace-event.schema.json
-  /trace-format.md
-
 theme:
   name: material
   palette:
@@ -85,7 +75,7 @@ nav:
       - Authentication Through the Proxy: proxy/auth.md
       - The Gateway: proxy/gateway.md
       - Inspecting Traces: proxy/traces.md
-  - Single-Prompt Testing:
+  - Client Testing:
       - Testing with a Real Client: testing/client-test.md
       - Client Runners: testing/runners.md
   - Evals:
@@ -100,6 +90,10 @@ nav:
   - Extending:
       - Using Packs: extending/packs.md
       - Authoring Packs: extending/authoring.md
+  - Reference:
+      - Trace Format: reference/trace-format.md
+      - Run Report: reference/run-report.md
+      - Releases: https://github.com/mcp-harness-io/mcph/releases
 
 extra:
   version:

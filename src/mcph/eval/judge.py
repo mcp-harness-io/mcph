@@ -22,6 +22,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from mcph import DOCS_URL
 from mcph.eval.runner import runs_claude, runs_codex, uses, words_of
 
 JUDGE_PLACEHOLDERS = ("model",)
@@ -85,13 +86,13 @@ class Judge(BaseModel):
                 "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
                 "are configured for you, and could act on them while it reads what the agent and its tools wrote: use "
                 "`preset: claude`, which runs it with no tool at all, or add --strict-mcp-config (and see "
-                "docs/eval-suites.md for the other flags that keep a judge from having tools)"
+                f"{DOCS_URL}/evals/judges/#a-judge-has-no-tools for the other flags that keep a judge from having tools)"
             )
         if runs_codex(words) and "--ignore-user-config" not in words:
             raise ValueError(
                 "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
                 "that are configured for you, and could act on them while it reads what the agent and its tools wrote: use "
                 "`preset: codex`, which runs it with no tool at all, or add --ignore-user-config (and see "
-                "docs/eval-suites.md for the other flags that keep a judge from having tools)"
+                f"{DOCS_URL}/evals/judges/#a-judge-has-no-tools for the other flags that keep a judge from having tools)"
             )
         return self

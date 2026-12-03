@@ -1,6 +1,6 @@
 """Traces: recordings of the MCP traffic a proxy saw, in a documented format.
 
-``schema`` has the events (see ``docs/trace-format.md``), ``redact`` hides secrets,
+``schema`` has the events (see the Trace Format page of the documentation), ``redact`` hides secrets,
 ``storage`` writes and reads the files, and ``analysis`` says what a trace holds (the
 tools the client was offered, the calls it made and how each went); ``show`` prints that.
 """
