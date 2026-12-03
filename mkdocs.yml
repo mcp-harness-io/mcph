@@ -1,5 +1,5 @@
 site_name: mcph
-site_description: Diagnostics, real-client proxy, and agent evals for MCP servers
+site_description: Check MCP servers, watch a real client use them, and measure whether an agent succeeds
 site_url: https://mcp-harness-io.github.io/mcph/
 repo_url: https://github.com/mcp-harness-io/mcph
 repo_name: mcp-harness-io/mcph

@@ -4,7 +4,9 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/mcph)](https://pypi.org/project/mcph/)
 [![Coverage](https://raw.githubusercontent.com/mcp-harness-io/mcph/python-coverage-comment-action-data/badge.svg)](https://github.com/mcp-harness-io/mcph/tree/python-coverage-comment-action-data)
 
-MCP Harness: diagnostics, real-client proxy and agent evals for MCP servers.
+Check your MCP server, watch a real client use it, and measure whether an agent succeeds.
+
+**MCP Harness** is a command-line tool for developers who build MCP servers. `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar.
 
 > Early development: the commands and `mcph.yaml` may still change between 0.x releases.
 

@@ -1,6 +1,6 @@
 # mcph
 
-**MCP Harness** checks an MCP server the way a real client sees it. It tells you what is wrong with a server, records what a client and a server say to each other, and runs an agent against the server to see whether it can do its job.
+**MCP Harness** is a command-line tool for developers who build MCP servers. `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar.
 
 !!! warning "Early development"
     The commands and `mcph.yaml` may still change between 0.x releases.

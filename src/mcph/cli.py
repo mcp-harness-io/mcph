@@ -96,7 +96,7 @@ from mcph.trace.text import plural
 
 app = typer.Typer(
     name="mcph",
-    help="MCP Harness — diagnostics, real-client proxy, and agent evals for MCP servers.",
+    help="MCP Harness — diagnostics, real-client proxy, and scored agent evals for MCP servers.",
     no_args_is_help=True,
 )
 
