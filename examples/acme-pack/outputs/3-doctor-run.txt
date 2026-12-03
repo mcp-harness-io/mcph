@@ -1,0 +1,20 @@
+$ mcph doctor run
+Checking 2 servers from /path/to/examples/acme-pack/mcph.yaml
+
+orders
+  OK     started in 327 ms (orders-server, MCP 2026-07-28), 3 tools
+  WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
+  OK     acme.no_delete
+  WARN   acme.say_read_only: get_order does not say whether it is read-only
+  WARN   acme.say_read_only: list_orders does not say whether it is read-only
+  WARN   acme.say_read_only: cancelOrder does not say whether it is read-only
+  WARN   acme.describe_parameters: get_order: parameter 'order_id' has no description
+  WARN   acme.describe_parameters: list_orders: parameter 'customer' has no description
+  WARN   acme.describe_parameters: cancelOrder: parameter 'order_id' has no description
+  OK     acme.tool_count
+partner
+  ERROR  failed while connecting to http://partner.invalid/mcp: Client failed to connect: [Errno 8] nodename nor servname provided, or not known
+  SKIP   core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration, acme.no_delete, acme.say_read_only, acme.describe_parameters, acme.tool_count: mcph could not connect to the server
+  ERROR  acme.https_only: http://partner.invalid/mcp does not use https
+
+1 of 2 servers failed, 7 warnings.

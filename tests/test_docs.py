@@ -7,6 +7,7 @@ examples on the pages are real configurations: when a command or an option is ad
 
 import json
 import re
+import shlex
 import textwrap
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,6 +20,7 @@ from typer.testing import CliRunner
 
 from mcph.cli import app
 from mcph.config import Config, load_config
+from mcph.extensions import PackManifest
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -34,6 +36,7 @@ SITE_PAGES = sorted(
         *(DOCS / "checks").glob("*.md"),
         *(DOCS / "proxy").glob("*.md"),
         *(DOCS / "testing").glob("*.md"),
+        *(DOCS / "extending").glob("*.md"),
     ]
 )
 
@@ -119,6 +122,9 @@ EXAMPLES = [
 @pytest.mark.parametrize("body", EXAMPLES)
 def test_the_yaml_examples_are_valid(body: str):
     data = yaml.safe_load(body)  # every example is YAML, whole or in part
+    if isinstance(data, dict) and "version" in data and "name" in data:
+        PackManifest.model_validate(data)  # the manifest of a pack, not a mcph.yaml
+        return
     if not isinstance(data, dict) or not CONFIG_KEYS & data.keys():
         return  # a piece of a file, such as the auth of a server
     # A piece of mcph.yaml that leaves out the servers (the eval section, the doctor section).
@@ -135,6 +141,7 @@ EXAMPLE_FOLDERS = sorted(path for path in EXAMPLES_DIR.iterdir() if path.is_dir(
 
 def test_there_are_examples():
     assert [path.name for path in EXAMPLE_FOLDERS] == [
+        "acme-pack",
         "client",
         "client-test",
         "docs-server",
@@ -158,7 +165,7 @@ PROJECT_FOLDERS = [folder for folder in EXAMPLE_FOLDERS if folder.name != "clien
 @pytest.mark.parametrize("folder", PROJECT_FOLDERS, ids=lambda folder: folder.name)
 def test_every_example_is_a_valid_project(folder: Path):
     config = load_config(folder / "mcph.yaml")
-    assert config.extends == ["builtin:core"]
+    assert config.extends[0] == "builtin:core"  # a project may add packs of its own after it
     for server in config.servers:
         if server.transport == "stdio":
             # The server is in the folder of mcph.yaml, where mcph runs it from.
@@ -212,17 +219,43 @@ def test_there_are_json_examples_to_check():
     assert len(JSON_EXAMPLES) >= 4
 
 
-def test_every_recorded_output_of_the_client_test_example_is_on_a_page():
-    folder = EXAMPLES_DIR / "client-test"
-    pages = "\n".join(page.read_text(encoding="utf-8") for page in (DOCS / "testing").glob("*.md"))
+RECORDED = {"client-test": ["testing"], "acme-pack": ["extending", "checks"]}
+"""The examples whose outputs are recorded in their ``outputs/``, and the folder of the pages that show them."""
+
+
+@pytest.mark.parametrize("example, pages_folders", RECORDED.items())
+def test_every_recorded_output_is_on_a_page(example: str, pages_folders: list[str]):
+    folder = EXAMPLES_DIR / example
+    pages = "\n".join(page.read_text(encoding="utf-8") for name in pages_folders for page in (DOCS / name).glob("*.md"))
     outputs = sorted((folder / "outputs").glob("*.txt"))
     assert outputs
     for output in outputs:
-        assert f'--8<-- "examples/client-test/outputs/{output.name}"' in pages, f"{output.name} is not on a page"
+        assert f'--8<-- "examples/{example}/outputs/{output.name}"' in pages, f"{output.name} is not on a page"
         # The first line of a recorded output is the command that was run.
         assert output.read_text(encoding="utf-8").startswith("$ mcph "), output.name
     assert (folder / "record.sh").is_file()
-    assert (folder / "traces" / "cancel-order.jsonl").is_file()
+
+
+def test_the_client_test_example_keeps_the_trace_of_its_first_run():
+    assert (EXAMPLES_DIR / "client-test" / "traces" / "cancel-order.jsonl").is_file()
+
+
+# The outputs of acme-pack that need no server and no clock: made again here, they must be the recorded ones.
+REPEATABLE = ["1-pack-list", "2-doctor-rules", "4-pack-verify", "5-pack-verify-broken", "6-eval-without-judge",
+              "7-eval-needs-a-judge", "8-eval-a-rubric-no-pack-has"]  # fmt: skip
+
+
+@pytest.mark.parametrize("name", REPEATABLE)
+def test_the_recorded_outputs_of_the_acme_pack_example_are_what_mcph_says_now(name: str, monkeypatch):
+    folder = EXAMPLES_DIR / "acme-pack"
+    monkeypatch.chdir(folder)
+    recorded = (folder / "outputs" / f"{name}.txt").read_text(encoding="utf-8")
+    command, expected = recorded.split("\n", 1)
+    assert command.startswith("$ mcph ")
+
+    result = CliRunner().invoke(app, shlex.split(command.removeprefix("$ mcph ")))
+
+    assert result.output.replace(str(ROOT), "/path/to") == expected
 
 
 def test_the_recorded_trace_of_the_client_test_example_gives_the_recorded_checks(monkeypatch):

@@ -1,0 +1,20 @@
+$ mcph pack list
+Packs (from /path/to/examples/acme-pack/mcph.yaml)
+
+core 1.1.0 (builtin:core)
+  The rules and the rubric that ship with mcph.
+  core.tool_name_snake_case
+  oauth.metadata
+  oauth.issuer
+  oauth.pkce
+  oauth.registration
+  rubric core.mcp_session
+
+acme 1.0.0 (./packs/acme)
+  Our checks.
+  acme.no_delete
+  acme.say_read_only
+  acme.describe_parameters
+  acme.tool_count
+  acme.https_only
+  rubric acme.session_hygiene

@@ -1,0 +1,9 @@
+name: acme
+version: "1.0.0"
+description: Our checks.
+rules:
+  - rules/no_delete.py
+  - rules/documentation.py
+  - rules/transport.py
+rubrics:
+  - rubrics/session_hygiene.yaml

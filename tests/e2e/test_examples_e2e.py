@@ -296,3 +296,28 @@ def test_the_gateway_names_the_server_that_is_down(tmp_path):
 
     assert done.returncode == 1
     assert re.search(r"Error: the server 'billing': cannot reach http://127.0.0.1:\d+: ConnectError", done.stderr)
+
+
+def test_the_acme_pack_checks_a_server_that_runs_and_one_that_does_not_exist(tmp_path):
+    copy_example("orders-server", tmp_path)  # the project runs ../orders-server/server.py
+    folder = copy_example("acme-pack", tmp_path)
+
+    result = doctor(folder)
+
+    assert result.exit_code == 1, result.output
+    assert re.search(r"OK +started in \d+ ms \(orders-server, MCP \S+\), 3 tools", result.output)
+    assert "  OK     acme.no_delete\n" in result.output
+    assert "  WARN   acme.say_read_only: get_order does not say whether it is read-only\n" in result.output
+    assert "  WARN   acme.describe_parameters: cancelOrder: parameter 'order_id' has no description\n" in result.output
+    assert "  ERROR  acme.https_only: http://partner.invalid/mcp does not use https\n" in result.output
+    assert "acme.https_only" not in result.output.split("partner")[0]  # a rule for http servers does not run on orders
+    assert result.output.rstrip().endswith("1 of 2 servers failed, 7 warnings.")
+
+
+def test_the_acme_pack_skips_the_https_rule_for_a_server_on_this_machine(tmp_path):
+    copy_example("orders-server", tmp_path)
+    folder = copy_example("acme-pack", tmp_path)
+
+    result = mcph(folder, "doctor", "run", config="local.yaml")
+
+    assert "  SKIP   acme.https_only: a server on this machine needs no https\n" in result.output

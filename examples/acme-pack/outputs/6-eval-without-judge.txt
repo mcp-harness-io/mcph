@@ -1,0 +1,14 @@
+$ mcph eval suites/hygiene.yaml --task cancel-order --trace ../client-test/traces/cancel-order.jsonl --no-judge
+Checks of ../client-test/traces/cancel-order.jsonl (task cancel-order)
+  OK     expect_tools
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  OFF    rubric.acme.session_hygiene
+
+7 checks passed, 3 off.
