@@ -49,7 +49,7 @@ $ mcph --help
 | [`mcph report print`](#mcph-report-print) | Prints a run report. |
 | [`mcph report diff`](#mcph-report-diff) | Compares two run reports. |
 
-## Global option
+## Global options
 
 | Option | What it does |
 |---|---|
@@ -81,7 +81,7 @@ mcph 0.5.0
 mcph init [OPTIONS] [DIRECTORY]
 ```
 
-Writes a starter `mcph.yaml` into `DIRECTORY` (default: the current directory, created if needed). It extends `builtin:core` unless `--extend` says otherwise, and never overwrites an existing file unless you pass `--force`. Exits with `1` if nothing was written. See [Configuration & Auth](configuration.md#start-with-mcph-init).
+Writes a starter `mcph.yaml` into `DIRECTORY` (default: the current directory, created if needed). It extends `builtin:core` unless `--extend` says otherwise, and never overwrites an existing file unless you pass `--force`. Exits with `1` if nothing was written. See [Configuration & Auth](configuration.md#mcph-init).
 
 | Option | What it does |
 |---|---|

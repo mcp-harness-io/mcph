@@ -48,7 +48,7 @@ Error: Invalid config /path/to/mcph.yaml:
   servers[4].command: Field required
 ```
 
-## Start with `mcph init`
+## `mcph init`
 
 `mcph init` writes a starter file, and never overwrites an existing one:
 
@@ -122,7 +122,7 @@ The three templates:
 
 Every template starts with `extends: [builtin:core]`, and the file has comments that say more than shown here.
 
-## The keys of `mcph.yaml`
+## Keys of `mcph.yaml`
 
 | Key | Required | What it is |
 |---|---|---|
@@ -145,7 +145,7 @@ Every template starts with `extends: [builtin:core]`, and the file has comments 
 
 Two servers with the same name, or two with `primary: true`, are an error.
 
-### A `stdio` server: `mcph` starts it
+### `stdio` servers
 
 ```yaml
 servers:
@@ -166,7 +166,7 @@ servers:
 
 The server runs from the directory of `mcph.yaml` and gets a **minimal environment** (`HOME`, `PATH` and a few basics) plus what `env_file` and `env` give it. The rest of your environment is not passed on, so a run does not depend on whose shell it is. [Environment & Secrets](environment.md) has the rules.
 
-### An `http` server: already running
+### `http` servers
 
 ```yaml
 servers:
@@ -189,7 +189,7 @@ servers:
 
 An `http` server may need credentials. `auth` has a `type`:
 
-### `bearer`: a token from the environment
+### `bearer` token
 
 ```yaml
 auth:
@@ -269,7 +269,7 @@ docs
 !!! note
     Before 0.3.0 the token was written as `token_env: DOCS_TOKEN`. That is now an error that says what to write instead (`token: ${DOCS_TOKEN}`).
 
-### `oauth`: sign in through the browser
+### `oauth` sign-in
 
 ```yaml
 auth:
@@ -307,7 +307,7 @@ eval:
       judge: sonnet                # the judge of the rubrics of this suite
 ```
 
-## Files that `mcph` writes
+## Files written
 
 | Where | What | When |
 |---|---|---|

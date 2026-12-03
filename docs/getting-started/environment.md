@@ -2,7 +2,7 @@
 
 A server often needs a secret: an API key, a database URL, a token. `mcph` never puts one in `mcph.yaml`. It takes it from your environment or from a dotenv file that you keep out of Git, and passes it on.
 
-## A server only gets what you give it
+## Minimal environment
 
 A `stdio` server starts with a **minimal environment**: `HOME`, `PATH` and a few other basics. Your shell's variables, API keys included, do not reach it by themselves. That is on purpose: a run does not depend on whose shell it is.
 
@@ -60,7 +60,7 @@ When a server cannot start, `doctor` shows what it wrote to its standard error.
 
 `mcph` passes a variable on in two ways, and you can use both.
 
-## From the environment `mcph` runs in: `${NAME}`
+## Environment variables
 
 Name the variable in an `env` value (the `mcph.yaml` of the example has the first two lines of `env`):
 
@@ -109,7 +109,7 @@ orders
 
 Values are never printed, only the names of variables and files. In YAML's `{...}` style, put the value in quotes: `env: {API_KEY: "${API_KEY}"}`.
 
-## From a dotenv file: `env_file`
+## Dotenv files
 
 For the variables you do not want in `mcph.yaml`, or in your shell, point the server at a dotenv file:
 
@@ -146,7 +146,7 @@ orders
 1 of 1 server failed.
 ```
 
-## Which one wins
+## Precedence
 
 `mcph` follows the rules of Docker Compose.
 
@@ -210,7 +210,7 @@ orders
 
 From the lowest precedence to the highest, a `stdio` server gets: the minimal environment, the variables of the `env_file` files (a later file over an earlier one), then the `env` entries.
 
-## The token of an `http` server
+## Bearer tokens
 
 An `http` server has no process to give variables to. Its bearer token is a variable too, and `${DOCS_TOKEN}` in `token` is looked up the same way: in the environment first, then in the server's own `env_file`:
 
@@ -240,6 +240,6 @@ docs
 
 That is what you want for a client, such as an editor, that starts `mcph` without your shell's variables. `env_file` on an `http` server is only for this: without `auth: {type: bearer}` it is an error.
 
-## What does not use `mcph.yaml`
+## Outside `mcph.yaml`
 
 `mcph proxy -- COMMAND` runs a command you give it, not a server of `mcph.yaml`. It passes **its own environment** on to the server unchanged. Give that server its variables in the client's own `env` setting, the one that starts the proxy.
