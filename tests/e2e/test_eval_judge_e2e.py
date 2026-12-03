@@ -311,6 +311,98 @@ def test_a_report_that_is_printed_again_has_the_lines_of_the_judges(project, fak
     assert printed.output.rstrip().splitlines()[-1] == "Judge sonnet: 1 rubric judged, $0.0123, 40 tokens out."
 
 
+# --- the mean scores of rubrics: the grid, the report, and two reports compared ------------------------------------------------
+
+GRID = (
+    "Mean scores of each task of order-tracking in each cell:\n"
+    "                          agent/orders\n"
+    "  lookup  order-handling  0.67\n"
+)
+"""What a task that was run twice, whose rubric scored 0.67 (the judge found ``states_outcome`` not met) has as a grid."""
+
+
+def kept_report(project, name: str, *args: str) -> str:
+    """Run ``mcph eval`` and keep its report as ``name``: a run that fails has a report as well. Its path."""
+    result, _ = report_of(project, *args)
+    assert result.exit_code in (0, 1), result.output
+    (project.root / "report.json").rename(project.root / name)
+    return str(project.root / name)
+
+
+def test_a_task_that_is_run_twice_has_a_grid_of_the_mean_score_of_its_rubric_and_the_report_has_the_mean(project, fake_claude, judge_log, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_VERDICTS", "states_outcome=not_met")  # 4 of the 6 that are weighed: 0.67
+    suite = judged_suite(project, repeat=2)
+
+    result, report = report_of(project, suite)
+
+    assert result.exit_code == 1  # 0.67 is less than the 0.70 that the rubric asks for
+    assert f"\n{GRID}\n" in result.output and result.output.index("Results of each task of") < result.output.index(GRID)
+    (outcome,) = report["outcomes"]
+    assert outcome["scores"] == [{"rubric": "order-handling", "scored": 2, "mean": pytest.approx(2 / 3)}]
+    assert f"\n{GRID}\n" in project.mcph("report", "print", str(project.root / "report.json")).output
+
+
+def test_with_require_scores_a_rubric_whose_judge_failed_is_a_failure_and_the_report_says_so(project, fake_claude, judge_log, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_JUDGE_MODE", "invalid")
+    suite = judged_suite(project)
+
+    result, report = report_of(project, suite, "--require-scores")
+
+    assert result.exit_code == 1
+    assert (
+        "  FAIL   rubric.order-handling: skipped, which --require-scores does not allow: the judge failed: the answer is not what was asked: "
+        "the criteria grounded, states_outcome are not answered (asked twice)\n"
+    ) in result.output
+    assert report["passed"] is False
+    (check,) = [c for c in report["results"][0]["checks"] if c["id"] == "rubric.order-handling"]
+    assert check["verdict"] == "fail" and check["problems"][0].startswith("skipped, which --require-scores does not allow: the judge failed")
+
+
+def test_a_fall_of_the_mean_score_between_two_runs_is_a_score_drop_and_fails_the_comparison_when_that_is_asked(project, fake_claude, judge_log, monkeypatch):
+    suite = judged_suite(project)
+    base = kept_report(project, "base.json", suite)
+    monkeypatch.setenv("FAKE_CLAUDE_VERDICTS", "states_outcome=not_met")
+    head = kept_report(project, "head.json", suite, "--no-cache")
+
+    shown = project.mcph("report", "diff", base, head, "--score-drop", "0.1")
+    failed = project.mcph("report", "diff", base, head, "--score-drop", "0.1", "--fail-on-regression", "--markdown")
+
+    assert shown.exit_code == 0, shown.output
+    assert "Regressions (1): tasks that passed in the base and do not pass in the head\n  order-tracking  lookup  agent/orders  OK -> FAIL\n" in shown.output
+    assert "      states_outcome not met in 1 of 1 run (0 of 1 before)\n" in shown.output
+    assert "  order-tracking  lookup  agent/orders  order-handling  1.00 -> 0.67  -0.33 DROP\n" in shown.output
+    assert shown.output.rstrip().endswith("Compared 1 mean score of rubrics: 1 changed, 0 unchanged; 1 score drop (a fall of 0.10 or more).")
+    assert failed.exit_code == 1
+    assert failed.output.startswith("### mcph report diff: 1 regression, 1 score drop\n")
+    assert "| order-tracking | lookup | agent/orders | order-handling | 1.00 | **0.67** | -0.33 **DROP** |" in failed.output
+
+
+def test_scores_that_another_judge_gave_cannot_be_compared_and_a_rubric_that_was_not_scored_fails_the_comparison_that_requires_scores(project, fake_claude, fake_codex, judge_log, monkeypatch):
+    suite = judged_suite(project, judges={"sonnet": SONNET, "gpt": GPT})
+    base = kept_report(project, "base.json", suite)
+    by_gpt = kept_report(project, "gpt.json", suite, "--judge", "gpt")
+    monkeypatch.setenv("FAKE_CLAUDE_JUDGE_MODE", "invalid")
+    not_scored = kept_report(project, "not-scored.json", suite, "--no-cache")
+
+    other = project.mcph("report", "diff", base, by_gpt, "--fail-on-regression")
+    dropped = project.mcph("report", "diff", base, by_gpt, "--score-drop", "0.1")
+    required = project.mcph("report", "diff", base, not_scored, "--require-scores")
+    allowed = project.mcph("report", "diff", base, not_scored)
+
+    assert other.exit_code == 0, other.output
+    assert "Scores of order-handling are not comparable: the judge was sonnet (fake-judge-model) in the base and gpt (gpt-x) in the head. Pass and fail are compared as usual." in other.output
+    assert other.output.rstrip().endswith("Compared 1 mean score of rubrics: 0 changed, 0 unchanged, 1 not comparable.")
+    assert dropped.exit_code == 2
+    assert dropped.output.strip() == (
+        "Error: --score-drop compares the mean scores of rubrics, and the scores of the two reports cannot be compared: "
+        "the judge was sonnet (fake-judge-model) in the base and gpt (gpt-x) in the head"
+    )
+    assert required.exit_code == 1
+    assert "Not scored in the head (1): rubrics that were skipped in some runs, which --require-scores does not allow\n" in required.output
+    assert "  order-tracking  lookup  agent/orders  order-handling  run 1  the judge failed: the answer is not what was asked:" in required.output
+    assert allowed.exit_code == 0 and "Not scored" not in allowed.output
+
+
 # --- the rubric of the core pack ----------------------------------------------------------------------------------------------
 
 CORE_CRITERIA = [

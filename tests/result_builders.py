@@ -181,6 +181,49 @@ def runs(
     ]
 
 
+SONNET = judge_record()
+"""The judge ``sonnet``, as ``judge_record`` makes it."""
+
+
+def judge_failed(name: str = "order-handling", origin: RubricOrigin | None = None, judge: JudgeRecord | None = None) -> CheckResult:
+    """A rubric whose judge gave no answer: skipped, with the reason."""
+    return CheckResult(f"rubric.{name}", Verdict.SKIPPED, reason="the judge failed: it did not answer in time", rubric=origin, judge=judge)
+
+
+def scored_runs(
+    per_run: list[dict | None],
+    *,
+    runner: str = "sonnet",
+    task: str = "cancel-after-shipping",
+    suite: str = "order-cancellation",
+    rubric: str = "order-handling",
+    judge: JudgeRecord | list[JudgeRecord | None] | None = SONNET,
+    origin: RubricOrigin | list[RubricOrigin] = OF_THE_FILE,
+    checks: tuple[CheckResult, ...] = (),
+    required: float = 1.0,
+) -> list[TraceResult]:
+    """The runs of a task in a cell, each with a rubric (``order-handling``, the one of ``scored``): ``per_run`` has, for each
+    run, the verdicts that are not ``met``, and a run whose dict is ``None`` has the rubric skipped, as if its judge had failed.
+    ``judge`` and ``origin`` are those of every run, or a list with one for each (a judge that is ``None`` is not recorded)."""
+    judges = judge if isinstance(judge, list) else [judge] * len(per_run)
+    origins = origin if isinstance(origin, list) else [origin] * len(per_run)
+    return [
+        result(
+            passed("agent_finished"),
+            *checks,
+            judge_failed(rubric, origins[number - 1], judges[number - 1])
+            if verdicts is None
+            else scored(rubric, origin=origins[number - 1], judge=judges[number - 1], **verdicts),
+            suite=suite,
+            task=task,
+            run=record(),
+            cell=cell(runner, suite=suite),
+            repetition=Repetition(number, len(per_run), required),
+        )
+        for number, verdicts in enumerate(per_run, start=1)
+    ]
+
+
 def report_of(*groups: list[TraceResult], now: datetime | None = None, version: str | None = None) -> RunReport:
     """The report that ``mcph eval`` writes for these runs (a list each), made at ``now``, by mcph ``version``."""
     report = build_run_report([run for group in groups for run in group], now=now)

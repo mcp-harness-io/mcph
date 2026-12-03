@@ -11,7 +11,7 @@ from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.outcome import Outcome, outcomes
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
-from mcph.eval.score import EVIDENCE, format_score
+from mcph.eval.score import EVIDENCE, format_mean, format_score
 from mcph.trace import Analysis, format_analysis
 from mcph.trace.text import clip, format_duration, plural
 
@@ -82,7 +82,8 @@ def _title(result: TraceResult) -> str:
 
 def _grids(results: Sequence[TraceResult]) -> list[str]:
     """How each task did in each cell, side by side: one grid for each suite that was run in several cells,
-    or whose tasks were run several times (then a task in a cell is ``passed/runs``)."""
+    or whose tasks were run several times (then a task in a cell is ``passed/runs``). When the tasks name rubrics,
+    a grid of their mean scores follows."""
     found = outcomes(results)
     grids = []
     for suite in dict.fromkeys(outcome.suite for outcome in found):
@@ -102,7 +103,37 @@ def _grids(results: Sequence[TraceResult]) -> list[str]:
         for task in tasks:
             lines.append(_row(task, [(mark(task, cell), w) for cell, w in zip(cells, widths, strict=True)], width))
         grids.append("\n".join(lines))
+        if scores := _score_grid(suite, mine, cells, tasks):
+            grids.append(scores)
     return grids
+
+
+def _score_grid(suite: str, mine: Sequence[Outcome], cells: Sequence[str], tasks: Sequence[str]) -> str | None:
+    """The mean score of each rubric of each task in each cell, side by side, or ``None`` when no task of the suite names a rubric.
+
+    A mean over some of the runs, because the judge gave no score for the others, is followed by how many: ``0.84 (4/5)``."""
+    found = {(outcome.task, outcome.cell): outcome for outcome in mine}
+    rows = [(task, rubric) for task in tasks for rubric in dict.fromkeys(s.rubric for o in mine if o.task == task for s in o.scores)]
+    if not rows:
+        return None
+
+    def mean(task: str, rubric: str, cell: str) -> str:
+        outcome = found.get((task, cell))
+        if outcome is None:
+            return "-"  # the task was not run in this cell
+        score = next((s for s in outcome.scores if s.rubric == rubric), None)
+        return "-" if score is None else format_mean(score.mean, score.scored, outcome.runs)  # None: the task does not name this rubric
+
+    task_width = max(len(task) for task, _ in rows)
+    rubric_width = max(len(rubric) for _, rubric in rows)
+    widths = [max(len(cell), 4, *(len(mean(task, rubric, cell)) for task, rubric in rows)) for cell in cells]
+
+    def line(task: str, rubric: str, texts: Sequence[str]) -> str:
+        return f"  {task:<{task_width}}  {rubric:<{rubric_width}}  " + "  ".join(f"{text:<{w}}" for text, w in zip(texts, widths, strict=True)).rstrip()
+
+    lines = [f"Mean scores of each task of {suite} in each cell:", line("", "", cells)]
+    lines += [line(task, rubric, [mean(task, rubric, cell) for cell in cells]) for task, rubric in rows]
+    return "\n".join(lines)
 
 
 def _mark(outcome: Outcome) -> str:

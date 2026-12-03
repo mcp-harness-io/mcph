@@ -533,7 +533,7 @@ tasks:
 
 
 def test_the_help_has_the_option_that_leaves_rubrics_off():
-    output = ANSI.sub("", eval_("--help").output)
+    output = " ".join(re.sub(r"[│╭╮╰╯─]", " ", ANSI.sub("", eval_("--help").output)).split())  # the box and the wrapping taken out
 
     assert "--no-judge" in output and "Leave the rubrics of the tasks off" in output
 
@@ -829,6 +829,7 @@ def test_the_help_has_the_options_for_the_judge_and_the_cache():
     assert "--judge" in output and "judge of `eval: judges:` in mcph.yaml" in output
     assert "--no-cache" in output and "Ask the judge again" in output
     assert "Leave the rubrics of the tasks off" in output and "no judge is asked" in output
+    assert "--require-scores" in output and "Fail a rubric that was skipped" in output
 
 
 def test_a_judge_and_no_judge_together_are_an_error():
@@ -836,6 +837,13 @@ def test_a_judge_and_no_judge_together_are_an_error():
 
     assert result.exit_code == 2
     assert result.output == "Error: --judge and --no-judge cannot be used together: --no-judge asks no judge\n"
+
+
+def test_require_scores_and_no_judge_together_are_an_error():
+    result = eval_("--trace", GATEWAY, "--require-scores", "--no-judge")
+
+    assert result.exit_code == 2
+    assert result.output == "Error: --require-scores and --no-judge cannot be used together: --no-judge leaves the rubrics off, so none is scored\n"
 
 
 def test_the_judge_and_the_cache_are_given_to_the_plan(tmp_path, monkeypatch):
@@ -937,6 +945,37 @@ def test_a_judge_that_fails_leaves_the_rubric_skipped_with_the_reason_and_does_n
         in result.output
     )
     assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."
+
+
+def test_with_require_scores_a_rubric_that_was_skipped_is_a_failure_in_the_text_the_report_and_the_junit_file(tmp_path):
+    report, junit = tmp_path / "report.json", tmp_path / "junit.xml"
+    failing = {"mine": python_judge("import sys; print('no key', file=sys.stderr); sys.exit(1)")}
+    reason = "skipped, which --require-scores does not allow: the judge failed: the command exited with 1 (the end of its standard error: no key)"
+
+    result = judged(tmp_path, "--require-scores", "--report", str(report), "--junit", str(junit), judges=failing)
+
+    assert result.exit_code == 1
+    assert f"  FAIL   rubric.order-handling: {reason}\n" in result.output
+    assert "1 of 7 checks failed, 2 off." in result.output
+    assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."  # that the judge failed is as true as it was
+    (check,) = [c for c in json.loads(report.read_text())["results"][0]["checks"] if c["id"] == "rubric.order-handling"]
+    assert (check["verdict"], check["problems"]) == ("fail", [reason]) and "reason" not in check
+    assert f'<failure message="{reason}" type="CheckFailed">' in junit.read_text()
+
+
+def test_with_require_scores_a_rubric_that_was_scored_is_as_it_was(tmp_path):
+    plain = judged(tmp_path, "--no-cache")
+
+    required = judged(tmp_path, "--require-scores", "--no-cache")
+
+    assert required.exit_code == plain.exit_code == 0
+    assert required.output == plain.output
+
+
+def test_without_require_scores_a_rubric_that_was_skipped_is_left_out_of_the_failures(tmp_path):
+    result = judged(tmp_path, judges={"mine": python_judge("import sys; sys.exit(1)")})
+
+    assert result.exit_code == 0 and "  SKIP   rubric.order-handling: the judge failed" in result.output
 
 
 def test_a_judge_that_is_not_one_of_the_judges_is_an_error_that_lists_them(tmp_path):

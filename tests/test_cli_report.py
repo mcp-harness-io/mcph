@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 
 import pytest
-from result_builders import passed, report_of, result, runs, varied_results
+from result_builders import SONNET, judge_record, passed, report_of, result, runs, scored_runs, varied_results
 from typer.testing import CliRunner
 
 from mcph.cli import app
-from mcph.eval import build_run_report, format_results, format_run_report
+from mcph.eval import CriterionVerdict, build_run_report, format_results, format_run_report
 
 runner = CliRunner()
 
@@ -192,6 +192,113 @@ def test_a_cell_that_neither_report_has_ends_with_2_and_lists_the_cells_there_ar
     assert out.output == "Error: no cell 'nope' in either report (known: sonnet/orders)\n"
 
 
+# --- the mean scores of rubrics ---------------------------------------------------------------------------------------------------------
+
+STEADY = ([scored_runs([{}, {}])], [scored_runs([{}, {}])])
+FALLEN = ([scored_runs([{}, {}])], [scored_runs([{}, {"reads_before_writes": CriterionVerdict.NOT_MET}])])
+"""The mean score of a rubric stays at 1.00, and falls to 0.88 (the task still passes, as its rubric asks for 0.70)."""
+
+
+def test_it_lists_the_means_of_the_rubrics_that_changed_with_or_without_a_score_drop(tmp_path):
+    base, head = two(tmp_path, *FALLEN)
+
+    plain = diff(base, head)
+    asked = diff(base, head, "--score-drop", "0.1")
+    markdown = diff(base, head, "--score-drop", "0.1", "--markdown")
+
+    assert "  order-cancellation  cancel-after-shipping  sonnet/orders  order-handling  1.00 -> 0.88  -0.12\n" in plain.output
+    assert "DROP" not in plain.output
+    assert "  order-cancellation  cancel-after-shipping  sonnet/orders  order-handling  1.00 -> 0.88  -0.12 DROP\n" in asked.output
+    assert asked.output.rstrip().endswith("Compared 1 mean score of rubrics: 1 changed, 0 unchanged; 1 score drop (a fall of 0.10 or more).")
+    assert markdown.output.startswith("### mcph report diff: 1 score drop\n")
+    assert "| order-cancellation | cancel-after-shipping | sonnet/orders | order-handling | 1.00 | **0.88** | -0.12 **DROP** |" in markdown.output
+    assert plain.exit_code == asked.exit_code == markdown.exit_code == 0
+
+
+def test_a_fall_of_a_mean_fails_the_command_only_with_a_score_drop_and_when_it_is_asked_to_fail_on_regression(tmp_path):
+    base, head = two(tmp_path, *FALLEN)
+
+    assert diff(base, head, "--fail-on-regression").exit_code == 0  # no --score-drop: the means are only shown
+    assert diff(base, head, "--score-drop", "0.1").exit_code == 0  # no --fail-on-regression: the drop is only shown
+    assert diff(base, head, "--score-drop", "0.2", "--fail-on-regression").exit_code == 0  # the mean fell by less
+    plain = diff(base, head, "--score-drop", "0.1", "--fail-on-regression")
+    markdown = diff(base, head, "--score-drop", "0.1", "--fail-on-regression", "--markdown")
+
+    assert plain.exit_code == markdown.exit_code == 1
+    assert "DROP" in plain.output and "**DROP**" in markdown.output  # what is written is the same
+
+
+def test_a_mean_that_is_the_same_is_no_score_drop_and_a_rise_is_none(tmp_path):
+    rise = ([scored_runs([{}, {"reads_before_writes": CriterionVerdict.NOT_MET}])], [scored_runs([{}, {}])])
+
+    for before, now in (STEADY, rise):
+        base, head = two(tmp_path, before, now)
+
+        assert diff(base, head, "--score-drop", "0.01", "--fail-on-regression").exit_code == 0
+
+
+@pytest.mark.parametrize("value", ["0", "-0.1", "1.5"])
+def test_a_score_drop_that_is_not_more_than_0_and_at_most_1_ends_with_2(tmp_path, value):
+    base, head = two(tmp_path, *STEADY)
+
+    out = diff(base, head, f"--score-drop={value}")
+
+    assert out.exit_code == 2
+    assert out.output.startswith("Error: --score-drop is the fall of a mean score to flag, a share of the weight of the rubric: more than 0, and at most 1")
+
+
+def test_a_score_drop_asked_of_reports_without_a_rubric_in_common_ends_with_2_so_that_nothing_compared_does_not_pass(tmp_path):
+    base, head = two(tmp_path, *REGRESSED)
+
+    out = diff(base, head, "--score-drop", "0.1", "--fail-on-regression")
+
+    assert out.exit_code == 2
+    assert out.output.startswith("Error: --score-drop compares the mean scores of rubrics, and the two reports have no rubric of a task in a cell in common")
+
+
+def test_scores_that_cannot_be_compared_are_said_so_and_a_score_drop_asked_of_them_ends_with_2(tmp_path):
+    haiku = judge_record("haiku", model="claude-haiku-4-5")
+    base, head = two(tmp_path, [scored_runs([{}, {}], judge=SONNET)], [scored_runs([{}, {"reads_before_writes": CriterionVerdict.NOT_MET}], judge=haiku)])
+
+    plain = diff(base, head, "--fail-on-regression")
+    asked = diff(base, head, "--score-drop", "0.1")
+
+    assert plain.exit_code == 0
+    assert "Scores of order-handling are not comparable: the judge was sonnet (claude-sonnet-5-5) in the base and haiku (claude-haiku-4-5) in the head." in plain.output
+    assert "(not comparable)" in plain.output and "DROP" not in plain.output
+    assert asked.exit_code == 2
+    assert asked.output.startswith("Error: --score-drop compares the mean scores of rubrics, and the scores of the two reports cannot be compared: the judge was sonnet")
+
+
+def test_a_rubric_of_the_head_that_was_skipped_fails_the_command_that_requires_scores_without_asking_for_a_regression(tmp_path):
+    base, head = two(tmp_path, [scored_runs([{}, {}])], [scored_runs([{}, None])])
+
+    out = diff(base, head, "--require-scores")
+    markdown = diff(base, head, "--require-scores", "--markdown")
+
+    assert out.exit_code == markdown.exit_code == 1
+    assert "Not scored in the head (1): rubrics that were skipped in some runs, which --require-scores does not allow" in out.output
+    assert "run 2  the judge failed: it did not answer in time" in out.output
+    assert markdown.output.startswith("### mcph report diff: 1 rubric not scored\n")
+    assert diff(base, head).exit_code == 0  # without --require-scores a skipped rubric is only a mean of fewer runs
+    assert "Not scored" not in diff(base, head).output
+
+
+def test_a_head_in_which_every_rubric_was_scored_passes_the_command_that_requires_scores(tmp_path):
+    base, head = two(tmp_path, *STEADY)
+
+    out = diff(base, head, "--require-scores", "--score-drop", "0.1", "--fail-on-regression")
+
+    assert out.exit_code == 0
+    assert "Not scored" not in out.output
+
+
+def test_a_rubric_of_the_base_that_was_skipped_is_no_matter_when_scores_are_required_of_the_head(tmp_path):
+    base, head = two(tmp_path, [scored_runs([{}, None])], [scored_runs([{}, {}])])
+
+    assert diff(base, head, "--require-scores").exit_code == 0
+
+
 # --- the help ------------------------------------------------------------------------------------------------------------------------
 
 
@@ -200,7 +307,7 @@ def test_the_help_of_the_group_lists_diff_and_the_help_of_diff_has_its_options()
     command = ANSI.sub("", diff("--help").output)
 
     assert "diff" in group and "print" in group and "run reports" in group
-    for option in ("--cell", "--fail-on-regression", "--markdown"):
+    for option in ("--cell", "--fail-on-regression", "--markdown", "--score-drop", "--require-scores"):
         assert option in command
     assert "regression" in command and "Exits with 0" in command
 

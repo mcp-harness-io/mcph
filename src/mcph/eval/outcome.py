@@ -6,13 +6,20 @@ the share of the runs that passed (all their checks), reaches what the task asks
 that of its suite, by default every run).
 Pass^k says that all k runs passed, k being the number of repeats: that the agent does the task reliably,
 not only sometimes.
+
+A task that names rubrics gets a score from each of them in every run. The outcome has, for each rubric, the
+**mean score** of the runs that were scored, and how many were: a run whose judge failed, or in which nothing
+could be scored, has none, and is no part of the mean.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from mcph.eval.checks import CheckResult, Verdict, rubric_name
 
 if TYPE_CHECKING:
     from mcph.eval.run import TraceResult
@@ -34,6 +41,18 @@ class Repetition:
 
 
 @dataclass(frozen=True)
+class RubricScore:
+    """What one rubric came to over the runs of a task in a cell: the mean of the scores of the runs that have one."""
+
+    rubric: str
+    """The name that the task gives the rubric (``order-handling``, or ``core.mcp_session`` for one of a pack): its check is ``rubric.<name>``."""
+    scored: int
+    """How many of the runs have a score for it."""
+    mean: float | None
+    """The mean of their scores, 0 to 1; ``None`` when no run was scored."""
+
+
+@dataclass(frozen=True)
 class Outcome:
     """The runs of one task of a suite in one cell of it."""
 
@@ -45,6 +64,9 @@ class Outcome:
     runs_passed: int
     """The runs that none of the checks failed."""
     required: float
+    scores: tuple[RubricScore, ...] = ()
+    """For each rubric that the task names, in the order the runs have them: its mean score. A rubric that every run left off
+    (``--no-judge``) is not here."""
 
     @property
     def pass_rate(self) -> float:
@@ -77,9 +99,26 @@ def outcomes(results: Sequence[TraceResult]) -> list[Outcome]:
             runs=len(group),
             runs_passed=sum(1 for result in group if not result.failed),
             required=group[0].repetition.required,  # type: ignore[union-attr]
+            scores=_scores(group),
         )
         for (suite, task, cell), group in groups.items()
     ]
+
+
+def _scores(group: Sequence[TraceResult]) -> tuple[RubricScore, ...]:
+    """The mean score of each rubric that the runs of a task in a cell have a check for, over the runs that were scored."""
+    found: dict[str, list[CheckResult]] = {}
+    for result in group:
+        for check in result.checks:
+            if (name := rubric_name(check.id)) is not None:
+                found.setdefault(name, []).append(check)
+    scores = []
+    for name, checks in found.items():
+        if all(check.verdict is Verdict.OFF for check in checks):
+            continue
+        values = [check.score for check in checks if check.score is not None]
+        scores.append(RubricScore(name, len(values), math.fsum(values) / len(values) if values else None))
+    return tuple(scores)
 
 
 def run_failed(results: Sequence[TraceResult]) -> bool:

@@ -10,6 +10,7 @@ from result_builders import record
 from trace_builders import analysis_of, answered, listing, tool
 
 from mcph.eval import (
+    CheckResult,
     CriterionResult,
     CriterionVerdict,
     JudgeRecord,
@@ -23,7 +24,7 @@ from mcph.eval import (
     missing_material,
     score_rubric,
 )
-from mcph.eval.score import EVIDENCE, asked_criteria, format_score, format_threshold, unjudged
+from mcph.eval.score import EVIDENCE, asked_criteria, fail_if_skipped, format_mean, format_score, format_threshold, unjudged
 
 MET, NOT_MET, CANNOT_TELL, SKIPPED = (
     CriterionVerdict.MET,
@@ -516,3 +517,68 @@ def test_the_judge_that_judged_a_rubric_is_recorded_on_its_result_and_changes_no
 
     assert with_judge.judge == judge and without.judge is None
     assert dataclasses.replace(with_judge, judge=None) == without
+
+
+# --- a rubric that was skipped, as a failure: --require-scores -------------------------------------------------------------------------------
+
+
+def test_a_rubric_that_no_judge_answered_is_a_failure_that_says_why_it_was_skipped_when_scores_are_required():
+    origin = RubricOrigin("a" * 64, "acme", "1.0.0")
+    judge = JudgeRecord("sonnet", "claude", "sonnet", 1, 0, 8, 1.0, False)
+    skipped = unjudged("order-handling", "the judge failed: the command exited with 1", origin, judge)
+
+    found = fail_if_skipped(skipped)
+
+    assert (found.id, found.verdict, found.reason) == ("rubric.order-handling", Verdict.FAIL, "")
+    assert found.problems == ("skipped, which --require-scores does not allow: the judge failed: the command exited with 1",)
+    assert (found.rubric, found.judge) == (origin, judge)  # what the rubric was and who was asked stay
+
+
+def test_a_rubric_with_a_criterion_that_it_requires_and_could_not_decide_is_a_failure_with_the_score_it_has():
+    undecided = score_rubric("r", ORDER_HANDLING, said(**{**EVERYTHING_MET, "grounded": CANNOT_TELL}))
+    assert undecided.verdict is Verdict.SKIPPED
+
+    found = fail_if_skipped(undecided)
+
+    assert found.verdict is Verdict.FAIL and found.problems == (f"skipped, which --require-scores does not allow: {undecided.reason}",)
+    assert (found.score, found.threshold, found.criteria) == (undecided.score, undecided.threshold, undecided.criteria)
+
+
+def test_a_rubric_with_no_criterion_that_counts_answered_is_a_failure_when_scores_are_required():
+    only_answers = rubric_of(("a", 1, {"needs": ["answer"]}), ("b", 1, {"needs": ["answer"]}))
+    nothing = score_rubric("r", only_answers, {}, {Need.ANSWER: "no answer"})
+
+    assert fail_if_skipped(nothing).problems == ("skipped, which --require-scores does not allow: no criterion that counts was answered",)
+
+
+def test_a_rubric_that_passed_or_failed_or_was_left_off_is_as_it_was():
+    passed = score_rubric("r", ORDER_HANDLING, said(**EVERYTHING_MET))
+    failed = score_rubric("r", ORDER_HANDLING, said(**{**EVERYTHING_MET, "grounded": NOT_MET}))
+    left_off = CheckResult("rubric.r", Verdict.OFF, reason="not judged: --no-judge")
+
+    assert [fail_if_skipped(check) for check in (passed, failed, left_off)] == [passed, failed, left_off]
+    assert (passed.verdict, failed.verdict) == (Verdict.PASS, Verdict.FAIL)
+
+
+def test_a_check_that_is_no_rubric_and_was_skipped_is_as_it_was():
+    skipped = CheckResult("answer", Verdict.SKIPPED, reason="a recorded trace has no answer")
+
+    assert fail_if_skipped(skipped) is skipped
+
+
+# --- the mean score of the runs that were scored ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mean", "scored", "runs", "text"),
+    [
+        (0.84, 5, 5, "0.84"),
+        (1.0, 1, 1, "1.00"),
+        (0.8366, 4, 5, "0.84 (4/5)"),
+        (0.5, 1, 3, "0.50 (1/3)"),
+        (None, 0, 5, "none (0/5)"),
+        (0.6954, 3, 3, "0.70"),  # the same rounding as the score of a run that is not under a bar
+    ],
+)
+def test_the_mean_is_written_with_two_decimals_and_with_how_many_runs_were_scored_when_not_all_were(mean, scored, runs, text):
+    assert format_mean(mean, scored, runs) == text

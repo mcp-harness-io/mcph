@@ -44,6 +44,7 @@ from mcph.eval.json_report import (
     RubricEntry,
     RunEntry,
     RunReport,
+    ScoreEntry,
     Summary,
     TraceEntry,
     build_run_report,
@@ -55,11 +56,11 @@ from mcph.eval.json_report import (
 from mcph.eval.judge import Judge
 from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.junit import format_junit
-from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
+from mcph.eval.outcome import Outcome, Repetition, RubricScore, outcomes, run_failed
 from mcph.eval.output import write_file
 from mcph.eval.record import RunRecord
 from mcph.eval.report import format_prompt_result, format_results
-from mcph.eval.run import TraceResult, check_traces
+from mcph.eval.run import TraceResult, check_traces, fail_unscored
 from mcph.eval.rubric import Criterion, Need, ResolvedRubric, Rubric, RubricOrigin, rubric_hash
 from mcph.eval.runner import Runner
 from mcph.eval.score import Judgment, missing_material, score_rubric
@@ -109,10 +110,12 @@ __all__ = [
     "Rubric",
     "RubricEntry",
     "RubricOrigin",
+    "RubricScore",
     "RunEntry",
     "RunRecord",
     "RunReport",
     "Runner",
+    "ScoreEntry",
     "SkipCheck",
     "Subject",
     "Suite",
@@ -126,6 +129,7 @@ __all__ = [
     "build_run_report",
     "check_traces",
     "diff_reports",
+    "fail_unscored",
     "format_diff",
     "format_diff_markdown",
     "format_junit",
