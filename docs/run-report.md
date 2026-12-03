@@ -1,6 +1,6 @@
 # Run report
 
-`mcph eval --report FILE` writes the results of a run as one JSON file. It is meant to be read back, by a comparison of two runs (`mcph report diff`, see [Comparing two runs](eval-suites.md#comparing-two-runs-mcph-report-diff)), by `mcph report print`, which prints it as `mcph eval` did, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.
+`mcph eval` writes the results of a run as one JSON file: to `.mcph/evals/<run>-<suites>.json` by default, or to `FILE` with `--report FILE`. It is meant to be read back, by a comparison of two runs (`mcph report diff`, see [Comparing two runs](eval-suites.md#comparing-two-runs-mcph-report-diff)), by `mcph report print`, which prints it as `mcph eval` did, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.
 
 The machine-readable form of this document is [run-report.schema.json](run-report.schema.json), the JSON Schema of the report. It is generated from the models in `mcph.eval.json_report` (`python -m mcph.eval`), and a test fails if the file and the models disagree.
 

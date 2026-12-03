@@ -57,7 +57,7 @@ from mcph.eval.judge import Judge
 from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.junit import format_junit
 from mcph.eval.outcome import Outcome, Repetition, RubricScore, outcomes, run_failed
-from mcph.eval.output import write_file
+from mcph.eval.output import default_report_path, write_file
 from mcph.eval.record import RunRecord
 from mcph.eval.report import format_prompt_result, format_results
 from mcph.eval.run import TraceResult, check_traces, fail_unscored
@@ -148,5 +148,6 @@ __all__ = [
     "outcomes",
     "run_checks",
     "score_rubric",
+    "default_report_path",
     "write_file",
 ]

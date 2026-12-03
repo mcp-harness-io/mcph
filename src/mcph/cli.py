@@ -33,6 +33,7 @@ from mcph.eval import (
     format_junit,
     format_prompt_result,
     format_results,
+    default_report_path,
     format_run_report,
     load_suite,
     read_run_report,
@@ -856,7 +857,9 @@ def eval(
         Path | None,
         typer.Option(
             "--report",
-            help="Also write the results as a JSON report to this file (docs/run-report.md).",
+            help="Write the results as a JSON report to this file (docs/run-report.md), instead of to "
+            ".mcph/evals/<run>-<suites>.json, where a run of the tasks writes it by default. "
+            "With --trace nothing is written unless this is given.",
             show_default=False,
         ),
     ] = None,
@@ -905,6 +908,11 @@ def eval(
     rubric a failure. When tasks are repeated or run in several cells,
     the mean score of each rubric of each task in each cell is printed
     after the results of the runs.
+
+    The results of a run are also written, as a JSON report, to
+    .mcph/evals/<run>-<suites>.json next to mcph.yaml, and the line that
+    says so is on the standard error. --report chooses the file instead;
+    a check of recorded traces writes a report only with --report.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
@@ -964,6 +972,8 @@ def eval(
             )
             say(plan.describe())
             results = run_plan(config, plan, progress=say)
+            if report is None:
+                report = default_report_path(config.base_dir, plan.run_id, (run.suite.name for run in plan.runs))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
@@ -973,6 +983,7 @@ def eval(
     try:
         if report is not None:
             write_file(report, format_run_report(build_run_report(results)))
+            say(f"the report is in {_shown(report)}")
         if junit is not None:
             write_file(junit, format_junit(results))
     except EvalError as exc:
@@ -1052,6 +1063,14 @@ def client_test(
         raise typer.Exit(2) from None
     typer.echo(format_prompt_result(result, analyze(read_trace(Path(result.path)))))
     raise typer.Exit(1 if run_failed([result]) else 0)
+
+
+def _shown(path: Path) -> Path:
+    """``path`` relative to the current directory when it is under it, as the user would type it."""
+    try:
+        return path.relative_to(Path.cwd())
+    except ValueError:
+        return path
 
 
 def _limits(runner: Runner) -> str:

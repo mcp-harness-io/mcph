@@ -70,7 +70,7 @@ def test_a_task_is_run_with_an_agent_that_uses_the_server_and_its_session_is_che
     for line in ("OK     agent_finished", "OK     expect_tools", "OK     forbid_tools", "OK     max_tool_calls", "OK     answer"):
         assert line in result.output
     assert "  answer: answer: used get_order, list_orders of 2 tools" in result.output
-    assert result.output.rstrip().endswith("passed, 2 off.")
+    assert result.stdout.rstrip().endswith("passed, 2 off.")
     assert "Results of each task" not in result.output  # one cell: nothing to compare
 
 
@@ -90,6 +90,34 @@ def test_the_session_is_recorded_in_a_trace_next_to_mcph_yaml_that_is_kept_out_o
     assert f"Checks of {trace}" in result.output
 
 
+def test_a_run_writes_its_report_to_mcph_evals_by_default_and_says_where(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, tasks=[task("lookup")])
+
+    result = project.mcph("eval", suite)
+
+    (trace,) = traces(project)
+    (report,) = (project.root / ".mcph" / "evals").glob("*.json")
+    run_id = trace.name.split("-order-tracking-")[0]
+    assert report.name == f"{run_id}-order-tracking.json"  # the run id of the traces of this run
+    assert json.loads(report.read_text())["passed"] is True
+    assert result.stderr.rstrip().endswith(f"mcph eval: the report is in {report}")
+    assert "report is in" not in result.stdout  # the results are alone on the standard output
+    assert (project.root / ".mcph" / ".gitignore").read_text() == "*\n"
+
+
+def test_report_replaces_the_default_report_of_a_run(project):
+    configure(project, runners={"agent": agent("--call", "get_order")})
+    suite = write_suite(project, tasks=[task("lookup")])
+    report = project.root / "mine.json"
+
+    result = project.mcph("eval", suite, "--report", str(report))
+
+    assert report.exists()
+    assert not (project.root / ".mcph" / "evals").exists()
+    assert f"mcph eval: the report is in {report}" in result.stderr
+
+
 def test_every_task_gets_its_own_session_and_the_tasks_run_one_after_the_other(project):
     configure(project, runners={"agent": agent("--call", "get_order")})
     suite = write_suite(
@@ -103,7 +131,7 @@ def test_every_task_gets_its_own_session_and_the_tasks_run_one_after_the_other(p
     assert [t.name.rsplit("-", 1)[-1] for t in traces(project)] == ["first.jsonl", "second.jsonl", "third.jsonl"]
     assert result.output.index("order-tracking first: running") < result.output.index("order-tracking second: running") < result.output.index("order-tracking third: running")
     assert "FAIL   expect_tools: list_orders was not called" in result.output
-    assert result.output.rstrip().endswith("1 of 3 traces failed.")
+    assert result.stdout.rstrip().endswith("1 of 3 traces failed.")
 
 
 def test_one_task_can_be_run_by_its_id(project):
@@ -205,7 +233,7 @@ def test_a_matrix_of_runners_runs_every_task_in_every_cell_and_the_text_compares
     grid = result.output.split("Results of each task of order-tracking in each cell:")[1]
     assert "direct/orders  lazy/orders" in grid
     assert re.search(r"lookup\s+OK\s+FAIL", grid)
-    assert result.output.rstrip().endswith("1 of 2 traces failed.")
+    assert result.stdout.rstrip().endswith("1 of 2 traces failed.")
     assert sorted(t.name.split("-", 2)[-1] for t in traces(project)) == [
         "order-tracking-direct_orders-lookup.jsonl",
         "order-tracking-lazy_orders-lookup.jsonl",
@@ -357,7 +385,7 @@ def test_a_task_that_passes_in_some_of_its_runs_fails_the_run_and_the_runs_that_
     assert re.search(r"lookup\s+2/3 FAIL", result.output)
     failed_block = result.output.split("run 2 of 3)")[1].split("\n\n")[0]
     assert "FAIL   expect_tools: orders.get_order was not called" in failed_block
-    assert result.output.rstrip().endswith("1 of 3 traces failed.")
+    assert result.stdout.rstrip().endswith("1 of 3 traces failed.")
     (outcome,) = report["outcomes"]
     assert (outcome["runs_passed"], outcome["pass_k"], outcome["passed"]) == (2, False, False)
     assert round(outcome["pass_rate"], 3) == 0.667 and report["passed"] is False
@@ -462,7 +490,7 @@ def test_the_reports_of_two_runs_are_printed_as_eval_printed_them_and_compared(p
     # what `mcph eval` wrote after its progress lines is what a report prints
     for ran, report in ((ran_base, base), (ran_head, head)):
         printed = project.mcph("report", "print", str(report))
-        assert printed.exit_code == 0 and ran.output.endswith(printed.output), printed.output
+        assert printed.exit_code == 0 and ran.stdout.endswith(printed.output), printed.output
         assert "lookup" in printed.output and "Checks of " in printed.output
     assert "FAIL   expect_tools: orders.get_order was not called" in project.mcph("report", "print", str(head)).output
 
@@ -1372,7 +1400,7 @@ def test_a_prompt_is_run_by_claude_in_the_sandbox_against_the_server_without_a_s
     assert "Ran claude in " in result.output and ", exit code 0, 3 turns, $0.0123" in result.output
     assert "Answer:\n  Order 1042 is in transit.\n  Its tracking number is T-1042-X.\n" in result.output
     assert "Tool calls (1: 1 ok):" in result.output and "orders.get_order" in result.output
-    assert result.output.rstrip().endswith(" passed, 2 off.")
+    assert result.stdout.rstrip().endswith(" passed, 2 off.")
 
 
 def test_the_session_of_a_prompt_is_recorded_by_the_proxy_next_to_mcph_yaml(project, fake_claude, monkeypatch):
@@ -1451,7 +1479,7 @@ def test_the_session_checks_apply_to_a_prompt_and_a_failed_one_exits_with_1(proj
 
     assert result.exit_code == 1
     assert "Checks that failed or were skipped:\n  FAIL   no_repeats:" in result.output
-    assert "1 of " in result.output.splitlines()[-1] and "checks failed" in result.output.splitlines()[-1]
+    assert "1 of " in result.stdout.splitlines()[-1] and "checks failed" in result.stdout.splitlines()[-1]
 
 
 def test_a_claude_that_runs_out_of_turns_exits_with_1_and_has_no_answer_to_show(project, fake_claude, monkeypatch):

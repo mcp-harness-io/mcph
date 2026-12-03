@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from mcph.eval.suite import EvalError
 from mcph.trace.storage import ignore_in_version_control
+
+EVALS_DIR = Path(".mcph") / "evals"
+"""Where the report of a ``mcph eval`` goes when ``--report`` does not say, relative to the directory of ``mcph.yaml``."""
+
+
+def default_report_path(base_dir: Path, run_id: str, suites: Iterable[str]) -> Path:
+    """``<base_dir>/.mcph/evals/<run_id>-<suites>.json``: the run id is the one the traces of the run start with."""
+    return base_dir / EVALS_DIR / f"{run_id}-{'-'.join(dict.fromkeys(suites))}.json"
 
 
 def write_file(path: Path, text: str) -> None:

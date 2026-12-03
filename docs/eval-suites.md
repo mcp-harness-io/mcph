@@ -94,7 +94,7 @@ $ mcph eval --judge gpt                          # judge the rubrics with this j
 $ mcph eval --no-judge                           # leave the rubrics of the tasks off, and ask no judge
 $ mcph eval --require-scores                     # fail a rubric that was skipped, instead of leaving it out
 $ mcph eval --no-cache                           # ask the judge again, whatever it answered before
-$ mcph eval --report .mcph/runs/today.json --junit report.xml
+$ mcph eval --report report.json --junit report.xml   # the report goes there instead of .mcph/evals/
 $ mcph eval order-tracking --trace FILE          # check a recorded trace instead of running anything
 ```
 
@@ -111,7 +111,7 @@ $ mcph eval order-tracking --trace FILE          # check a recorded trace instea
 | `--no-judge` | Leave the rubrics of the tasks off: their checks are listed as `OFF` and count for nothing, and no judge is asked. A rubric needs a judge to answer it, so without this a task that names a rubric is refused when no judge is chosen. See [Without a judge](#without-a-judge). |
 | `--require-scores` | Fail a rubric that was skipped (its judge failed, or nothing could be scored) instead of leaving it out. See [Requiring scores](#requiring-scores). Not with `--no-judge`. |
 | `--no-cache` | Ask the judge again, whatever it answered before, and keep the new answers. See [The cache](#the-cache). |
-| `--report FILE`, `--junit FILE` | Also write the results as a JSON report ([run-report.md](run-report.md)) and as JUnit XML. |
+| `--report FILE`, `--junit FILE` | Write the results as a JSON report ([run-report.md](run-report.md)) and as JUnit XML. A run of the tasks writes the report to `.mcph/evals/<run>-<suites>.json` without `--report`; `--report` chooses the file instead. `--junit` is only written when given. |
 
 `-c FILE` (before the command, as for the other commands) chooses the `mcph.yaml`.
 
@@ -1124,7 +1124,8 @@ Results of each task of order-cancellation in each cell:
 
 - The progress lines go to the standard error; the results go to the standard output when all the runs are done. A run whose agent breaks the sandbox stops everything with exit code `2` and shows no results.
 - For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`, tokens for `codex`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated. A task that names rubrics has a check `rubric.<name>` for each, and when a judge was asked there is a line for each judge after the grids (see [Judges](#judges)).
-- `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
+- **The report is written by default.** A run of the tasks (not `--trace`) writes its JSON report to `.mcph/evals/<run>-<suites>.json`, next to `mcph.yaml`, and says where, on the standard error after the results: `mcph eval: the report is in .mcph/evals/20261203T074744Z-0c14f6-order-tracking.json`. The `<run>` is the id that the traces of the same run start with (`.mcph/traces/20261203T074744Z-0c14f6-order-tracking-haiku_orders-where-is-my-order.jsonl`), so the files of a run belong together and the names sort by time; `<suites>` are the suites that ran, joined by `-`. Nothing deletes old reports: remove what you do not need. `mcph report diff` and `mcph report print` read them. Checking recorded traces (`--trace`) writes a report only when you give `--report`.
+- `--report FILE` writes the JSON report ([run-report.md](run-report.md)) to `FILE` instead of that place: the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
 
 ### The mean score of a rubric
 
@@ -1211,7 +1212,7 @@ It exits with `0` when the report could be read, whatever the report says: it sh
 
 ## Comparing two runs: mcph report diff
 
-`mcph eval --report FILE` writes what a run came to ([run-report.md](run-report.md)). `mcph report diff BASE HEAD` compares two such reports, the one from before a change and the one from after it, and says which tasks stopped passing: did a change to the server, to a prompt or to a model break something that passed before?
+`mcph eval` writes what a run came to ([run-report.md](run-report.md)) to `.mcph/evals/` (or to the file of `--report FILE`). `mcph report diff BASE HEAD` compares two such reports, the one from before a change and the one from after it, and says which tasks stopped passing: did a change to the server, to a prompt or to a model break something that passed before?
 
 It compares the **tasks in cells** (the runs of a task in a cell, told apart by their suite, their task id and their cell), each with its pass rate in the base and in the head:
 

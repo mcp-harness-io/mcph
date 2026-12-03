@@ -140,6 +140,8 @@ class Plan:
     """The judge of each suite whose tasks name rubrics, by the name of the suite."""
     use_cache: bool = True
     """Whether the answers of the judges that were kept are used (``--no-cache`` asks again)."""
+    run_id: str = field(default_factory=new_session_id, compare=False)
+    """The id of this run: the traces of its runs start with it, and so does the name of its report."""
 
     def describe(self) -> str:
         """What is about to happen, in a line, and what the runs of ``claude`` can cost at most."""
@@ -340,7 +342,7 @@ def run_plan(
 
 
 async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) -> list[TraceResult]:
-    run_id = new_session_id()
+    run_id = plan.run_id
     held = []
     for number, run in enumerate(plan.runs, start=1):
         repeats = run.repetition.of
