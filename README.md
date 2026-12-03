@@ -1,5 +1,7 @@
 # mcph
 
+[![PyPI](https://img.shields.io/pypi/v/mcph)](https://pypi.org/project/mcph/)
+[![Python versions](https://img.shields.io/pypi/pyversions/mcph)](https://pypi.org/project/mcph/)
 [![Coverage](https://raw.githubusercontent.com/mcp-harness-io/mcph/python-coverage-comment-action-data/badge.svg)](https://github.com/mcp-harness-io/mcph/tree/python-coverage-comment-action-data)
 
 MCP Harness: diagnostics, real-client proxy and agent evals for MCP servers.

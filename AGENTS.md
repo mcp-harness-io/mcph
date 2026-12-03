@@ -23,6 +23,7 @@ Rules for AI agents working in this repository (`mcp-harness-io/mcph`).
 - Use the imperative mood and keep the subject line short, e.g. `feat: add tool listing endpoint`.
 - Mark breaking changes with `!` after the type (e.g. `feat!: ...`) or a `BREAKING CHANGE:` footer.
 - Use the same style for PR titles, since they become the squash-merge commit message.
+- Use `docs:` only for a PR that changes documentation and nothing else: CI skips the `coverage` job for a PR whose title starts with `docs:` (the `test` jobs still run).
 
 ## Releasing
 
