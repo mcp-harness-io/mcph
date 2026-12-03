@@ -1,0 +1,28 @@
+# Examples
+
+Small servers and the `mcph.yaml` that goes with each, to try `mcph` on. They are the ones the [documentation](https://mcp-harness-io.github.io/mcph/) uses, and the tests run `mcph` against them, so what the pages show is what these do.
+
+| Folder | What it is | Shows |
+|---|---|---|
+| [`orders-server/`](orders-server) | A `stdio` server with three tools, one of them badly named. | The [quick start](https://mcp-harness-io.github.io/mcph/): `mcph doctor run` and a rule that warns. |
+| [`orders-with-key/`](orders-with-key) | The same server, which cannot start without an `API_KEY`. | Giving a server its secrets: `${NAME}` and `env_file`. |
+| [`docs-server/`](docs-server) | An `http` (Streamable HTTP) server that wants a bearer token. | `auth: {type: bearer}`, and what `doctor` says when the token is missing or wrong. |
+
+`mcph` works with a server in any language. These happen to be written in Python, with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk), because that is easy to read and to run.
+
+## Run one
+
+You need `mcph` and the SDK (`docs-server` also uses `uvicorn` and `starlette`, which the SDK installs):
+
+```bash
+pip install mcph "mcp>=2"
+```
+
+Then, in the folder of an example (the config starts its server with `python server.py`, from the folder of the config):
+
+```bash
+cd examples/orders-server
+mcph doctor run
+```
+
+Each folder has a README with the exact commands and what to expect.

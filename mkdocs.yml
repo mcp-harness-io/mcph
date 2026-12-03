@@ -55,13 +55,24 @@ markdown_extensions:
   - admonition
   - pymdownx.details
   - pymdownx.superfences
+  - pymdownx.snippets:           # --8<-- "examples/orders-server/server.py" pastes a file of examples/
+      base_path: [.]
+      check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
+      combine_header_slug: true    # the URL of a tab is #section-tab (#describe-your-server-nodejs), not #__tabbed_1_2
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
   - toc:
       permalink: true
 
 nav:
-  - Overview: index.md
+  - Getting Started:
+      - Overview: index.md
+      - Configuration & Auth: getting-started/configuration.md
+      - Environment & Secrets: getting-started/environment.md
+      - CLI Reference: getting-started/cli.md
 
 extra:
   version:
