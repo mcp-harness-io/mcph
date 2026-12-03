@@ -5,6 +5,8 @@ an MCP client configuration whose one entry starts ``mcph proxy`` for the target
 command of the cell's runner in an empty temporary directory with that file, and holds the trace that the
 proxy recorded, and what the agent answered, against the checks. The ``codex`` preset has no flag for such a
 file, so it gets the same entry as ``{mcp_command}`` and ``{mcp_args}``, the values of two ``-c`` options.
+
+The rubrics that the tasks name are judged after all the runs are made (``mcph.eval.judging``), by the judge of the suite.
 """
 
 from __future__ import annotations
@@ -25,10 +27,13 @@ from typing import Any
 from mcph.config import Config
 from mcph.eval.agent import Output, TextOutput, run_command
 from mcph.eval.cell import Cell
-from mcph.eval.checks import Subject, require_judge
+from mcph.eval.checks import CheckResult, Subject, require_judge
 from mcph.eval.claude import ClaudeOutput, claude_command
 from mcph.eval.codex import CodexOutput, codex_command, toml_value
 from mcph.eval.config import GATEWAY, SuiteConfig
+from mcph.eval.judge_backend import check_installed
+from mcph.eval.judge_cache import CACHE_DIR
+from mcph.eval.judging import Chosen, ToJudge, choose_judge, judge_runs
 from mcph.eval.outcome import Repetition
 from mcph.eval.packs import pack_rubrics
 from mcph.eval.record import RunRecord
@@ -131,6 +136,10 @@ class Plan:
     """The target of each name that a cell has."""
     no_judge: bool = False
     """The rubrics of the tasks are left off (``--no-judge``): they are listed as off and do not count."""
+    judges: Mapping[str, Chosen] = field(default_factory=dict, hash=False)
+    """The judge of each suite whose tasks name rubrics, by the name of the suite."""
+    use_cache: bool = True
+    """Whether the answers of the judges that were kept are used (``--no-cache`` asks again)."""
 
     def describe(self) -> str:
         """What is about to happen, in a line, and what the runs of ``claude`` can cost at most."""
@@ -148,7 +157,23 @@ class Plan:
             parts.append(part)
         text = f"{plural(len(self.runs), 'run')}: " + "; ".join(parts)
         cap = sum(run.cell.runner_settings.max_budget_usd for run in self.runs if run.cell.runner_settings.preset == "claude")
-        return text + (f"; the runs of claude cost at most ${cap:.2f}" if cap else "")
+        text += f"; the runs of claude cost at most ${cap:.2f}" if cap else ""
+        return text + "".join(self._judgments())
+
+    def _judgments(self) -> list[str]:
+        """What the judges can be asked at most, for each judge: one judgment for each rubric of each run, as often as it says."""
+        asked: dict[str, int] = {}
+        for run in self.runs:
+            if run.suite.name in self.judges:
+                chosen = self.judges[run.suite.name]
+                asked[chosen.name] = asked.get(chosen.name, 0) + len(run.task.rubrics) * chosen.judge.samples
+        named = {chosen.name: chosen.judge for chosen in self.judges.values()}
+        return [
+            f"; then up to {plural(count, 'judgment')} by {name}"
+            + (f" (at most ${count * named[name].max_budget_usd:.2f})" if named[name].preset == "claude" else "")
+            for name, count in asked.items()
+            if count
+        ]
 
 
 def plan_run(
@@ -161,17 +186,22 @@ def plan_run(
     repeat: int | None = None,
     task_id: str | None = None,
     no_judge: bool = False,
+    judge: str | None = None,
+    use_cache: bool = True,
 ) -> Plan:
     """The runs for every task of ``suites`` (or the one named) in every cell of the matrix of each.
 
     ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite, and ``repeat``
     the number of times that every task is run, whatever the task and its suite say (otherwise a task is
     run as often as it says itself, or as its suite does). The rubrics that a task names are found (those
-    of a pack in the packs under ``extends``, which are read only when a task names one), and then a task
-    that names rubrics is refused, unless ``no_judge`` leaves them off. Raises :class:`EvalError` when a
-    suite file cannot be read, there is nothing to run, a task has no prompt, names a rubric that is not
-    to be found or needs a judge, a runner cannot work (its program is not on this machine, or it wants a
-    model that nothing gives it), or a target cannot be had. Nothing has been started then.
+    of a pack in the packs under ``extends``, which are read only when a task names one) and each suite
+    whose tasks name rubrics gets its judge: ``judge``, the one that the command line names, else the one
+    the suite names, else the default of ``eval`` (``no_judge`` leaves the rubrics off, and needs none).
+    ``use_cache`` is false to ask the judges again instead of using their answers that were kept. Raises
+    :class:`EvalError` when a suite file cannot be read, there is nothing to run, a task has no prompt, names a
+    rubric that is not to be found or has no judge to answer it, a judge is not one of ``judges`` or cannot
+    work (its program is not on this machine), a runner cannot work (its program is not on this machine, or
+    it wants a model that nothing gives it), or a target cannot be had. Nothing has been started then.
     """
     servers = [server.name for server in config.servers]
     planned: list[tuple[SuiteFile, list[Cell], SuiteConfig]] = []
@@ -193,8 +223,7 @@ def plan_run(
     rubrics_of = {
         (suite.name, task.id): suite.suite.rubrics_of(task, packs) for suite, _, _ in planned for task in tasks_of[suite.name]
     }
-    if not no_judge:
-        require_judge((name, task) for name, tasks in tasks_of.items() for task in tasks)
+    judges = {} if no_judge else _judges_of(config, planned, tasks_of, judge)
     cells_to_run = [cell for suite, cells, _ in planned if tasks_of[suite.name] for cell in cells]
     commands = {cell: _command_of(cell) for cell in cells_to_run}
     needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
@@ -208,7 +237,32 @@ def plan_run(
                     Run(cell, suite, task, commands[cell], Repetition(index, times, required), rubrics_of[(suite.name, task.id)])
                     for index in range(1, times + 1)
                 ]
-    return Plan(tuple(runs), needed, no_judge)
+    return Plan(tuple(runs), needed, no_judge, judges, use_cache)
+
+
+def _judges_of(
+    config: Config, planned: Sequence[tuple[SuiteFile, list[Cell], SuiteConfig]], tasks_of: Mapping[str, list[Task]], option: str | None
+) -> dict[str, Chosen]:
+    """The judge of each suite that has a task that names a rubric, found and checked to be there to run.
+
+    Raises :class:`EvalError` when one of those suites has none, or the one that ``option`` (``--judge``) names is not one of
+    ``judges``."""
+    if option is not None:
+        choose_judge(config.eval, option)  # a name that is not one is an error, even when no task needs a judge
+    chosen: dict[str, Chosen] = {}
+    without: list[tuple[str, Task]] = []
+    for suite, _, entry in planned:
+        needing = [task for task in tasks_of[suite.name] if task.rubrics]
+        if not needing:
+            continue
+        if (found := choose_judge(config.eval, option, entry)) is None:
+            without += [(suite.name, task) for task in needing]
+        else:
+            chosen[suite.name] = found
+    require_judge(without, config.eval.judges)
+    for found in {one.name: one for one in chosen.values()}.values():
+        check_installed(found.name, found.judge)
+    return chosen
 
 
 def plan_prompt(
@@ -287,22 +341,70 @@ def run_plan(
 
 async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) -> list[TraceResult]:
     run_id = new_session_id()
-    results = []
+    held = []
     for number, run in enumerate(plan.runs, start=1):
         repeats = run.repetition.of
-        label = f"[{number}/{len(plan.runs)}] {run.cell.id} {run.suite.name} {run.task.id}"
-        label += f" ({run.repetition.index} of {repeats})" if repeats > 1 else ""
+        label = f"[{number}/{len(plan.runs)}] {_label(run)}"
         progress(f"{label}: running {Path(run.command[0]).name}")
         name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}" + (f"-r{run.repetition.index}" if repeats > 1 else "")
-        result = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name), plan.no_judge)
-        record = result.run
+        made = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name))
+        record = made.subject.run
         assert record is not None
         progress(f"{label}: done in {record.duration_ms / 1000:.1f} s" + (f" ({record.problem})" if record.problem else ""))
-        results.append(result)
-    return results
+        held.append(made)
+    scored = await _judge(config, plan, held, progress)
+    return [_checked(made, plan.no_judge, answers) for made, answers in zip(held, scored, strict=True)]
 
 
-async def _run_task(config: Config, run: Run, target: Target, trace: Path, no_judge: bool = False) -> TraceResult:
+def _checked(made: _Held, no_judge: bool, scored: Mapping[str, CheckResult]) -> TraceResult:
+    """What the checks make of a run that was made, with the checks of its rubrics that the judge made (``scored``)."""
+    run = made.run
+    return check_subject(
+        made.path,
+        made.subject,
+        run.suite.suite.settings_for(run.task),
+        run.task,
+        suite=run.suite.name,
+        cell=run.cell,
+        repetition=run.repetition,
+        no_judge=no_judge,
+        rubrics=run.rubrics,
+        scored=scored,
+    )
+
+
+def _label(run: Run) -> str:
+    """Which run it is: its cell, suite and task, and which of the repeats of the task."""
+    label = f"{run.cell.id} {run.suite.name} {run.task.id}"
+    return label + (f" ({run.repetition.index} of {run.repetition.of})" if run.repetition.of > 1 else "")
+
+
+async def _judge(config: Config, plan: Plan, held: Sequence[_Held], progress: Callable[[str], None]) -> list[dict[str, CheckResult]]:
+    """The check of each rubric of each run, by the name the task gives it: judged now that every run has been made."""
+    scored: list[dict[str, CheckResult]] = [{} for _ in held]
+    asked = [
+        (index, ToJudge(made.subject, made.run.task, made.run.rubrics, plan.judges[made.run.suite.name], _label(made.run)))
+        for index, made in enumerate(held)
+        if made.run.task.rubrics and not plan.no_judge
+    ]
+    if asked:
+        answers = await judge_runs([item for _, item in asked], config.base_dir / CACHE_DIR, use_cache=plan.use_cache, progress=progress)
+        for (index, _), checks in zip(asked, answers, strict=True):
+            scored[index] = checks
+    return scored
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A run that was made: what the checks, and the judge, are to look at."""
+
+    run: Run
+    path: str
+    """The trace of the session, as the results name it."""
+    subject: Subject
+
+
+async def _run_task(config: Config, run: Run, target: Target, trace: Path) -> _Held:
     task, runner = run.task, run.cell.runner_settings
     assert task.prompt is not None
     with tempfile.TemporaryDirectory(prefix="mcph-eval-") as directory:
@@ -348,17 +450,7 @@ async def _run_task(config: Config, run: Run, target: Target, trace: Path, no_ju
         stderr_tail=finished.stderr_tail,
         agent=finished.agent,
     )
-    return check_subject(
-        _shown(trace),
-        Subject(analysis, answer=finished.answer, run=record),
-        run.suite.suite.settings_for(task),
-        task,
-        suite=run.suite.name,
-        cell=run.cell,
-        repetition=run.repetition,
-        no_judge=no_judge,
-        rubrics=run.rubrics,
-    )
+    return _Held(run, _shown(trace), Subject(analysis, answer=finished.answer, run=record))
 
 
 def _server_entry(target: Target, config: Config, trace: Path) -> dict[str, Any]:

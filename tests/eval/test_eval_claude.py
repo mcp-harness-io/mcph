@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from mcph.eval import Runner
+from mcph.eval import Judge, Runner
 from mcph.eval.agent import AgentStopped, SandboxViolation
-from mcph.eval.claude import ClaudeOutput, claude_command
+from mcph.eval.claude import ClaudeJudgeOutput, ClaudeOutput, claude_command, claude_judge_command
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -348,3 +348,154 @@ def test_a_run_that_said_nothing_and_failed_never_got_going_and_is_not_a_leak():
 def test_a_run_that_said_nothing_and_was_stopped_by_mcph_is_not_a_leak_either():
     assert ClaudeOutput("orders").finish(None, killed=True) == (None, None, {})
     assert ClaudeOutput("orders").finish(0, killed=True) == (None, None, {})
+
+
+# --- a judge: the same sandbox, with no server and the one tool of the answer ------------------------------------------------
+
+
+def judge_init(**fields) -> bytes:
+    return init_event(**{"tools": ["StructuredOutput"], "mcp_servers": [], **fields})
+
+
+def judged(*events: bytes) -> ClaudeJudgeOutput:
+    output = ClaudeJudgeOutput()
+    for line in events:
+        output.feed(line)
+    return output
+
+
+def test_the_command_of_a_judge_has_the_sandbox_and_the_schema_and_no_mcp_config():
+    schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+
+    command = claude_judge_command(Judge(preset="claude"), schema)
+
+    assert command == [
+        "claude",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--json-schema",
+        json.dumps(schema),
+        "--restricted",
+        "--strict-mcp-config",
+        "--tools",
+        "",
+        "--disable-slash-commands",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--max-turns",
+        "3",
+        "--max-budget-usd",
+        "0.5",
+    ]
+    assert "--mcp-config" not in command and "--allowedTools" not in command
+
+
+def test_the_judge_may_have_a_model_and_a_budget_of_its_own():
+    command = claude_judge_command(Judge(preset="claude", model="haiku", max_budget_usd=0.05), {})
+
+    assert command[command.index("--max-budget-usd") + 1] == "0.05"
+    assert command[-2:] == ["--model", "haiku"]
+
+
+def test_a_judge_that_has_only_the_tool_of_the_answer_is_accepted_and_its_answer_is_the_structured_output():
+    answer = {"criteria": [{"id": "a", "evidence": "x", "verdict": "met"}]}
+    output = judged(judge_init(), result_event(result="", structured_output=answer, usage={"output_tokens": 77}))
+
+    text, problem, details = output.finish(0, killed=False)
+
+    assert (json.loads(text or ""), problem) == (answer, None)
+    assert details["tokens_out"] == 77 and details["cost_usd"] == 0.001
+    assert details["model"] == "m" and details["tools"] == ["StructuredOutput"]
+
+
+def test_a_judge_that_gave_no_structured_output_has_the_text_of_its_result_as_its_answer():
+    output = judged(judge_init(), result_event(result='{"criteria": []}'))
+
+    assert output.finish(0, killed=False)[0] == '{"criteria": []}'
+
+
+def test_a_structured_output_that_is_not_an_object_is_left_to_the_text_of_the_result():
+    output = judged(judge_init(), result_event(result="the text", structured_output=["a"]))
+
+    assert output.finish(0, killed=False)[0] == "the text"
+
+
+@pytest.mark.parametrize("usage", [None, "many", {}, {"output_tokens": "77"}, {"output_tokens": True}, {"output_tokens": None}])
+def test_tokens_that_claude_does_not_report_as_a_number_are_not_reported(usage):
+    output = judged(judge_init(), result_event(result="x", usage=usage))
+
+    assert "tokens_out" not in output.finish(0, killed=False)[2]
+
+
+def test_a_judge_that_ended_without_a_result_has_no_answer_and_nothing_else_to_say():
+    answer, problem, details = judged(judge_init()).finish(0, killed=False)
+
+    assert (answer, problem) == (None, None) and "tokens_out" not in details
+
+
+def test_a_judge_that_did_not_finish_well_has_that_as_its_problem_and_no_answer_from_the_structured_output():
+    output = judged(
+        judge_init(), result_event(subtype="error_max_turns", is_error=True, terminal_reason="max_turns", structured_output={"criteria": []})
+    )
+
+    answer, problem, details = output.finish(1, killed=False)
+
+    assert answer is None and problem == "claude ended without an answer (max_turns)"
+    assert details["cost_usd"] == 0.001
+
+
+def test_a_judge_that_said_nothing_and_ended_well_is_refused_like_an_agent_that_does():
+    with pytest.raises(SandboxViolation, match="finished without saying which MCP servers and tools it had"):
+        ClaudeJudgeOutput().finish(0, killed=False)
+
+
+@pytest.mark.parametrize(
+    ("fields", "named"),
+    [
+        ({"tools": ["StructuredOutput", "Bash"]}, "1 tools (Bash)"),
+        ({"tools": ["Read", "Edit", "StructuredOutput"]}, "2 tools (Read, Edit)"),
+        ({"tools": ["mcp__orders__get_order"]}, "1 tools (mcp__orders__get_order)"),
+        ({"mcp_servers": [{"name": "jira", "source": "user"}]}, "MCP servers jira (user)"),
+        ({"mcp_servers": [{"name": "orders", "status": "connected"}]}, "MCP servers orders"),
+        ({"mcp_servers": ["odd"]}, "MCP servers odd"),
+    ],
+)
+def test_a_judge_with_a_tool_that_is_not_the_answer_or_with_any_server_is_stopped_and_the_message_says_which(fields, named):
+    with pytest.raises(SandboxViolation) as caught:
+        judged(judge_init(**fields))
+
+    message = str(caught.value)
+    assert f"claude, as a judge, has {named}" in message
+    assert "no tool but StructuredOutput and no MCP server" in message
+    assert "stopped before the judge did anything" in message
+
+
+def test_a_judge_that_has_both_a_server_and_tools_has_both_named():
+    with pytest.raises(SandboxViolation, match=r"has MCP servers jira \(user\) and 1 tools \(Bash\)"):
+        judged(judge_init(tools=["Bash"], mcp_servers=[{"name": "jira", "source": "user"}]))
+
+
+def test_at_most_eight_of_the_tools_of_a_judge_are_named():
+    tools = [f"Tool{number}" for number in range(12)]
+
+    with pytest.raises(SandboxViolation) as caught:
+        judged(judge_init(tools=tools))
+
+    assert "12 tools (Tool0, Tool1, Tool2, Tool3, Tool4, Tool5, Tool6, Tool7, ...)" in str(caught.value)
+
+
+def test_a_judge_whose_first_event_does_not_say_what_it_has_is_refused_because_nothing_can_be_checked():
+    with pytest.raises(SandboxViolation, match="the sandbox of the judge cannot be checked"):
+        judged(init_event(mcp_servers="none", tools=["StructuredOutput"]))
+    with pytest.raises(SandboxViolation, match="the sandbox of the judge cannot be checked"):
+        judged(init_event(mcp_servers=[], tools=None))
+
+
+def test_every_init_event_of_a_judge_is_checked():
+    output = judged(judge_init())
+
+    with pytest.raises(SandboxViolation):
+        output.feed(judge_init(tools=["Bash"]))

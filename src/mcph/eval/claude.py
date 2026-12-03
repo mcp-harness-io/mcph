@@ -10,6 +10,10 @@ event that lists the MCP servers and the tools it has, and :class:`ClaudeOutput`
 if there is any that is not the server under test (or if that event cannot be read).
 
 ``--safe-mode`` is not used: it also switches off the server under test.
+
+A **judge** (``mcph.eval.judge_backend``) is run with ``claude -p`` the same way, with no server at all and the one tool
+that returns a structured answer (:func:`claude_judge_command`, :class:`ClaudeJudgeOutput`): it reads what the agent and
+its tools wrote, which nobody can trust, so it must have nothing to act with.
 """
 
 from __future__ import annotations
@@ -18,7 +22,13 @@ import json
 from typing import Any
 
 from mcph.eval.agent import AgentStopped, SandboxViolation
+from mcph.eval.judge import Judge
 from mcph.eval.runner import Runner
+
+JUDGE_TOOL = "StructuredOutput"
+"""The one tool that ``claude --json-schema`` gives a judge: it is how the answer comes back."""
+JUDGE_MAX_TURNS = 3
+"""The turns a judgment may take: the answer comes in the second."""
 
 
 def claude_command(runner: Runner, model: str | None = None) -> list[str]:
@@ -52,6 +62,38 @@ def claude_command(runner: Runner, model: str | None = None) -> list[str]:
     ]
     if model := model or runner.model:
         command += ["--model", model]
+    return command
+
+
+def claude_judge_command(judge: Judge, schema: dict[str, Any]) -> list[str]:
+    """The command of a judge with ``preset: claude``: the flags of the agent's, with no MCP server at all.
+
+    The prompt goes in on the standard input. ``--json-schema`` makes the answer a structured one, and it is the one
+    tool the judge has. ``schema`` is the shape of the answer.
+    """
+    command = [
+        "claude",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--json-schema",
+        json.dumps(schema),
+        "--restricted",
+        "--strict-mcp-config",  # and no --mcp-config: no server of the user's, and none of ours
+        "--tools",
+        "",  # no built-in tool at all
+        "--disable-slash-commands",
+        "--permission-prompts",
+        "none",
+        "--no-session-persistence",
+        "--max-turns",
+        str(JUDGE_MAX_TURNS),
+        "--max-budget-usd",
+        f"{judge.max_budget_usd:g}",
+    ]
+    if judge.model:
+        command += ["--model", judge.model]
     return command
 
 
@@ -143,6 +185,50 @@ class ClaudeOutput:
             "mcp_servers": [_name(entry) for entry in init.get("mcp_servers") or []],
             "tools": [str(tool) for tool in init.get("tools") or []],
         }
+
+
+class ClaudeJudgeOutput(ClaudeOutput):
+    """What :class:`ClaudeOutput` is for a judge: it may have the one tool of the structured answer and nothing else, and
+    its answer is the structured one."""
+
+    def __init__(self) -> None:
+        super().__init__(server="")
+
+    def finish(self, exit_code: int | None, *, killed: bool) -> tuple[str | None, str | None, dict[str, Any]]:
+        """``(answer, problem, details)``: the answer is the JSON of the structured output (the text of the result when
+        there is none: mcph checks it either way), and the details have ``tokens_out`` and ``cost_usd`` when claude said."""
+        answer, problem, details = super().finish(exit_code, killed=killed)
+        if self.result is None:
+            return answer, problem, details
+        usage = self.result.get("usage")
+        tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
+        if isinstance(tokens, int) and not isinstance(tokens, bool):
+            details["tokens_out"] = tokens
+        structured = self.result.get("structured_output")
+        if problem is None and isinstance(structured, dict):
+            answer = json.dumps(structured)
+        return answer, problem, details
+
+    def _audit(self, init: dict[str, Any]) -> None:
+        servers, tools = init.get("mcp_servers"), init.get("tools")
+        if not isinstance(servers, list) or not isinstance(tools, list):
+            raise SandboxViolation(
+                "the first event of claude does not list its MCP servers and tools, so the sandbox of the judge cannot "
+                "be checked (is this a version of claude that writes a different output?)"
+            )
+        strangers = [str(tool) for tool in tools if tool != JUDGE_TOOL]
+        if servers or strangers:
+            found = []
+            if servers:
+                found.append("MCP servers " + ", ".join(_describe(entry) for entry in servers))
+            if strangers:
+                shown = ", ".join(strangers[:8]) + (", ..." if len(strangers) > 8 else "")
+                found.append(f"{len(strangers)} tools ({shown})")
+            raise SandboxViolation(
+                f"claude, as a judge, has {' and '.join(found)}: a judge reads what the agent and its tools wrote, which "
+                f"nobody can trust, so it has to have no tool but {JUDGE_TOOL} and no MCP server. The judgment was stopped "
+                "before the judge did anything."
+            )
 
 
 def _name(entry: Any) -> str | None:

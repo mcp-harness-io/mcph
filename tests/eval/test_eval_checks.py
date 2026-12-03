@@ -17,7 +17,7 @@ from trace_builders import (
 )
 from trace_scenarios import S2C
 
-from result_builders import NOTES, ORDER_HANDLING, record
+from result_builders import NOTES, ORDER_HANDLING, record, scored
 
 from mcph.eval import (
     SESSION_CHECKS,
@@ -1107,15 +1107,50 @@ def test_a_task_without_rubrics_has_no_rubric_check_and_no_judge_changes_nothing
     assert run_checks(subject, CheckSettings(), None, no_judge=True) == run_checks(subject, CheckSettings())
 
 
-def test_a_task_that_names_a_rubric_is_refused_without_no_judge_because_nothing_could_answer_it(tmp_path):
+def test_a_task_that_names_a_rubric_is_refused_when_nothing_has_answered_it_and_no_judge_leaves_it_off(tmp_path):
     subject = subject_of(tmp_path, *order_tools())
 
     with pytest.raises(EvalError) as caught:
         run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling"]))
 
     assert str(caught.value) == (
-        "rubrics need a judge to answer them, and there is none: t (order-handling). Run with --no-judge to leave the rubrics off"
+        "rubrics need a judge to answer them, and none is chosen: t (order-handling). Add one under `eval:` in mcph.yaml, "
+        "for example `judges: {sonnet: {preset: claude, model: sonnet}}` and `judge: sonnet`. "
+        "Or run with --no-judge to leave the rubrics off."
     )
+
+
+def test_the_rubrics_that_a_judge_answered_are_the_checks_of_the_task_in_the_order_the_task_names_them(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+    answers = {"notes": scored("notes", NOTES), "order-handling": scored()}
+
+    found = run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling", "notes"]), scored=answers)
+
+    assert [r.id for r in found][-3:] == ["valid_frames", "rubric.order-handling", "rubric.notes"]
+    assert found[-2] is answers["order-handling"] and found[-1] is answers["notes"]
+
+
+def test_a_rubric_that_the_judge_did_not_answer_is_refused_though_others_were(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+
+    with pytest.raises(EvalError, match=r"none is chosen: t \(order-handling, notes\)"):
+        run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling", "notes"]), scored={"notes": scored("notes", NOTES)})
+
+
+def test_answers_that_the_task_does_not_name_are_left_out(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+
+    found = run_checks(subject, CheckSettings(), task_of(rubrics=["notes"]), scored={"notes": scored("notes", NOTES), "x": scored("x")})
+
+    assert [r.id for r in found if r.id.startswith("rubric.")] == ["rubric.notes"]
+
+
+def test_no_judge_leaves_the_rubrics_off_whatever_was_answered(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+
+    found = run_checks(subject, CheckSettings(), task_of(rubrics=["notes"]), no_judge=True, scored={"notes": scored("notes", NOTES)})
+
+    assert found[-1].verdict is Verdict.OFF
 
 
 def test_the_refusal_names_every_task_with_its_suite_and_its_rubrics():
@@ -1124,7 +1159,7 @@ def test_the_refusal_names_every_task_with_its_suite_and_its_rubrics():
     with pytest.raises(EvalError) as caught:
         require_judge(places)
 
-    assert "there is none: one:a (x, y), c (z). Run with --no-judge" in str(caught.value)
+    assert "none is chosen: one:a (x, y), c (z). " in str(caught.value)
 
 
 def test_the_refusal_names_the_first_five_tasks_and_counts_the_rest():
@@ -1134,15 +1169,35 @@ def test_the_refusal_names_the_first_five_tasks_and_counts_the_rest():
         require_judge(places)
 
     message = str(caught.value)
-    assert "s:t0 (r), s:t1 (r), s:t2 (r), s:t3 (r), s:t4 (r) and 3 more. Run with" in message
+    assert "s:t0 (r), s:t1 (r), s:t2 (r), s:t3 (r), s:t4 (r) and 3 more. " in message
     assert "s:t5" not in message
 
 
 def test_exactly_five_tasks_are_all_named():
     places = [("s", Task(id=f"t{number}", rubrics=["r"])) for number in range(5)]
 
-    with pytest.raises(EvalError, match=r"s:t4 \(r\)\. Run with"):
+    with pytest.raises(EvalError, match=r"s:t4 \(r\)\. "):
         require_judge(places)
+
+
+def test_the_refusal_says_what_to_do_with_the_judges_that_there_are():
+    with pytest.raises(EvalError) as caught:
+        require_judge([("s", Task(id="a", rubrics=["r"]))], ["sonnet", "gpt"])
+
+    assert str(caught.value) == (
+        "rubrics need a judge to answer them, and none is chosen: s:a (r). Name one with --judge, or set the default in "
+        "`eval: judge:` of mcph.yaml (the judges are: sonnet, gpt). Or run with --no-judge to leave the rubrics off."
+    )
+
+
+def test_the_refusal_says_that_without_an_mcph_yaml_there_is_nowhere_to_name_a_judge():
+    with pytest.raises(EvalError) as caught:
+        require_judge([("s.yaml", Task(id="a", rubrics=["r"]))], config=False)
+
+    assert str(caught.value) == (
+        "rubrics need a judge to answer them, and none is chosen: s.yaml:a (r). There is no mcph.yaml to name a judge in: "
+        "the judges go under `eval:` in it, as `judges:` and `judge:`. Or run with --no-judge to leave the rubrics off."
+    )
 
 
 def test_tasks_without_rubrics_need_no_judge():

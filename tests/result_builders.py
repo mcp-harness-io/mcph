@@ -6,6 +6,7 @@ from mcph.eval import (
     CheckResult,
     CheckSettings,
     CriterionVerdict,
+    JudgeRecord,
     Judgment,
     Need,
     Repetition,
@@ -65,22 +66,37 @@ OF_A_PACK = RubricOrigin(rubric_hash(NOTES), "acme", "1.2.0")
 """Where a rubric that the pack ``acme`` provides is from."""
 
 
+def judge_record(
+    name: str = "sonnet",
+    *,
+    kind: str = "claude",
+    model: str | None = "claude-sonnet-5-5",
+    samples: int = 1,
+    tokens_out: int | None = 100,
+    cost_usd: float | None = 0.01,
+    cached: bool = False,
+) -> JudgeRecord:
+    """Who judged a rubric: by default the judge ``sonnet`` asked once, which wrote 100 tokens and cost a cent."""
+    return JudgeRecord(name, kind, model, 1, samples, tokens_out, cost_usd, cached)
+
+
 def scored(
     name: str = "order-handling",
     rubric: Rubric = ORDER_HANDLING,
     missing: dict[Need, str] | None = None,
     origin: RubricOrigin | None = None,
+    judge: JudgeRecord | None = None,
     **verdicts: CriterionVerdict,
 ) -> CheckResult:
     """The check of ``rubric`` as a judge's verdicts make it: each criterion that is asked is met unless ``verdicts``
-    says another, and its evidence is ``evidence for <id>``. ``origin`` says which rubric it is."""
+    says another, and its evidence is ``evidence for <id>``. ``origin`` says which rubric it is and ``judge`` who judged it."""
     missing = missing or {}
     judgments = {
         criterion.id: Judgment(verdicts.get(criterion.id, CriterionVerdict.MET), f"evidence for {criterion.id}")
         for criterion in rubric.criteria
         if not any(need in missing for need in criterion.needs)
     }
-    return score_rubric(name, rubric, judgments, missing, origin)
+    return score_rubric(name, rubric, judgments, missing, origin, judge)
 
 
 def unjudged(name: str, origin: RubricOrigin | None = None) -> CheckResult:

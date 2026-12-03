@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import asyncio
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, Subject, Verdict, require_judge, run_checks
+from mcph.eval.judge_cache import CACHE_DIR
+from mcph.eval.judging import Chosen, ToJudge, judge_runs
 from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
 from mcph.eval.rubric import ResolvedRubric
@@ -56,25 +59,37 @@ def check_traces(
     suite_name: str | None = None,
     no_judge: bool = False,
     pack_rubrics: Mapping[str, ResolvedRubric] | None = None,
+    judge: Chosen | None = None,
+    cache_dir: Path | None = None,
+    use_cache: bool = True,
+    progress: Callable[[str], None] = lambda message: None,
 ) -> list[TraceResult]:
     """Hold each trace against the checks of ``suite`` (the defaults without one) and its task.
 
     The task is the one named, or the only one the suite has. ``suite_name`` is what the results call
     the suite. The rubrics that the task names are found (those of a pack in ``pack_rubrics``, by id:
-    ``mcph.eval.packs``), and then it is refused when it names any, unless ``no_judge`` leaves them off.
-    Raises :class:`EvalError` if a trace cannot be read, the task cannot be chosen, a rubric of a pack
-    is not in ``pack_rubrics``, or the task needs a judge; nothing is checked then.
+    ``mcph.eval.packs``) and judged by ``judge``, which keeps its answers in ``cache_dir`` (and asks again, instead of
+    looking there, unless ``use_cache``); ``no_judge`` leaves them off. A recorded trace has no answer of the agent, and no
+    prompt unless the task has one: the criteria that need them are not asked. Raises :class:`EvalError` if a trace
+    cannot be read, the task cannot be chosen, a rubric of a pack is not in ``pack_rubrics``, or the task names rubrics
+    and there is no judge for them (nor ``no_judge``); nothing is checked then.
     """
     suite = suite or Suite()
     task = suite.task_named(task_id)
     rubrics = suite.rubrics_of(task, pack_rubrics)
-    if task is not None and not no_judge:
+    judged = task is not None and bool(task.rubrics) and not no_judge
+    if judged and judge is None:
         require_judge([(suite_name, task)])
     settings = suite.settings_for(task)
     subjects = [(path, _read(path)) for path in paths]  # every trace is read first: a bad one stops it all
+    scored: list[dict[str, CheckResult]] = [{} for _ in subjects]
+    if judged:
+        assert task is not None and judge is not None
+        items = [ToJudge(subject, task, rubrics, judge, label=str(path)) for path, subject in subjects]
+        scored = asyncio.run(judge_runs(items, cache_dir or Path.cwd() / CACHE_DIR, use_cache=use_cache, progress=progress))
     return [
-        check_subject(str(path), subject, settings, task, suite=suite_name, no_judge=no_judge, rubrics=rubrics)
-        for path, subject in subjects
+        check_subject(str(path), subject, settings, task, suite=suite_name, no_judge=no_judge, rubrics=rubrics, scored=answers)
+        for (path, subject), answers in zip(subjects, scored, strict=True)
     ]
 
 
@@ -98,10 +113,12 @@ def check_subject(
     repetition: Repetition | None = None,
     no_judge: bool = False,
     rubrics: Mapping[str, ResolvedRubric] | None = None,
+    scored: Mapping[str, CheckResult] | None = None,
 ) -> TraceResult:
     """Hold what one trace says (and the run that made it, if there was one) against the checks.
 
-    ``rubrics`` has the rubrics that the task names, found (``Suite.rubrics_of``)."""
+    ``rubrics`` has the rubrics that the task names, found (``Suite.rubrics_of``), and ``scored`` the result of each, by the
+    name the task gives it, from the judge (``mcph.eval.judging``)."""
     analysis = subject.analysis
     return TraceResult(
         path=path,
@@ -110,7 +127,7 @@ def check_subject(
         duration_ms=analysis.duration_ms,
         task=task.id if task is not None else None,
         settings=settings,
-        checks=tuple(run_checks(subject, settings, task, no_judge=no_judge, rubrics=rubrics)),
+        checks=tuple(run_checks(subject, settings, task, no_judge=no_judge, rubrics=rubrics, scored=scored)),
         run=subject.run,
         suite=suite,
         cell=cell,

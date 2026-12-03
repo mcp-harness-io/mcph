@@ -24,7 +24,18 @@ the default target, and without ``repeat`` one run of each task in it. A task of
 a ``repeat`` and a ``pass_rate`` of its own, which replace these for that task (``mcph.eval.suite``).
 
 ``eval`` is an object, and not the list itself, to leave room beside ``suites`` for what concerns ``mcph
-eval`` as a whole.
+eval`` as a whole. That is how the rubrics of the tasks are judged: ``judges`` names the ways (see
+``mcph.eval.judge``), ``judge`` is the default one, and a suite may name its own::
+
+    eval:
+      judges:
+        sonnet: {preset: claude, model: sonnet}
+        gpt: {preset: codex}
+      judge: sonnet                               # the judge of every suite that names none
+      suites:
+        - name: order-tracking
+          path: suites/order-tracking.yaml
+          judge: gpt                              # this suite's own judge
 """
 
 from __future__ import annotations
@@ -37,6 +48,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from mcph.eval.cell import Cell
+from mcph.eval.judge import Judge
 from mcph.eval.runner import Runner
 from mcph.eval.suite import EvalError
 
@@ -109,6 +121,9 @@ class SuiteConfig(_Strict):
     pass_rate: float = Field(default=1.0, gt=0, le=1)
     """The share of the runs of a task in a cell that has to pass: by default every one of them. A task may
     ask for another share."""
+    judge: str | None = None
+    """The judge of the rubrics of this suite: a name in ``eval: judges:``. Without it, the default judge
+    (``eval: judge``)."""
 
     @field_validator("name")
     @classmethod
@@ -225,6 +240,10 @@ class EvalConfig(_Strict):
 
     suites: list[SuiteConfig] = Field(default_factory=list)
     """The suites of ``mcph eval``, each with its file and how an agent is run for it."""
+    judges: dict[str, Judge] = Field(default_factory=dict)
+    """The ways to judge the rubrics of the tasks, by name (see ``mcph.eval.judge``)."""
+    judge: str | None = None
+    """The judge of every suite that names none: one of ``judges``. A rubric that has no judge is an error."""
 
     @field_validator("suites")
     @classmethod
@@ -235,6 +254,23 @@ class EvalConfig(_Strict):
                 raise ValueError(f"duplicate suite name {suite.name!r}")
             seen.add(suite.name)
         return suites
+
+    @field_validator("judges")
+    @classmethod
+    def _judge_names(cls, judges: dict[str, Judge]) -> dict[str, Judge]:
+        for name in judges:
+            if not _NAME.fullmatch(name):
+                raise ValueError(f"the judge name {name!r} {_NAME_RULE}")
+        return judges
+
+    @model_validator(mode="after")
+    def _names_of_judges_are_judges(self) -> EvalConfig:
+        named = [("judge", self.judge), *((f"the suite {suite.name!r}: judge", suite.judge) for suite in self.suites)]
+        for where, name in named:
+            if name is not None and name not in self.judges:
+                known = f"(known: {', '.join(self.judges)})" if self.judges else "(there are none: add them under `judges`)"
+                raise ValueError(f"{where}: {name!r} is not one of the `judges` {known}")
+        return self
 
 
 def _check_target(name: str, servers: Sequence[str]) -> None:

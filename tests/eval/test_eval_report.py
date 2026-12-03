@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from result_builders import NOTES, cell, failed, off, passed, record, result, scored, skipped, unjudged
+from result_builders import NOTES, cell, failed, judge_record, off, passed, record, result, scored, skipped, unjudged
 
 from mcph.eval import CheckResult, CriterionResult, CriterionVerdict, Need, Repetition, Verdict, format_prompt_result, format_results
 from mcph.eval.score import EVIDENCE
@@ -583,3 +583,82 @@ def test_the_summary_counts_a_rubric_as_one_check_whatever_its_lines():
     assert text.endswith("1 of 2 checks failed, 1 off.")
     assert format_results([result(passed("a"), scored(), scored("notes", NOTES))]).endswith("3 checks passed.")
     assert format_results([result(scored(missing={Need.ANSWER: "x"}))]).endswith("No check ran, 1 skipped.")
+
+
+# --- the judges: a line for each, after the checks ------------------------------------------------------------------------------
+
+
+def with_a_judge(*judges, **fields):
+    return result(passed("a"), *[scored(f"r{number}", judge=judge) for number, judge in enumerate(judges)], **fields)
+
+
+def test_a_judge_that_judged_a_rubric_has_a_line_with_what_it_cost_after_the_checks():
+    text = format_results([with_a_judge(judge_record())])
+
+    assert text.endswith("\n\nJudge sonnet: 1 rubric judged, $0.0100, 100 tokens out.")
+
+
+def test_the_cost_has_four_decimals_and_the_tokens_have_a_separator_for_thousands():
+    text = format_results([with_a_judge(judge_record(cost_usd=0.11339, tokens_out=3744))])
+
+    assert text.endswith("Judge sonnet: 1 rubric judged, $0.1134, 3,744 tokens out.")
+
+
+def test_the_rubrics_of_all_the_results_are_counted_and_what_came_from_the_cache_and_what_failed_is_said():
+    results = [
+        with_a_judge(judge_record(), judge_record(cached=True, tokens_out=None, cost_usd=None)),
+        result(unjudged("order-handling", None)),
+        with_a_judge(judge_record(samples=0)),
+    ]
+
+    text = format_results(results)
+
+    # a rubric that was left off has no judge, and a judge that failed does not fail the trace
+    assert text.endswith("\n\nJudge sonnet: 3 rubrics judged (1 from the cache, 1 failed), $0.0200, 200 tokens out.\n\nAll 3 traces passed.")
+
+
+def test_only_what_was_from_the_cache_is_a_note_when_nothing_failed():
+    text = format_results([with_a_judge(judge_record(cached=True, tokens_out=None, cost_usd=None))])
+
+    assert text.endswith("Judge sonnet: 1 rubric judged (1 from the cache).")
+
+
+def test_a_judge_that_does_not_say_what_it_used_has_a_line_without_it():
+    text = format_results([with_a_judge(judge_record("mine", kind="command", tokens_out=None, cost_usd=None))])
+
+    assert text.endswith("Judge mine: 1 rubric judged.")
+
+
+def test_a_judge_that_said_its_tokens_and_not_its_cost_has_only_the_tokens():
+    text = format_results([with_a_judge(judge_record("gpt", kind="codex", cost_usd=None))])
+
+    assert text.endswith("Judge gpt: 1 rubric judged, 100 tokens out.")
+
+
+def test_each_judge_has_its_own_line_in_the_order_they_come():
+    text = format_results([with_a_judge(judge_record("gpt", cost_usd=None), judge_record("sonnet"))])
+
+    assert text.endswith("\n\nJudge gpt: 1 rubric judged, 100 tokens out.\nJudge sonnet: 1 rubric judged, $0.0100, 100 tokens out.")
+
+
+def test_the_lines_of_the_judges_come_before_the_line_about_all_the_traces():
+    text = format_results([with_a_judge(judge_record()), with_a_judge(judge_record(), path="b.jsonl")])
+
+    assert text.endswith("Judge sonnet: 2 rubrics judged, $0.0200, 200 tokens out.\n\nAll 2 traces passed.")
+
+
+def test_the_lines_of_the_judges_come_after_the_grids():
+    results = [
+        *(
+            result(passed("a"), scored(judge=judge_record()), suite="s", task="t", run=record(), cell=cell(runner, suite="s"))
+            for runner in ("sonnet", "haiku")
+        )
+    ]
+
+    text = format_results(results)
+
+    assert text.index("Results of each task") < text.index("Judge sonnet")
+
+
+def test_results_without_a_judged_rubric_have_no_line_for_a_judge():
+    assert "Judge" not in format_results([result(passed("a"), scored(), unjudged("tone"))])

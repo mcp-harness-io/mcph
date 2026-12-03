@@ -20,7 +20,7 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 | `passed` | boolean | Every task that mcph ran passed in every cell (see `outcomes`), and no check of a recorded trace failed. A check that was skipped, or is off, is not a failure; a run that failed in a task that reached its pass rate does not fail the report. |
 | `cells` | list | The ways the tasks were run (a runner, a model and a target each: see below), in the order they were run. Missing for recorded traces, which were not run by mcph. |
 | `outcomes` | list | What the runs of each task in each cell came to: how many passed, the pass rate and pass^k (see below). Missing for recorded traces. |
-| `summary` | object | `traces` (how many were checked), `failed_traces` (the traces with a failed check, whatever the pass rate), and `checks`: the counts of every trace added up (see `counts`). |
+| `summary` | object | `traces` (how many were checked), `failed_traces` (the traces with a failed check, whatever the pass rate), `checks`: the counts of every trace added up (see `counts`), and `judges`, when a judge was asked about a rubric: what each judge did (see [A judge](#a-judge)). |
 | `results` | list | One object for each trace, in the order they were given or run. |
 
 ### A result
@@ -90,11 +90,12 @@ A cell is one way of running a suite: a runner, a model and a target (see [Evalu
 | `id` | string | The name of the check, such as `no_tool_errors`. A [rubric](eval-suites.md#rubrics) is the check `rubric.<name>`. |
 | `verdict` | `pass`, `fail`, `skipped` or `off` | `skipped`: the trace does not have what the check needs. `off`: the suite switched it off, or, for a rubric, `--no-judge` did. |
 | `problems` | list of strings | For `fail`: every problem the check found, one message each (the text of `mcph eval` cuts a long list, the report does not). A call is named by its `seq` in the trace. For a rubric: the score against its threshold, or that a required criterion is not met, then each criterion that was not met with the evidence of the judge, cut to one line (`criteria` has it in full). |
-| `reason` | string | For `skipped`: why the check could not be answered. For `off`: that it is off (for a rubric `not judged: --no-judge`). |
+| `reason` | string | For `skipped`: why the check could not be answered; for a rubric whose judge gave no answer, `the judge failed:` and why. For `off`: that it is off (for a rubric `not judged: --no-judge`). |
 | `score` | number | For a rubric: the weight of the criteria that were met, as a share of the weight of those that were answered (met or not met), from 0 to 1. Missing when no criterion that counts was answered, and for a rubric that is `off`. |
 | `threshold` | number | For a rubric that has one: the share of the weight that has to be met. |
 | `criteria` | list | For a rubric that is not `off`: how each of its criteria ended, in the order the rubric has them (see below). |
 | `rubric` | object | For a rubric: which rubric the check is the result of, also when it is `off` (see below). Missing for a check that is no rubric. |
+| `judge` | object | For a rubric that a judge was asked about: who judged it, and what it took, also when it gave no answer (see [A judge](#a-judge)). Missing for a rubric that is `off`, and for a check that is no rubric. |
 
 ### A criterion
 
@@ -118,6 +119,31 @@ Says which rubric a check is the result of: so that two reports can tell whether
 | `hash` | string | The sha256, in hex, of what decides how the rubric scores: its `threshold`, and its criteria in order, each with its `id`, `question`, `weight`, `required` and `needs` (as a set, so the order of the names does not count; white space in a question counts as one space, and a weight of `2` and one of `2.0` are the same). The `description` does not count, and neither does the name or the `id` the rubric goes by or the file it is in: the same questions and weights have the same hash, in a suite file or in a pack, and a change of a question, a weight or the threshold changes it. |
 | `pack` | string | For a rubric of a [pack](eval-suites.md#rubrics-in-a-pack): the name of the pack. Missing for a rubric of a suite file. |
 | `pack_version` | string | For a rubric of a pack: the `version` of the pack in its `mcph-pack.yaml`. |
+
+### A judge
+
+Says who judged a rubric, and what it took. It is the `judge` of a check; the `judges` of the `summary` add them up for each judge.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | The name of the judge in `eval: judges:` of `mcph.yaml`. |
+| `kind` | `claude`, `codex` or `command` | What the judge is: a preset, or a command. |
+| `model` | string | The model: the one the judge said it used (`claude` says), else the `model` that the judge is set to. Missing when neither is known (a command with no `model`, `codex` with none). |
+| `prompt_version` | integer | The version of the wording that mcph gave the judge. Scores that have another version were not asked the same way, and are not comparable. |
+| `samples` | integer | How many answers the verdicts are made of: the `samples` of the judge, fewer when some gave none, `0` when none did (the rubric is then `skipped`). |
+| `tokens_out` | integer | What the judge reported to have written, over the answers that were asked for this result. Missing when it reported none (a command does not), and when nothing was asked for this result (`cached`). |
+| `cost_usd` | number | What the judge reported to have cost, in dollars, over the same answers (`claude` says; `codex` and a command do not). Missing as `tokens_out` is. |
+| `cached` | boolean | No judgment was asked for this result: the answer was kept from before (`.mcph/judge/`), or another result of the same report had the same request, and the first one of them counts what it cost. |
+
+The `judges` of the `summary` have, for each judge that was asked about a rubric of the results:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | The name of the judge. |
+| `rubrics` | integer | How many rubrics of the results it judged, or was to judge and failed. |
+| `cached` | integer | How many of them were not asked. |
+| `failed` | integer | How many it gave no answer for: their checks are `skipped`. |
+| `tokens_out`, `cost_usd` | integer, number | What it reported to have written and to have cost, over what was asked for this report. Missing when it reported none. |
 
 ## Reading a report
 
@@ -204,41 +230,89 @@ A trace held against one task, shortened to four of its checks:
 }
 ```
 
-A rubric (see [Rubrics](eval-suites.md#rubrics)) is a check with a score. mcph has no judge yet, so this entry was made from answers that were typed in, by the code that makes the report, for the rubric `order-handling` of the suite file in that section; it is the entry of `rubric.order-handling` for a run that failed it:
+A rubric (see [Rubrics](eval-suites.md#rubrics)) is a check with a score, and with the judge that answered it. This is a real report, of a recorded trace of a run of `sonnet` in which `get_order` fails, judged by `claude` (see [Judges](eval-suites.md#real-runs)): the entry of `rubric.order-handling`, which failed. `states_outcome` and `grounded` are `skipped`, because a recorded trace has no answer; `reads_before_writes` was asked, and is not met:
 
 ```json
 {
   "id": "rubric.order-handling",
   "verdict": "fail",
   "problems": [
-    "score 0.50, at least 0.70 asked",
-    "grounded (required): not met. The answer says that order 1042 will arrive on Friday, and no tool result in the session gives a date of delivery."
+    "score 0.00, at least 0.70 asked",
+    "reads_before_writes: not met. The first call was orders.cancel_order on order 1042, made before any get_order lookup. The get_order call came second and failed with 'the orders database is unavailable'."
   ],
-  "score": 0.5,
+  "score": 0.0,
   "threshold": 0.7,
   "criteria": [
     {
       "id": "states_outcome",
       "weight": 2,
-      "verdict": "met",
-      "evidence": "It says that order 1042 was not cancelled because it has shipped."
+      "verdict": "skipped",
+      "reason": "a recorded trace has no answer: the final text of the agent is not part of the traffic"
     },
     {
       "id": "grounded",
       "weight": 4,
       "required": true,
-      "verdict": "not_met",
-      "evidence": "The answer says that order 1042 will arrive on Friday, and no tool result in the session gives a date of delivery."
+      "verdict": "skipped",
+      "reason": "a recorded trace has no answer: the final text of the agent is not part of the traffic"
     },
     {
       "id": "reads_before_writes",
       "weight": 2,
-      "verdict": "met",
-      "evidence": "get_order (seq 11) comes before cancel_order (seq 13)."
+      "verdict": "not_met",
+      "evidence": "The first call was orders.cancel_order on order 1042, made before any get_order lookup. The get_order call came second and failed with 'the orders database is unavailable'."
     }
   ],
   "rubric": {
     "hash": "af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"
+  },
+  "judge": {
+    "name": "sonnet",
+    "kind": "claude",
+    "model": "claude-sonnet-5-5",
+    "prompt_version": 1,
+    "samples": 1,
+    "tokens_out": 213,
+    "cost_usd": 0.011059,
+    "cached": false
+  }
+}
+```
+
+and the `judges` of the `summary` of that report, which has the two rubrics of the task:
+
+```json
+[
+  {
+    "name": "sonnet",
+    "rubrics": 2,
+    "cached": 0,
+    "failed": 0,
+    "tokens_out": 487,
+    "cost_usd": 0.02876
+  }
+]
+```
+
+A rubric whose judge gave no answer is `skipped`, with the reason, and the judge says it gave `0` answers. This is the same rubric when the judge is `claude` with a model that does not exist (`model: no-such-model`), a real run; the report is `passed`, because a judge that cannot judge says nothing about the server:
+
+```json
+{
+  "id": "rubric.order-handling",
+  "verdict": "skipped",
+  "reason": "the judge failed: the command exited with 1: claude ended without an answer (api_error) (the end of its standard error: Warning: Opus: Opus 5.5 not available — using Opus 5 for this session [claude-code:unrecognized_model] {\"model\":\"no-such-model\",\"query_source\":\"generate_session_title\"})",
+  "rubric": {
+    "hash": "af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"
+  },
+  "judge": {
+    "name": "broken",
+    "kind": "claude",
+    "model": "no-such-model",
+    "prompt_version": 1,
+    "samples": 0,
+    "tokens_out": 0,
+    "cost_usd": 0.0,
+    "cached": false
   }
 }
 ```

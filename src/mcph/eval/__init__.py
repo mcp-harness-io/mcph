@@ -4,7 +4,10 @@
 checks and runs them on what ``mcph.trace.analyze`` made of a trace, ``run`` does it for traces on disk,
 and ``report`` writes the result as text. A suite file may also have rubrics, weighted yes/no criteria for a
 judge to answer (``rubric``), which ``score`` turns into a score and a check; a pack may provide rubrics too,
-which ``packs`` finds for the tasks that name them.
+which ``packs`` finds for the tasks that name them. The judge is one of ``eval: judges:`` of ``mcph.yaml`` (``judge``):
+``judging`` asks it, once the runs are made, what ``judge_request`` builds for each run and rubric, through a
+``judge_backend`` (``claude``, ``codex`` or a command) with a ``judge_cache``, and ``judge_answer`` checks what it answered;
+``judge_totals`` adds up what the judges did and cost.
 
 How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.yaml``: ``config`` (the runners,
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
@@ -21,6 +24,7 @@ from mcph.eval.checks import (
     CheckResult,
     CriterionResult,
     CriterionVerdict,
+    JudgeRecord,
     SkipCheck,
     Subject,
     Verdict,
@@ -35,6 +39,8 @@ from mcph.eval.json_report import (
     CheckEntry,
     Counts,
     CriterionEntry,
+    JudgeEntry,
+    JudgeSummaryEntry,
     RubricEntry,
     RunEntry,
     RunReport,
@@ -46,6 +52,8 @@ from mcph.eval.json_report import (
     report_json_schema,
     report_results,
 )
+from mcph.eval.judge import Judge
+from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.junit import format_junit
 from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.output import write_file
@@ -87,6 +95,11 @@ __all__ = [
     "Diff",
     "EvalError",
     "ExpectedArgs",
+    "Judge",
+    "JudgeEntry",
+    "JudgeRecord",
+    "JudgeSummaryEntry",
+    "JudgeTotal",
     "Judgment",
     "Need",
     "Outcome",
@@ -119,6 +132,7 @@ __all__ = [
     "format_prompt_result",
     "format_run_report",
     "format_results",
+    "judge_totals",
     "load_suite",
     "matches",
     "missing_material",

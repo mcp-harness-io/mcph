@@ -9,9 +9,17 @@ from pathlib import Path
 
 import pytest
 
-from mcph.eval import Runner
+from mcph.eval import Judge, Runner
 from mcph.eval.agent import SandboxViolation
-from mcph.eval.codex import FEATURES_OFF, RESOURCE_TOOLS, CodexOutput, codex_command, toml_value
+from mcph.eval.codex import (
+    FEATURES_OFF,
+    RESOURCE_TOOLS,
+    CodexJudgeOutput,
+    CodexOutput,
+    codex_command,
+    codex_judge_command,
+    toml_value,
+)
 from mcph.eval.live import fill
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -399,3 +407,85 @@ def test_a_run_that_said_nothing_and_failed_never_got_going_and_is_not_a_leak():
 def test_a_run_that_said_nothing_and_was_stopped_by_mcph_is_not_a_leak_either():
     assert CodexOutput("orders").finish(None, killed=True) == (None, None, {})
     assert CodexOutput("orders").finish(0, killed=True) == (None, None, {})
+
+
+# --- a judge: the sandbox of a run, with no server, and the shape of its answer in a file ------------------------------------
+
+
+def judged(*lines: bytes) -> CodexJudgeOutput:
+    output = CodexJudgeOutput()
+    for line in lines:
+        output.feed(line)
+    return output
+
+
+def test_the_command_of_a_judge_has_the_sandbox_of_a_run_no_server_and_the_schema_to_be_filled_in():
+    command = codex_judge_command(Judge(preset="codex"))
+
+    assert command[:2] == ["codex", "exec"] and command[-3:] == ["--output-schema", "{schema}", "-"]
+    for flag in ("--json", "--strict-config", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check"):
+        assert flag in command
+    assert command[command.index("--sandbox") + 1] == "read-only"
+    assert [command[number + 1] for number, word in enumerate(command) if word == "--disable"] == list(FEATURES_OFF)
+    assert 'web_search="disabled"' in command
+    assert not any("mcp_servers" in word for word in command)
+    assert "--model" not in command
+
+
+def test_the_judge_may_have_a_model_and_it_is_before_the_prompt_on_the_input():
+    command = codex_judge_command(Judge(preset="codex", model="gpt-x"))
+
+    assert command[-4:] == ["{schema}", "--model", "gpt-x", "-"]
+
+
+def test_the_sandbox_of_a_judge_is_the_one_of_a_run_of_codex():
+    run = codex_command(preset())
+    judge = codex_judge_command(Judge(preset="codex"))
+
+    last = 'web_search="disabled"'  # the last word of the sandbox: what follows it is the server of the run
+    assert judge[: judge.index("--output-schema")] == run[: run.index(last) + 1]
+
+
+def test_a_judge_that_only_thinks_and_answers_is_accepted_and_the_last_message_is_its_answer():
+    output = judged(
+        event("thread.started", thread_id="t"),
+        item("reasoning", text="hmm"),
+        item("todo_list", items=[]),
+        item("error", message="a warning"),
+        item("agent_message", text='{"criteria": []}'),
+        event("turn.completed", usage={"output_tokens": 30}),
+    )
+
+    answer, problem, details = output.finish(0, killed=False)
+
+    assert (answer, problem) == ('{"criteria": []}', None)
+    assert details == {"agent": "codex", "tokens": {"output_tokens": 30}}
+
+
+@pytest.mark.parametrize(
+    ("line", "what"),
+    [
+        (item("command_execution", command="ls /"), "ran a shell command"),
+        (item("file_change"), "changed files"),
+        (item("web_search"), "searched the web"),
+        (item("collab_tool_call"), "started another agent"),
+        (call("orders", "get_order"), "called a tool of an MCP server"),
+        (call("codex_apps", "plugin_management.search_plugins"), "called a tool of an MCP server"),
+        (item("teleport"), "wrote an item that mcph does not know (teleport)"),
+        (event("item.started", item={"id": "i"}), "wrote an item that mcph does not know (it has no type)"),
+        (event("item.started", item={"id": "i", "type": 3}), "wrote an item that mcph does not know (it has no type)"),
+        (event("item.started", item="text"), "wrote an item that mcph does not know (it has no type)"),
+    ],
+)
+def test_a_judge_that_does_anything_but_think_and_answer_is_stopped_and_the_message_says_what_it_did(line, what):
+    with pytest.raises(SandboxViolation) as caught:
+        judged(event("thread.started", thread_id="t"), line)
+
+    message = str(caught.value)
+    assert f"codex, as a judge, {what}: " in message
+    assert "has to have no tool at all" in message and message.endswith("The judgment was stopped.")
+
+
+def test_a_call_of_the_server_that_a_run_has_is_no_exception_for_a_judge_it_has_none():
+    with pytest.raises(SandboxViolation, match="called a tool of an MCP server"):
+        judged(call("", "list_mcp_resources"))

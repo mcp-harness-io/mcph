@@ -12,6 +12,7 @@ from trace_builders import analysis_of, answered, listing, tool
 from mcph.eval import (
     CriterionResult,
     CriterionVerdict,
+    JudgeRecord,
     Judgment,
     Need,
     Rubric,
@@ -22,7 +23,7 @@ from mcph.eval import (
     missing_material,
     score_rubric,
 )
-from mcph.eval.score import EVIDENCE, format_score, format_threshold
+from mcph.eval.score import EVIDENCE, asked_criteria, format_score, format_threshold, unjudged
 
 MET, NOT_MET, CANNOT_TELL, SKIPPED = (
     CriterionVerdict.MET,
@@ -450,3 +451,68 @@ def test_an_empty_answer_is_an_answer(tmp_path):
 
 def test_a_session_without_calls_has_none_to_judge(tmp_path):
     assert missing_material(subject_of(tmp_path, calls=False, answer="x", run=record())) == {Need.CALLS: "the session has no tool calls"}
+
+
+# --- which criteria a judge is asked, and a rubric that no judge answered ---------------------------------------------------------
+
+
+def test_every_criterion_is_asked_when_nothing_is_missing():
+    assert [c.id for c in asked_criteria(ORDER_HANDLING)] == [c.id for c in ORDER_HANDLING.criteria]
+    assert [c.id for c in asked_criteria(ORDER_HANDLING, {})] == [c.id for c in ORDER_HANDLING.criteria]
+
+
+def test_a_criterion_that_needs_what_is_missing_is_not_asked_and_the_others_keep_their_order():
+    asked = asked_criteria(ORDER_HANDLING, {Need.ANSWER: "no answer"})
+
+    assert [c.id for c in asked] == ["reads_before_writes", "no_pointless_calls"]
+
+
+def test_what_is_missing_that_no_criterion_needs_changes_nothing():
+    assert len(asked_criteria(ORDER_HANDLING, {Need.PROMPT: "no prompt"})) == 5
+
+
+def test_a_rubric_whose_criteria_all_need_what_is_missing_has_none_to_ask():
+    only_answers = rubric_of(("a", 1, {"needs": ["answer"]}), ("b", 1, {"needs": ["answer", "calls"]}))
+
+    assert asked_criteria(only_answers, {Need.ANSWER: "no answer"}) == []
+
+
+def test_a_criterion_that_asked_for_the_same_need_twice_is_skipped_once_for_it():
+    twice = rubric_of(("a", 1, {"needs": ["answer", "answer"]}), ("b", 1))
+
+    assert [c.id for c in asked_criteria(twice, {Need.ANSWER: "no answer"})] == ["b"]
+
+
+def test_what_is_asked_is_what_score_rubric_wants_judgments_for():
+    missing = {Need.ANSWER: "no answer"}
+    asked = asked_criteria(ORDER_HANDLING, missing)
+
+    found = score_rubric("r", ORDER_HANDLING, said(**{c.id: MET for c in asked}), missing)
+
+    assert [c.verdict for c in found.criteria if c.verdict is not SKIPPED] == [MET, MET]
+
+
+def test_a_rubric_that_no_judge_answered_is_skipped_with_the_reason_and_is_never_a_failure():
+    found = unjudged("order-handling", "the judge failed: the command exited with 1")
+
+    assert (found.id, found.verdict, found.reason) == ("rubric.order-handling", Verdict.SKIPPED, "the judge failed: the command exited with 1")
+    assert (found.score, found.criteria, found.problems, found.rubric, found.judge) == (None, (), (), None, None)
+
+
+def test_a_rubric_that_no_judge_answered_says_which_rubric_it_is_and_who_failed_to_judge_it():
+    origin = RubricOrigin("a" * 64, "acme", "1.0.0")
+    judge = JudgeRecord("sonnet", "claude", "sonnet", 1, 0, 8, 1.0, False)
+
+    found = unjudged("acme.hygiene", "the judge failed: x", origin, judge)
+
+    assert found.id == "rubric.acme.hygiene" and found.rubric == origin and found.judge == judge
+
+
+def test_the_judge_that_judged_a_rubric_is_recorded_on_its_result_and_changes_nothing_else():
+    judge = JudgeRecord("sonnet", "claude", "sonnet", 1, 1, 50, 0.01, False)
+    without = score_rubric("r", ORDER_HANDLING, said(**EVERYTHING_MET))
+
+    with_judge = score_rubric("r", ORDER_HANDLING, said(**EVERYTHING_MET), judge=judge)
+
+    assert with_judge.judge == judge and without.judge is None
+    assert dataclasses.replace(with_judge, judge=None) == without

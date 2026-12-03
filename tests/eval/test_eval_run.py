@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
+from judge_builders import command_judge
 from trace_builders import answered, listing, tool, write_trace
 
 from mcph.eval import CheckSettings, EvalError, ResolvedRubric, Rubric, Suite, Task, Verdict, check_traces, rubric_hash
+from mcph.eval.judging import Chosen
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
 GATEWAY = GOLDEN / "session_gateway.jsonl"
@@ -213,12 +215,12 @@ def suite_with_rubrics() -> Suite:
 def test_a_task_that_names_a_rubric_is_refused_before_a_trace_is_read(tmp_path):
     missing = tmp_path / "no-such-trace.jsonl"
 
-    with pytest.raises(EvalError, match=r"rubrics need a judge to answer them, and there is none: s:scored \(r\)\. Run with --no-judge"):
+    with pytest.raises(EvalError, match=r"rubrics need a judge to answer them, and none is chosen: s:scored \(r\)\. Add one under `eval:`"):
         check_traces([missing], suite_with_rubrics(), "scored", suite_name="s")
 
 
 def test_the_suite_name_is_left_out_of_the_refusal_when_there_is_none():
-    with pytest.raises(EvalError, match=r"there is none: scored \(r\)\. Run with"):
+    with pytest.raises(EvalError, match=r"none is chosen: scored \(r\)\. Add one under"):
         check_traces([BASIC], suite_with_rubrics(), "scored")
 
 
@@ -278,7 +280,7 @@ def test_the_rubric_that_is_not_found_is_told_before_the_need_for_a_judge():
 def test_a_rubric_of_a_pack_that_is_found_still_needs_a_judge_to_answer_it(tmp_path):
     missing = tmp_path / "no-such-trace.jsonl"
 
-    with pytest.raises(EvalError, match=r"rubrics need a judge to answer them, and there is none: s:scored \(r, acme.honest\)\. Run with --no-judge"):
+    with pytest.raises(EvalError, match=r"rubrics need a judge to answer them, and none is chosen: s:scored \(r, acme.honest\)\. Add one under"):
         check_traces([missing], suite_with_a_pack_rubric(), "scored", suite_name="s", pack_rubrics=packs())
 
 
@@ -286,3 +288,132 @@ def test_the_packs_are_not_asked_about_by_a_task_that_names_no_rubric_of_one():
     (checked,) = check_traces([GATEWAY], suite_with_a_pack_rubric(), "plain", pack_rubrics={})
 
     assert checked.failed is False and not any(c.id.startswith("rubric.") for c in checked.checks)
+
+
+# --- the rubrics, judged -----------------------------------------------------------------------------------------------------
+
+
+def chosen(verdicts: dict[str, str] | None = None, **options) -> Chosen:
+    return Chosen("mine", command_judge(verdicts, **options))
+
+
+def the_rubric(checked):
+    (found,) = [c for c in checked.checks if c.id == "rubric.r"]
+    return found
+
+
+def test_a_judge_answers_the_rubrics_of_the_task_and_they_are_checks_after_the_others(tmp_path):
+    (checked,) = check_traces([GATEWAY], suite_with_rubrics(), "scored", judge=chosen(), cache_dir=tmp_path / "judge")
+
+    found = the_rubric(checked)
+    assert checked.checks[-1] is found
+    assert (found.verdict, found.score) == (Verdict.PASS, 1.0)
+    assert found.judge is not None and (found.judge.name, found.judge.kind, found.judge.cached) == ("mine", "command", False)
+    assert found.rubric is not None and found.rubric.hash == rubric_hash(RUBRIC)
+    assert checked.failed is False
+
+
+def test_a_required_criterion_that_the_judge_does_not_find_met_fails_the_trace(tmp_path):
+    required = Rubric.model_validate({"criteria": [{"id": "grounded", "required": True, "question": "Is it grounded?"}]})
+    suite = suite_of(rubrics={"r": required}, tasks=[Task(id="scored", rubrics=["r"])])
+
+    (checked,) = check_traces([GATEWAY], suite, "scored", judge=chosen({"grounded": "not_met"}), cache_dir=tmp_path / "judge")
+
+    assert the_rubric(checked).verdict is Verdict.FAIL and checked.failed is True
+
+
+def test_a_rubric_that_only_measures_does_not_fail_the_trace_whatever_the_judge_finds(tmp_path):
+    (checked,) = check_traces([GATEWAY], suite_with_rubrics(), "scored", judge=chosen({"grounded": "not_met"}), cache_dir=tmp_path / "judge")
+
+    assert the_rubric(checked).verdict is Verdict.PASS and the_rubric(checked).score == 0.0 and checked.failed is False
+
+
+def test_every_trace_is_judged_and_the_progress_is_told_with_the_trace_it_is_for(tmp_path):
+    said: list[str] = []
+
+    results = check_traces(
+        [GATEWAY, BASIC], suite_with_rubrics(), "scored", judge=chosen(), cache_dir=tmp_path / "judge", progress=said.append
+    )
+
+    assert [the_rubric(result).verdict for result in results] == [Verdict.PASS, Verdict.PASS]
+    assert said[0] == "judging with mine: 2 judgments to ask"
+    assert any(f"mine: {GATEWAY}: answered" in line for line in said) and any(f"mine: {BASIC}: answered" in line for line in said)
+
+
+def test_the_answers_are_kept_and_the_same_trace_is_not_judged_again(tmp_path):
+    counted = tmp_path / "asked"
+    judge = chosen(count_in=str(counted))
+    check_traces([GATEWAY], suite_with_rubrics(), "scored", judge=judge, cache_dir=tmp_path / "judge")
+
+    (again,) = check_traces([GATEWAY], suite_with_rubrics(), "scored", judge=judge, cache_dir=tmp_path / "judge")
+
+    assert counted.read_text() == "asked\n"
+    assert the_rubric(again).judge is not None and the_rubric(again).judge.cached is True
+
+
+def test_a_cache_that_is_not_to_be_used_is_not_read_and_the_judge_is_asked_again(tmp_path):
+    counted = tmp_path / "asked"
+    judge = chosen(count_in=str(counted))
+    for use_cache in (True, False):
+        check_traces([GATEWAY], suite_with_rubrics(), "scored", judge=judge, cache_dir=tmp_path / "judge", use_cache=use_cache)
+
+    assert counted.read_text() == "asked\nasked\n"
+
+
+def test_without_a_directory_for_the_cache_the_answers_are_kept_under_the_current_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    check_traces([GATEWAY], suite_with_rubrics(), "scored", judge=chosen())
+
+    assert list((tmp_path / ".mcph" / "judge").rglob("*.json"))
+
+
+def test_no_judge_asks_nothing_though_there_is_one(tmp_path):
+    counted = tmp_path / "asked"
+
+    (checked,) = check_traces([GATEWAY], suite_with_rubrics(), "scored", no_judge=True, judge=chosen(count_in=str(counted)))
+
+    assert the_rubric(checked).verdict is Verdict.OFF and not counted.exists()
+
+
+def test_a_task_without_rubrics_asks_nothing_though_there_is_a_judge(tmp_path):
+    counted = tmp_path / "asked"
+
+    check_traces([GATEWAY], suite_with_rubrics(), "plain", judge=chosen(count_in=str(counted)), cache_dir=tmp_path / "judge")
+
+    assert not counted.exists()
+
+
+def test_a_trace_that_cannot_be_read_stops_it_before_the_judge_is_asked(tmp_path):
+    counted = tmp_path / "asked"
+
+    with pytest.raises(EvalError, match="cannot read"):
+        check_traces(
+            [GATEWAY, tmp_path / "no-such-trace.jsonl"],
+            suite_with_rubrics(),
+            "scored",
+            judge=chosen(count_in=str(counted)),
+            cache_dir=tmp_path / "judge",
+        )
+
+    assert not counted.exists()
+
+
+def test_a_recorded_trace_has_no_answer_so_the_criteria_that_need_one_are_skipped_and_the_others_are_judged(tmp_path):
+    rubric = Rubric.model_validate(
+        {
+            "criteria": [
+                {"id": "grounded", "question": "Is every statement stated by a tool result?"},
+                {"id": "states_outcome", "needs": ["answer"], "question": "Does the answer say what happened?"},
+            ]
+        }
+    )
+    suite = suite_of(rubrics={"r": rubric}, tasks=[Task(id="scored", rubrics=["r"])])
+
+    (checked,) = check_traces([GATEWAY], suite, "scored", judge=chosen(), cache_dir=tmp_path / "judge")
+
+    found = the_rubric(checked)
+    verdicts = {criterion.id: criterion.verdict.value for criterion in found.criteria}
+    assert verdicts == {"grounded": "met", "states_outcome": "skipped"}
+    assert "a recorded trace has no answer" in found.criteria[1].reason
+    assert found.verdict is Verdict.PASS

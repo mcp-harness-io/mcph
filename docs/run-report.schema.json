@@ -126,6 +126,17 @@
             }
           ],
           "default": null
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeEntry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -238,6 +249,129 @@
       ],
       "title": "CriterionVerdict",
       "type": "string"
+    },
+    "JudgeEntry": {
+      "description": "Who judged a rubric, and what it took.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "prompt_version": {
+          "title": "Prompt Version",
+          "type": "integer"
+        },
+        "samples": {
+          "title": "Samples",
+          "type": "integer"
+        },
+        "tokens_out": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens Out"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "cached": {
+          "title": "Cached",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "prompt_version",
+        "samples",
+        "cached"
+      ],
+      "title": "JudgeEntry",
+      "type": "object"
+    },
+    "JudgeSummaryEntry": {
+      "description": "What one judge did for the results of the report, added up.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rubrics": {
+          "title": "Rubrics",
+          "type": "integer"
+        },
+        "cached": {
+          "title": "Cached",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        },
+        "tokens_out": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens Out"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        }
+      },
+      "required": [
+        "name",
+        "rubrics",
+        "cached",
+        "failed"
+      ],
+      "title": "JudgeSummaryEntry",
+      "type": "object"
     },
     "OutcomeEntry": {
       "description": "What the runs of one task of a suite in one cell of it came to.",
@@ -436,6 +570,21 @@
         },
         "checks": {
           "$ref": "#/$defs/Counts"
+        },
+        "judges": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/JudgeSummaryEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judges"
         }
       },
       "required": [
