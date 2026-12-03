@@ -62,6 +62,10 @@ markdown_extensions:
 
 nav:
   - Overview: index.md
+  - Getting Started:
+      - Configuration & Auth: getting-started/configuration.md
+      - Environment & Secrets: getting-started/environment.md
+      - CLI Reference: getting-started/cli.md
 
 extra:
   version:
