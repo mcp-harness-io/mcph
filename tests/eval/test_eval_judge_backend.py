@@ -221,12 +221,19 @@ def test_a_command_that_cannot_be_started_for_a_reason_without_a_message_still_s
 # --- several judgments ------------------------------------------------------------------------------------------------------
 
 
-def test_the_replies_come_back_in_the_order_of_the_asks_whatever_order_they_finished_in():
+def test_the_replies_come_back_in_the_order_of_the_asks_whatever_order_they_finished_in(tmp_path):
     judge = python_judge(
-        """
+        f"""
         import sys, time
+        from pathlib import Path
         prompt = sys.stdin.read()
-        time.sleep({"slow": 0.6, "medium": 0.3, "fast": 0.0}[prompt])
+        finished = Path({str(tmp_path)!r})
+        after = {{"slow": "medium", "medium": "fast", "fast": None}}[prompt]  # each ends after the one that has to be told before it
+        deadline = time.monotonic() + 20
+        while after and not (finished / after).exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        time.sleep(0.3)
+        (finished / prompt).touch()
         print(prompt)
         """
     )
@@ -261,15 +268,24 @@ def concurrent(tmp_path, *, concurrency: int, asks: int, wait_for_partner: bool)
         import os, time
         from pathlib import Path
         running = Path({str(running)!r})
-        mine = running / str(os.getpid())
+        mine = running / f"{{os.getpid()}}.alive"
         mine.touch()
-        seen = len(list(running.iterdir()))
+
+
+        def count(kind):
+            return len(list(running.glob("*." + kind)))
+
+
+        seen = count("alive")
         deadline = time.monotonic() + 10
         while {wait_for_partner} and seen < 2 and time.monotonic() < deadline:
             time.sleep(0.02)
-            seen = max(seen, len(list(running.iterdir())))
+            seen = max(seen, count("alive"))
+        (running / f"{{os.getpid()}}.looked").touch()
+        while {wait_for_partner} and count("looked") < 2 and time.monotonic() < deadline:  # nobody leaves before both have looked
+            time.sleep(0.02)
         time.sleep(0.2)
-        seen = max(seen, len(list(running.iterdir())))
+        seen = max(seen, count("alive"))
         mine.unlink()
         print(seen)
         """,

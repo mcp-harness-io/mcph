@@ -1047,17 +1047,19 @@ def test_the_samples_of_the_judge_are_asked_and_the_answers_that_differ_are_not_
     counted = tmp_path / "counted"
     flip = tmp_path / "flip"
     code = f"""
-        import json, re, sys
-        from pathlib import Path
+        import json, os, re, sys
         prompt = sys.stdin.read()
         with open({str(counted)!r}, "a") as file:
             file.write("asked\\n")
-        first = not Path({str(flip)!r}).exists()
-        Path({str(flip)!r}).write_text("x")
+        try:  # creating the file is what makes the first of the asks the first
+            os.close(os.open({str(flip)!r}, os.O_CREAT | os.O_EXCL))
+            first = True
+        except FileExistsError:
+            first = False
         ids = re.findall(r"^- id: (\\S+)$", prompt, re.MULTILINE)
         print(json.dumps({{"criteria": [{{"id": i, "evidence": "e", "verdict": "met" if first else "not_met"}} for i in ids]}}))
     """
-    judges = {"mine": python_judge(code, samples=2)}
+    judges = {"mine": python_judge(code, samples=2, concurrency=1)}  # one after the other: the first ask is the first sample
 
     result = judged(tmp_path, judges=judges)
 
