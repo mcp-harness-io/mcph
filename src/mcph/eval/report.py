@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from mcph.eval.checks import CheckResult, CriterionVerdict, Verdict
+from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.outcome import Outcome, outcomes
 from mcph.eval.record import RunRecord
 from mcph.eval.run import TraceResult
@@ -29,12 +30,29 @@ def format_results(results: Sequence[TraceResult]) -> str:
     text = "\n\n".join(_block(result) for result in results)
     for grid in _grids(results):
         text += "\n\n" + grid
+    if totals := judge_totals(results):
+        text += "\n\n" + "\n".join(_judged(total) for total in totals)
     if len(results) > 1:
         failed = sum(1 for result in results if result.failed)
         text += "\n\n" + (
             f"{failed} of {plural(len(results), 'trace')} failed." if failed else f"All {len(results)} traces passed."
         )
     return text
+
+
+def _judged(total: JudgeTotal) -> str:
+    """What a judge did, in a line: ``Judge sonnet: 12 rubrics judged (3 from the cache), $0.1134, 3,744 tokens out.``"""
+    notes = []
+    if total.cached:
+        notes.append(f"{total.cached} from the cache")
+    if total.failed:
+        notes.append(f"{total.failed} failed")
+    line = f"Judge {total.name}: {plural(total.rubrics, 'rubric')} judged" + (f" ({', '.join(notes)})" if notes else "")
+    if total.cost_usd is not None:
+        line += f", ${total.cost_usd:.4f}"
+    if total.tokens_out is not None:
+        line += f", {total.tokens_out:,} tokens out"
+    return line + "."
 
 
 def format_prompt_result(result: TraceResult, analysis: Analysis) -> str:

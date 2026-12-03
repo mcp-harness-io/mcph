@@ -5,12 +5,14 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
+import yaml
+from judge_builders import command_judge, python_judge
 from pack_builders import HYGIENE, TONE, write_pack
 from result_builders import cell, failed, passed, record, result
 from typer.testing import CliRunner
 
 from mcph.cli import app
-from mcph.eval import Repetition, Rubric, rubric_hash
+from mcph.eval import Judge, Repetition, Rubric, rubric_hash
 
 runner = CliRunner()
 
@@ -479,6 +481,8 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
         "repeat": 4,
         "task_id": "t",
         "no_judge": False,
+        "judge": None,
+        "use_cache": True,
     }
 
 
@@ -541,8 +545,9 @@ def test_a_trace_held_against_a_task_with_a_rubric_is_refused_without_no_judge(t
 
     assert result.exit_code == 2
     assert result.output == (
-        f"Error: rubrics need a judge to answer them, and there is none: {suite}:scored (order-handling). "
-        "Run with --no-judge to leave the rubrics off\n"
+        f"Error: rubrics need a judge to answer them, and none is chosen: {suite}:scored (order-handling). "
+        "There is no mcph.yaml to name a judge in: the judges go under `eval:` in it, as `judges:` and `judge:`. "
+        "Or run with --no-judge to leave the rubrics off.\n"
     )
 
 
@@ -578,8 +583,9 @@ def test_running_a_suite_with_a_rubric_is_refused_before_anything_starts_and_the
 
     assert result.exit_code == 2
     assert result.output == (
-        "Error: rubrics need a judge to answer them, and there is none: order-tracking:scored (order-handling). "
-        "Run with --no-judge to leave the rubrics off\n"
+        "Error: rubrics need a judge to answer them, and none is chosen: order-tracking:scored (order-handling). "
+        "Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}` and "
+        "`judge: sonnet`. Or run with --no-judge to leave the rubrics off.\n"
     )
 
 
@@ -691,8 +697,9 @@ def test_a_rubric_of_a_pack_that_is_found_still_needs_a_judge_unless_no_judge_le
 
     assert result.exit_code == 2
     assert result.output == (
-        f"Error: rubrics need a judge to answer them, and there is none: {suite}:scored (acme.session_hygiene). "
-        "Run with --no-judge to leave the rubrics off\n"
+        f"Error: rubrics need a judge to answer them, and none is chosen: {suite}:scored (acme.session_hygiene). "
+        "Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}` and "
+        "`judge: sonnet`. Or run with --no-judge to leave the rubrics off.\n"
     )
 
 
@@ -783,3 +790,278 @@ def test_a_name_with_a_dot_that_is_no_id_is_refused_when_the_suite_is_read(tmp_p
 
     assert result.exit_code == 2
     assert "a rubric of a pack is named by its id, `namespace.name`" in result.output
+
+
+# --- the judges --------------------------------------------------------------------------------------------------------------------
+
+
+def judged_config(tmp_path, judges: dict[str, Judge] | None = None, *, judge: str | None = "mine", entry: dict | None = None) -> tuple[str, str]:
+    """``mcph.yaml`` with the suite ``order-tracking`` (RUBRIC_SUITE, in suite.yaml) and these judges (``mine``, a program that
+    finds everything met, by default), ``judge`` the default one and ``entry`` more of what the suite says. It gives the
+    file, and the name of the suite."""
+    suite_file(tmp_path, RUBRIC_SUITE)
+    section: dict = {
+        "judges": {
+            name: one.model_dump(exclude_defaults=True, exclude_none=True) for name, one in (judges or {"mine": command_judge()}).items()
+        },
+        "suites": [{"name": "order-tracking", "path": "suite.yaml", **(entry or {})}],
+    }
+    if judge:
+        section["judge"] = judge
+    path = tmp_path / "mcph.yaml"
+    path.write_text(yaml.safe_dump({"servers": [{"name": "orders", "transport": "stdio", "command": "x"}], "eval": section}))
+    return str(path), "order-tracking"
+
+
+def judged(tmp_path, *args: str, **options):
+    """``mcph eval --trace <the golden trace> order-tracking --task scored`` with the config of ``judged_config``."""
+    config, suite = judged_config(tmp_path, **options)
+    return eval_("--trace", GATEWAY, suite, "--task", "scored", *args, config=config)
+
+
+def asked_in(path: Path) -> int:
+    return len(path.read_text().splitlines()) if path.exists() else 0
+
+
+def test_the_help_has_the_options_for_the_judge_and_the_cache():
+    output = " ".join(re.sub(r"[│╭╮╰╯─]", " ", ANSI.sub("", eval_("--help").output)).split())  # the box and the wrapping taken out
+
+    assert "--judge" in output and "judge of `eval: judges:` in mcph.yaml" in output
+    assert "--no-cache" in output and "Ask the judge again" in output
+    assert "Leave the rubrics of the tasks off" in output and "no judge is asked" in output
+
+
+def test_a_judge_and_no_judge_together_are_an_error():
+    result = eval_("--trace", GATEWAY, "--judge", "mine", "--no-judge")
+
+    assert result.exit_code == 2
+    assert result.output == "Error: --judge and --no-judge cannot be used together: --no-judge asks no judge\n"
+
+
+def test_the_judge_and_the_cache_are_given_to_the_plan(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mcph import cli
+
+    config = suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    planned = {}
+
+    def plan_run(config, suites, **options):
+        planned.update(options)
+        return SimpleNamespace(describe=lambda: "no runs")
+
+    monkeypatch.setattr(cli, "plan_run", plan_run)
+    monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
+
+    assert eval_("--judge", "gpt", "--no-cache", config=config).exit_code == 0
+    assert (planned["judge"], planned["use_cache"], planned["no_judge"]) == ("gpt", False, False)
+
+
+def test_a_trace_is_judged_by_the_default_judge_of_mcph_yaml_and_the_results_say_what_it_did(tmp_path):
+    result = judged(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert "mcph eval: judging with mine: 1 judgment to ask" in result.output
+    assert f"mcph eval: [1/1] mine: {GATEWAY}: answered" in result.output
+    assert "  OK     rubric.order-handling: 1.00" in result.output
+    assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged."
+
+
+def test_the_answers_are_kept_next_to_mcph_yaml_and_the_same_trace_is_not_judged_twice(tmp_path):
+    counted = tmp_path / "counted"
+    judges = {"mine": command_judge(count_in=str(counted))}
+    judged(tmp_path, judges=judges)
+
+    again = judged(tmp_path, judges=judges)
+
+    assert asked_in(counted) == 1
+    assert "mcph eval: judging with mine: 1 judgment in the cache, none to ask" in again.output
+    assert again.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 from the cache)."
+    assert len(list((tmp_path / ".mcph" / "judge").rglob("*.json"))) == 1
+    assert (tmp_path / ".mcph" / ".gitignore").read_text() == "*\n"
+
+
+def test_no_cache_asks_the_judge_again_and_keeps_the_new_answer(tmp_path):
+    counted = tmp_path / "counted"
+    judges = {"mine": command_judge(count_in=str(counted))}
+    judged(tmp_path, judges=judges)
+
+    again = judged(tmp_path, "--no-cache", judges=judges)
+
+    assert asked_in(counted) == 2
+    assert "judging with mine: 1 judgment to ask" in again.output and "in the cache" not in again.output
+    assert judged(tmp_path, judges=judges).output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 from the cache)."
+    assert asked_in(counted) == 2
+
+
+def test_the_judge_of_the_command_line_replaces_the_default(tmp_path):
+    judges = {"mine": command_judge(), "strict": command_judge({"grounded": "not_met"})}
+
+    result = judged(tmp_path, "--judge", "strict", judges=judges)
+
+    assert result.exit_code == 1
+    assert "judging with strict:" in result.output and "  FAIL   rubric.order-handling: score 0.00, at least 0.70 asked" in result.output
+    assert result.output.splitlines()[-1] == "Judge strict: 1 rubric judged."
+
+
+def test_a_suite_of_mcph_yaml_may_name_its_own_judge(tmp_path):
+    judges = {"mine": command_judge(), "strict": command_judge({"grounded": "not_met"})}
+
+    result = judged(tmp_path, judges=judges, entry={"judge": "strict"})
+
+    assert result.exit_code == 1 and "judging with strict:" in result.output
+
+
+def test_a_suite_file_is_judged_by_the_default_judge_of_mcph_yaml(tmp_path):
+    config, _ = judged_config(tmp_path)
+
+    result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "scored", config=config)
+
+    assert result.exit_code == 0, result.output
+    assert "judging with mine:" in result.output
+
+
+def test_a_rubric_that_fails_fails_the_trace_and_the_exit_code_is_1(tmp_path):
+    result = judged(tmp_path, judges={"mine": command_judge({"grounded": "not_met"})})
+
+    assert result.exit_code == 1
+    assert "  FAIL   rubric.order-handling: grounded (required): not met. evidence for grounded" in result.output
+
+
+def test_a_judge_that_fails_leaves_the_rubric_skipped_with_the_reason_and_does_not_fail_the_trace(tmp_path):
+    result = judged(tmp_path, judges={"mine": python_judge("import sys; print('no key', file=sys.stderr); sys.exit(1)")})
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "  SKIP   rubric.order-handling: the judge failed: the command exited with 1 (the end of its standard error: no key)"
+        in result.output
+    )
+    assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."
+
+
+def test_a_judge_that_is_not_one_of_the_judges_is_an_error_that_lists_them(tmp_path):
+    result = judged(tmp_path, "--judge", "gemini")
+
+    assert result.exit_code == 2
+    assert result.output == "Error: no judge named 'gemini' (known: mine)\n"
+
+
+def test_a_rubric_with_no_default_judge_is_refused_and_the_error_lists_the_judges(tmp_path):
+    result = judged(tmp_path, judge=None)
+
+    assert result.exit_code == 2
+    assert result.output == (
+        "Error: rubrics need a judge to answer them, and none is chosen: order-tracking:scored (order-handling). "
+        "Name one with --judge, or set the default in `eval: judge:` of mcph.yaml (the judges are: mine). "
+        "Or run with --no-judge to leave the rubrics off.\n"
+    )
+
+
+def test_a_rubric_with_a_judge_named_on_the_command_line_needs_no_default(tmp_path):
+    result = judged(tmp_path, "--judge", "mine", judge=None)
+
+    assert result.exit_code == 0, result.output
+
+
+def test_a_rubric_when_mcph_yaml_has_no_judges_is_refused_with_how_to_add_one(tmp_path):
+    suite_file(tmp_path, RUBRIC_SUITE)
+    config = config_file(tmp_path, "eval:\n  suites:\n    - {name: order-tracking, path: suite.yaml}\n")
+
+    result = eval_("--trace", GATEWAY, "order-tracking", "--task", "scored", config=config)
+
+    assert result.exit_code == 2
+    assert "Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}`" in result.output
+
+
+def test_the_program_of_the_judge_has_to_be_there(tmp_path):
+    result = judged(tmp_path, judges={"mine": Judge(command=["no-such-judge-anywhere"])})
+
+    assert result.exit_code == 2
+    assert result.output == "Error: the command 'no-such-judge-anywhere' of the judge 'mine' was not found: is it installed, and on the PATH?\n"
+
+
+def test_a_rubric_that_no_pack_provides_is_said_before_the_judge_is_looked_for(tmp_path):
+    config, _ = judged_config(tmp_path, judges={"mine": Judge(command=["no-such-judge-anywhere"])})
+    suite_file(tmp_path, "tasks: [{id: scored, prompt: hi, rubrics: [acme.unknown]}]\n")
+
+    result = eval_("--trace", GATEWAY, "order-tracking", "--task", "scored", config=config)
+
+    assert result.exit_code == 2 and "which no pack under `extends` provides" in result.output
+
+
+def test_no_judge_asks_nothing_though_a_judge_is_configured(tmp_path):
+    counted = tmp_path / "counted"
+
+    result = judged(tmp_path, "--no-judge", judges={"mine": command_judge(count_in=str(counted))})
+
+    assert result.exit_code == 0 and "  OFF    rubric.order-handling" in result.output
+    assert asked_in(counted) == 0 and "Judge " not in result.output
+
+
+def test_a_task_that_names_no_rubric_asks_nothing(tmp_path):
+    counted = tmp_path / "counted"
+    config, suite = judged_config(tmp_path, judges={"mine": command_judge(count_in=str(counted))})
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "plain", config=config)
+
+    assert result.exit_code == 0, result.output
+    assert asked_in(counted) == 0 and "Judge " not in result.output
+
+
+def test_a_judge_that_is_named_has_to_exist_even_when_nothing_needs_it(tmp_path):
+    config, suite = judged_config(tmp_path)
+
+    result = eval_("--trace", GATEWAY, suite, "--task", "plain", "--judge", "gemini", config=config)
+
+    assert result.exit_code == 2 and result.output == "Error: no judge named 'gemini' (known: mine)\n"
+
+
+def test_a_judge_that_is_named_and_exists_is_fine_when_nothing_needs_it(tmp_path):
+    config, suite = judged_config(tmp_path)
+
+    assert eval_("--trace", GATEWAY, suite, "--task", "plain", "--judge", "mine", config=config).exit_code == 0
+    assert eval_("--trace", GATEWAY, "--judge", "mine", config=config).exit_code == 0  # no suite at all
+
+
+def test_a_judge_that_is_named_needs_an_mcph_yaml_to_be_found_in(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    result = eval_("--trace", GATEWAY, "--judge", "mine")
+
+    assert result.exit_code == 2 and result.output == "Error: --judge names a judge of mcph.yaml, and there is no mcph.yaml\n"
+
+
+def test_the_report_says_who_judged_the_rubric_and_what_the_judges_did(tmp_path):
+    report = tmp_path / "report.json"
+
+    result = judged(tmp_path, "--report", str(report))
+
+    assert result.exit_code == 0, result.output
+    data = json.loads(report.read_text())
+    (check,) = [c for c in data["results"][0]["checks"] if c["id"] == "rubric.order-handling"]
+    assert check["judge"] == {"name": "mine", "kind": "command", "prompt_version": 1, "samples": 1, "cached": False}
+    assert data["summary"]["judges"] == [{"name": "mine", "rubrics": 1, "cached": 0, "failed": 0}]
+
+
+def test_the_samples_of_the_judge_are_asked_and_the_answers_that_differ_are_not_a_verdict(tmp_path):
+    counted = tmp_path / "counted"
+    flip = tmp_path / "flip"
+    code = f"""
+        import json, re, sys
+        from pathlib import Path
+        prompt = sys.stdin.read()
+        with open({str(counted)!r}, "a") as file:
+            file.write("asked\\n")
+        first = not Path({str(flip)!r}).exists()
+        Path({str(flip)!r}).write_text("x")
+        ids = re.findall(r"^- id: (\\S+)$", prompt, re.MULTILINE)
+        print(json.dumps({{"criteria": [{{"id": i, "evidence": "e", "verdict": "met" if first else "not_met"}} for i in ids]}}))
+    """
+    judges = {"mine": python_judge(code, samples=2)}
+
+    result = judged(tmp_path, judges=judges)
+
+    assert asked_in(counted) == 2
+    assert "judging with mine: 2 judgments to ask" in result.output
+    assert "The answers differ: 1 met, 1 not met." in result.output
+    assert result.exit_code == 0 and "  SKIP   rubric.order-handling:" in result.output  # a required criterion that cannot be decided

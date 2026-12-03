@@ -39,6 +39,11 @@ from mcph.eval import (
     run_failed,
     write_file,
 )
+from mcph.eval.checks import require_judge
+from mcph.eval.config import SuiteConfig
+from mcph.eval.judge_backend import check_installed
+from mcph.eval.judge_cache import CACHE_DIR
+from mcph.eval.judging import Chosen, choose_judge
 from mcph.eval.live import chosen_suites, plan_prompt, plan_run, run_plan
 from mcph.eval.packs import pack_rubrics
 from mcph.eval.rubric import ResolvedRubric
@@ -816,12 +821,27 @@ def eval(
             show_default=False,
         ),
     ] = None,
+    judge: Annotated[
+        str | None,
+        typer.Option(
+            "--judge",
+            help="Judge the rubrics of the tasks with this judge of `eval: judges:` in mcph.yaml, instead of the one "
+            "the suite names or the default `eval: judge:`.",
+            show_default=False,
+        ),
+    ] = None,
     no_judge: Annotated[
         bool,
         typer.Option(
             "--no-judge",
-            help="Leave the rubrics of the tasks off: they are listed as OFF and do not count. A rubric needs a "
-            "judge to answer it, so without this a task that names one is refused.",
+            help="Leave the rubrics of the tasks off: they are listed as OFF and do not count, and no judge is asked.",
+        ),
+    ] = False,
+    no_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-cache",
+            help="Ask the judge again, whatever it answered before, and keep the new answers (in .mcph/judge/).",
         ),
     ] = False,
     report: Annotated[
@@ -864,22 +884,34 @@ def eval(
 
     A task may name rubrics, of its suite file or (by their id, with a
     dot) of a pack under `extends`: weighted yes/no criteria that a judge
-    answers, giving a score. mcph has no judge to give them yet, so
-    --no-judge leaves the rubrics off (listed as OFF); without it a task
-    that names one is refused before anything runs. A rubric of a pack
-    is only read from its YAML file: no code of a pack runs.
+    answers, giving a score. A rubric of a pack is only read from its
+    YAML file: no code of a pack runs. The judge is one of `eval: judges:`
+    in mcph.yaml (`claude`, `codex` or a command), chosen by the suite,
+    by `eval: judge:`, or by --judge; it is asked once the runs are made,
+    and what it answered is kept in .mcph/judge/, so the same run is not
+    judged twice (--no-cache asks again). A task that names a rubric with
+    no judge is refused before anything runs, unless --no-judge leaves the
+    rubrics off (listed as OFF). With --trace the judge is read from
+    mcph.yaml in the same way.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed (when every task passed in every cell, if
     it was run), 1 when one did, and 2 when it could not run: a suite, a trace or mcph.yaml that cannot be read, an unknown
-    suite, task, runner or target, an agent that cannot be started, one
-    that breaks the sandbox, or a file for --report or --junit that cannot
-    be written (the results are printed first).
+    suite, task, runner, judge or target, a rubric with no judge, an agent
+    or a judge that cannot be started, one that breaks the sandbox, or a
+    file for --report or --junit that cannot be written (the results are
+    printed first).
     """
     given = list(suites or [])
     chosen = {"--runner": runner, "--model": model, "--target": target, "--repeat": repeat}
+
+    def say(message: str) -> None:
+        typer.echo(f"mcph eval: {message}", err=True)
+
     try:
+        if judge is not None and no_judge:
+            raise EvalError("--judge and --no-judge cannot be used together: --no-judge asks no judge")
         if trace:
             if used := [flag for flag, values in chosen.items() if values]:
                 raise EvalError(f"{', '.join(used)}: only for running the tasks, not for checking a trace")
@@ -887,14 +919,20 @@ def eval(
                 raise EvalError("--task names a task of a suite: give the suite")
             if len(given) > 1:
                 raise EvalError("a trace is held against one suite: give one name or one file")
-            suite, suite_name = _suite_to_hold(ctx, given[0]) if given else (None, None)
+            suite, suite_name, entry = _suite_to_hold(ctx, given[0]) if given else (None, None, None)
+            packs = _pack_rubrics_to_hold(ctx, suite, task)
+            judge_of, cache_dir = _judge_to_hold(ctx, suite, suite_name, task, entry, packs, judge, no_judge)
             results = check_traces(
                 trace,
                 suite,
                 task,
                 suite_name=suite_name,
                 no_judge=no_judge,
-                pack_rubrics=_pack_rubrics_to_hold(ctx, suite, task),
+                pack_rubrics=packs,
+                judge=judge_of,
+                cache_dir=cache_dir,
+                use_cache=not no_cache,
+                progress=say,
             )
         else:
             config = _load_config_or_exit(ctx)
@@ -907,9 +945,11 @@ def eval(
                 repeat=repeat,
                 task_id=task,
                 no_judge=no_judge,
+                judge=judge,
+                use_cache=not no_cache,
             )
-            typer.echo(f"mcph eval: {plan.describe()}", err=True)
-            results = run_plan(config, plan, progress=lambda message: typer.echo(f"mcph eval: {message}", err=True))
+            say(plan.describe())
+            results = run_plan(config, plan, progress=say)
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
@@ -1116,18 +1156,18 @@ def report_diff(
     raise typer.Exit(1 if fail_on_regression and compared.regressions else 0)
 
 
-def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str]:
-    """The suite that a trace is held against, and what the results call it: a suite file, or the name of
-    a suite of ``eval.suites`` in mcph.yaml."""
+def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str, SuiteConfig | None]:
+    """The suite that a trace is held against, what the results call it, and its entry in ``eval.suites`` of mcph.yaml
+    when it is named by one: a suite file, or the name of a suite of mcph.yaml."""
     if Path(argument).is_file():
-        return load_suite(argument), argument
+        return load_suite(argument), argument, None
     config = _load_config_if_present(ctx)
     if config is None:
         raise EvalError(f"Suite file not found: {argument}")
-    for suite in config.eval.suites:
-        if suite.name == argument:
-            return load_suite(config.base_dir / suite.path), suite.name
-    known = ", ".join(suite.name for suite in config.eval.suites) or "none"
+    for entry in config.eval.suites:
+        if entry.name == argument:
+            return load_suite(config.base_dir / entry.path), entry.name, entry
+    known = ", ".join(entry.name for entry in config.eval.suites) or "none"
     raise EvalError(f"{argument!r} is not a suite file, and not the name of a suite in eval.suites of mcph.yaml (known: {known})")
 
 
@@ -1139,6 +1179,38 @@ def _pack_rubrics_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str 
     if task is None or not task.pack_rubrics:
         return {}
     return pack_rubrics(_load_config_if_present(ctx), [task])
+
+
+def _judge_to_hold(
+    ctx: typer.Context,
+    suite: Suite | None,
+    suite_name: str | None,
+    task_id: str | None,
+    entry: SuiteConfig | None,
+    packs: dict[str, ResolvedRubric],
+    option: str | None,
+    no_judge: bool,
+) -> tuple[Chosen | None, Path | None]:
+    """The judge for the rubrics of the task that a trace is held against, and where it keeps its answers.
+
+    mcph.yaml is read only when the task names a rubric and a judge is wanted: ``entry`` is the suite's own judge, ``option``
+    is ``--judge``. Raises :class:`EvalError` when the task needs a judge and none is to be had."""
+    task = suite.task_named(task_id) if suite is not None else None
+    if suite is None or task is None or not task.rubrics or no_judge:
+        if option is not None:  # a name that is not a judge is an error, though nothing needs it
+            config = _load_config_if_present(ctx)
+            if config is None:
+                raise EvalError("--judge names a judge of mcph.yaml, and there is no mcph.yaml")
+            choose_judge(config.eval, option)
+        return None, None
+    suite.rubrics_of(task, packs)  # a rubric that cannot be found is the first thing to say
+    config = _load_config_if_present(ctx)
+    chosen = choose_judge(config.eval, option, entry) if config is not None else None
+    if chosen is None or config is None:
+        require_judge([(suite_name, task)], config.eval.judges if config is not None else (), config=config is not None)
+    assert chosen is not None and config is not None  # require_judge raised: the task names a rubric
+    check_installed(chosen.name, chosen.judge)
+    return chosen, config.base_dir / CACHE_DIR
 
 
 def _names(values: list[str] | None) -> list[str]:

@@ -15,6 +15,7 @@ from result_builders import (
     STARTED,
     cell,
     failed,
+    judge_record,
     off,
     passed,
     record,
@@ -29,6 +30,7 @@ from result_builders import (
 from mcph import __version__
 from mcph.eval import (
     SCHEMA_VERSION,
+    CheckResult,
     CheckSettings,
     CriterionVerdict,
     EvalError,
@@ -970,3 +972,104 @@ def test_the_text_of_a_rubric_is_the_same_with_and_without_its_origin():
 
     assert with_origin == plain
 
+
+
+# --- who judged a rubric, and what the judges took ---------------------------------------------------------------------------------
+
+
+def test_a_rubric_that_was_judged_says_who_judged_it_and_what_it_took():
+    (entry,) = checks_of(scored(judge=judge_record(samples=3, tokens_out=450, cost_usd=0.0345)))
+
+    assert entry["judge"] == {
+        "name": "sonnet",
+        "kind": "claude",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": 1,
+        "samples": 3,
+        "tokens_out": 450,
+        "cost_usd": 0.0345,
+        "cached": False,
+    }
+
+
+def test_what_the_judge_did_not_say_is_left_out_of_its_entry():
+    (entry,) = checks_of(scored(judge=judge_record("mine", kind="command", model=None, tokens_out=None, cost_usd=None, cached=True)))
+
+    assert entry["judge"] == {"name": "mine", "kind": "command", "prompt_version": 1, "samples": 1, "cached": True}
+
+
+def test_a_rubric_that_the_judge_failed_to_answer_has_the_reason_and_the_judge_with_no_samples():
+    failed_judging = CheckResult(
+        "rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: the answer is empty (asked twice)", judge=judge_record(samples=0)
+    )
+
+    (entry,) = checks_of(failed_judging)
+
+    assert entry["verdict"] == "skipped" and entry["reason"] == "the judge failed: the answer is empty (asked twice)"
+    assert entry["judge"]["samples"] == 0 and "score" not in entry
+
+
+def test_a_rubric_that_no_judge_was_asked_about_has_no_judge_entry():
+    assert all("judge" not in entry for entry in checks_of(scored(), unjudged("tone"), passed("a")))
+
+
+def test_the_summary_has_what_each_judge_did_added_up_and_nothing_when_no_judge_was_asked():
+    (judge_a, judge_b) = written(
+        result(scored(judge=judge_record(cost_usd=0.02)), scored("b", judge=judge_record(cached=True, tokens_out=None, cost_usd=None))),
+        result(scored("c", judge=judge_record("gpt", kind="codex", cost_usd=None)), scored("d", judge=judge_record("gpt", samples=0))),
+    )["summary"]["judges"]
+
+    assert judge_a == {"name": "sonnet", "rubrics": 2, "cached": 1, "failed": 0, "tokens_out": 100, "cost_usd": 0.02}
+    assert judge_b == {"name": "gpt", "rubrics": 2, "cached": 0, "failed": 1, "tokens_out": 200, "cost_usd": 0.01}  # what was said
+    assert "judges" not in written(result(scored(), unjudged("tone")))["summary"]
+    assert "judges" not in written()["summary"]
+
+
+def test_a_judge_reads_back_into_the_record_it_was():
+    checks = (
+        scored(judge=judge_record(samples=3)),
+        scored("b", judge=judge_record("mine", kind="command", model=None, tokens_out=None, cost_usd=None, cached=True)),
+        CheckResult("rubric.c", Verdict.SKIPPED, reason="the judge failed: x", judge=judge_record(samples=0)),
+    )
+    built = build_run_report([result(*checks)], now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    (back,) = report_results(read)
+    assert back.checks == checks
+
+
+def test_the_text_of_a_report_has_the_lines_of_the_judges_after_it_was_read_back():
+    results = [result(passed("a"), scored(judge=judge_record(cost_usd=0.1134, tokens_out=3744)))]
+
+    text = format_results(report_results(build_run_report(results, now=NOW)))
+
+    assert text.endswith("Judge sonnet: 1 rubric judged, $0.1134, 3,744 tokens out.")
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_a_judge():
+    data = written(result(scored(judge=judge_record())))
+    data["results"][0]["checks"][0]["judge"]["future"] = 1
+    data["summary"]["judges"][0]["future"] = 1
+
+    read = RunReport.model_validate(data)
+
+    assert read.results[0].checks[0].judge.name == "sonnet" and read.summary.judges[0].rubrics == 1
+
+
+def test_a_report_of_an_older_mcph_that_has_no_judges_reads_as_before():
+    data = written(result(scored()))
+
+    read = RunReport.model_validate(data)
+
+    assert read.results[0].checks[0].judge is None and read.summary.judges is None
+    assert report_results(read)[0].checks[0].judge is None
+
+
+def test_the_schema_has_the_judge_of_a_check_and_the_judges_of_the_summary():
+    schema = report_json_schema()
+
+    assert "judge" in schema["$defs"]["CheckEntry"]["properties"] and "judges" in schema["$defs"]["Summary"]["properties"]
+    assert set(schema["$defs"]["JudgeEntry"]["required"]) == {"name", "kind", "prompt_version", "samples", "cached"}
+    assert set(schema["$defs"]["JudgeSummaryEntry"]["required"]) == {"name", "rubrics", "cached", "failed"}

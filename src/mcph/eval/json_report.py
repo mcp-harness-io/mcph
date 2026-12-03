@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer, ValidationError
 
 from mcph import __version__
 from mcph.eval.cell import Cell
-from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, Verdict
+from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, JudgeRecord, Verdict
+from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.record import RunRecord
 from mcph.eval.rubric import RubricOrigin
@@ -84,6 +85,29 @@ class RubricEntry(_Model):
     """For a rubric that a pack provides: the version of the pack."""
 
 
+class JudgeEntry(_Model):
+    """Who judged a rubric, and what it took."""
+
+    name: str
+    """The name of the judge in ``eval: judges:`` of mcph.yaml."""
+    kind: str
+    """``claude``, ``codex`` or ``command``."""
+    model: str | None = None
+    """The model, as the judge said it was (``claude`` says), else the one the judge is set to. Missing when it is not known."""
+    prompt_version: int
+    """The version of the wording that mcph gave the judge. Scores of another version are not comparable."""
+    samples: int
+    """How many answers the verdicts are made of: the ``samples`` of the judge, fewer when some failed, 0 when it gave none."""
+    tokens_out: int | None = None
+    """What the judge reported to have written over the answers that were asked for this result. Missing when it reported none,
+    and for a result that was not asked (``cached``)."""
+    cost_usd: float | None = None
+    """What the judge reported to have cost over the answers that were asked for this result (``claude`` says; ``codex`` and
+    a command do not). Missing as ``tokens_out`` is."""
+    cached: bool
+    """No judgment was asked for this result: the answer was kept from before, or an identical request of the same run had it."""
+
+
 class CheckEntry(_Model):
     id: str
     verdict: Verdict
@@ -100,6 +124,8 @@ class CheckEntry(_Model):
     """For a rubric that was answered: how each of its criteria ended, in the order the rubric has them."""
     rubric: RubricEntry | None = None
     """For a rubric: which rubric it is the result of, also when it was left off (``off``)."""
+    judge: JudgeEntry | None = None
+    """For a rubric that a judge was asked about, or failed to answer (``skipped``, with the reason): who judged it."""
 
 
 class RunEntry(_Model):
@@ -190,11 +216,29 @@ class TraceEntry(_Model):
     checks: list[CheckEntry]
 
 
+class JudgeSummaryEntry(_Model):
+    """What one judge did for the results of the report, added up."""
+
+    name: str
+    rubrics: int
+    """How many rubrics of the results it judged, or was to and failed."""
+    cached: int
+    """How many of them were not asked: the answer was known."""
+    failed: int
+    """How many it gave no answer for."""
+    tokens_out: int | None = None
+    """What it reported to have written, over what was asked now. Missing when it reported none."""
+    cost_usd: float | None = None
+    """What it reported to have cost, over what was asked now. Missing when it reported none."""
+
+
 class Summary(_Model):
     traces: int
     failed_traces: int
     checks: Counts
     """The counts of every trace added up."""
+    judges: list[JudgeSummaryEntry] | None = None
+    """What each judge did, when a rubric was judged: its rubrics, how many were not asked, how many failed, and the cost."""
 
 
 class RunReport(_Model):
@@ -235,7 +279,7 @@ def build_run_report(results: Sequence[TraceResult], *, now: datetime | None = N
         passed=not run_failed(results),
         cells=[_cell(cell) for cell in cells] or None,
         outcomes=[_outcome(outcome) for outcome in outcomes(results)] or None,
-        summary=Summary(traces=len(results), failed_traces=failed, checks=total),
+        summary=Summary(traces=len(results), failed_traces=failed, checks=total, judges=[_judge_summary(t) for t in judge_totals(results)] or None),
         results=[_entry(result) for result in results],
     )
 
@@ -311,7 +355,12 @@ def _check(check: CheckResult) -> CheckEntry:
         threshold=check.threshold,
         criteria=[_criterion(criterion) for criterion in check.criteria] or None,
         rubric=None if check.rubric is None else RubricEntry(**asdict(check.rubric)),
+        judge=None if check.judge is None else JudgeEntry(**asdict(check.judge)),
     )
+
+
+def _judge_summary(total: JudgeTotal) -> JudgeSummaryEntry:
+    return JudgeSummaryEntry(**asdict(total))
 
 
 def _criterion(criterion: CriterionResult) -> CriterionEntry:
@@ -431,6 +480,7 @@ def _check_result(check: CheckEntry) -> CheckResult:
         threshold=check.threshold,
         criteria=tuple(_criterion_result(criterion) for criterion in check.criteria or ()),
         rubric=None if check.rubric is None else RubricOrigin(**check.rubric.model_dump()),
+        judge=None if check.judge is None else JudgeRecord(**check.judge.model_dump()),
     )
 
 

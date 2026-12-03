@@ -56,7 +56,7 @@ class Runner(BaseModel):
     @property
     def takes_a_model(self) -> bool:
         """Whether a model can be chosen for it: a preset, or a command that has ``{model}``."""
-        return self.preset is not None or _uses(self.command, "{model}")
+        return self.preset is not None or uses(self.command, "{model}")
 
     @model_validator(mode="after")
     def _a_preset_or_a_command(self) -> Runner:
@@ -73,25 +73,25 @@ class Runner(BaseModel):
             raise ValueError(f"{', '.join(given)}: only for `preset: claude`, not for a `command`")
         if not self.command or not self.command[0]:
             raise ValueError("a `command` starts with the program to run")
-        if not _uses(self.command, "{mcp_config}"):
+        if not uses(self.command, "{mcp_config}"):
             raise ValueError(
                 "the `command` never uses {mcp_config}, so the agent could not reach the server: "
                 "put the file where the agent wants its MCP configuration"
             )
-        if self.model is not None and not _uses(self.command, "{model}"):
+        if self.model is not None and not uses(self.command, "{model}"):
             raise ValueError(
                 "model: the `command` never uses {model}, so the model could not reach the agent: "
                 "put {model} where the agent wants its model"
             )
-        words = _words(self.command)
-        if _runs_claude(words) and "--strict-mcp-config" not in words:
+        words = words_of(self.command)
+        if runs_claude(words) and "--strict-mcp-config" not in words:
             raise ValueError(
                 "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
                 "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
                 "with the server under test only, or add --strict-mcp-config (and see docs/eval-suites.md "
                 "for the other flags a sandbox needs)"
             )
-        if _runs_codex(words) and "--ignore-user-config" not in words:
+        if runs_codex(words) and "--ignore-user-config" not in words:
             raise ValueError(
                 "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
                 "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
@@ -100,20 +100,21 @@ class Runner(BaseModel):
         return self
 
 
-def _uses(command: list[str] | None, placeholder: str) -> bool:
+def uses(command: list[str] | None, placeholder: str) -> bool:
+    """Whether an argument of the command has the placeholder in it."""
     return any(placeholder in argument for argument in command or [])
 
 
-def _words(command: list[str]) -> list[str]:
+def words_of(command: list[str]) -> list[str]:
     """The words of the command, those inside an argument that is a line for a shell included."""
     return [word for argument in command for word in argument.split()]
 
 
-def _runs_claude(words: list[str]) -> bool:
+def runs_claude(words: list[str]) -> bool:
     """Whether the words start the ``claude`` program: as the program, an argument of ``env`` or ``npx``, or in a line for a shell."""
     return any(Path(word).name in ("claude", "claude.exe") for word in words)
 
 
-def _runs_codex(words: list[str]) -> bool:
-    """Whether the words start the ``codex`` program, as ``_runs_claude`` asks it of ``claude``."""
+def runs_codex(words: list[str]) -> bool:
+    """Whether the words start the ``codex`` program, as ``runs_claude`` asks it of ``claude``."""
     return any(Path(word).name in ("codex", "codex.exe") for word in words)

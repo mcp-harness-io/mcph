@@ -6,7 +6,7 @@ have what it needs: a check that cannot be answered is skipped, with the reason,
 
 The **session checks** need no task and work on any trace. The **task checks** come from a task of a
 suite file and are only run for the ones the task gives. A **rubric** that a task names is a check too
-(``rubric.<name>``), which also has a score (``mcph.eval.score``).
+(``rubric.<name>``), which also has a score (``mcph.eval.score``) that a judge's answers make (``mcph.eval.judging``).
 """
 
 from __future__ import annotations
@@ -79,6 +79,29 @@ class CriterionResult:
 
 
 @dataclass(frozen=True)
+class JudgeRecord:
+    """Who judged a rubric, and what it took."""
+
+    name: str
+    """The name of the judge in ``eval: judges:``."""
+    kind: str
+    """``claude``, ``codex`` or ``command``."""
+    model: str | None
+    """The model, as the judge said it was (``claude`` says), else the one the judge was set to; ``None``: not known."""
+    prompt_version: int
+    """The version of the wording that mcph gave the judge (``mcph.eval.judge_request.PROMPT_VERSION``)."""
+    samples: int
+    """How many answers the verdicts are made of (``samples`` of the judge, fewer if some failed)."""
+    tokens_out: int | None
+    """What the judge reported to have written, over its answers that were asked now; ``None``: not reported."""
+    cost_usd: float | None
+    """What the judge reported to have cost, over its answers that were asked now; ``None``: not reported (``codex`` and a
+    command do not say)."""
+    cached: bool
+    """No judgment was asked for this: the answer was known from the cache, or from an identical request of this run."""
+
+
+@dataclass(frozen=True)
 class CheckResult:
     id: str
     verdict: Verdict
@@ -96,6 +119,8 @@ class CheckResult:
     rubric: RubricOrigin | None = None
     """For a rubric: which rubric it is the result of (its hash, and its pack when it is a pack's), also when it was
     left off with ``--no-judge``."""
+    judge: JudgeRecord | None = None
+    """For a rubric that a judge was asked about, or failed to answer: who judged it, and what it took."""
 
 
 class SkipCheck(Exception):
@@ -429,19 +454,29 @@ _FEW_TASKS = 5
 """How many tasks that need a judge are named in the error about it; the rest are counted."""
 
 
-def require_judge(places: Iterable[tuple[str | None, Task]]) -> None:
+def require_judge(places: Iterable[tuple[str | None, Task]], judges: Iterable[str] = (), *, config: bool = True) -> None:
     """Raise :class:`EvalError` when a task, each with the suite it is of (when it is known), names a rubric.
 
-    A rubric is answered by a judge, and mcph has none to give it; only ``--no-judge`` leaves it off.
+    This is for the tasks that have no judge to answer their rubrics: what the error says to do depends on ``judges``
+    (the names of the judges of ``mcph.yaml``, if any) and on whether there is an ``mcph.yaml`` at all (``config``).
     """
     needing = [
         f"{f'{suite}:' if suite else ''}{task.id} ({', '.join(task.rubrics)})" for suite, task in places if task.rubrics
     ]
-    if needing:
-        shown = ", ".join(needing[:_FEW_TASKS]) + (f" and {len(needing) - _FEW_TASKS} more" if len(needing) > _FEW_TASKS else "")
-        raise EvalError(
-            f"rubrics need a judge to answer them, and there is none: {shown}. Run with --no-judge to leave the rubrics off"
+    if not needing:
+        return
+    shown = ", ".join(needing[:_FEW_TASKS]) + (f" and {len(needing) - _FEW_TASKS} more" if len(needing) > _FEW_TASKS else "")
+    known = list(judges)
+    if not config:
+        what = "There is no mcph.yaml to name a judge in: the judges go under `eval:` in it, as `judges:` and `judge:`."
+    elif known:
+        what = f"Name one with --judge, or set the default in `eval: judge:` of mcph.yaml (the judges are: {', '.join(known)})."
+    else:
+        what = (
+            "Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}` "
+            "and `judge: sonnet`."
         )
+    raise EvalError(f"rubrics need a judge to answer them, and none is chosen: {shown}. {what} Or run with --no-judge to leave the rubrics off.")
 
 
 def run_checks(
@@ -451,14 +486,16 @@ def run_checks(
     *,
     no_judge: bool = False,
     rubrics: Mapping[str, ResolvedRubric] | None = None,
+    scored: Mapping[str, CheckResult] | None = None,
 ) -> list[CheckResult]:
     """Hold a trace against the checks: first ``agent_finished`` when the agent was run for it, then
     those of the ``task``, then the session checks, then the rubrics of the task.
 
     A task check the task does not ask for is not listed; a session check that the settings switch
-    off is listed as off. A rubric is off with ``no_judge``; without it, a task that names a rubric
-    is refused (:func:`require_judge`). ``rubrics`` has the rubrics that the task names, found
-    (``Suite.rubrics_of``): a rubric's check says which one it is the result of.
+    off is listed as off. A rubric is off with ``no_judge``; without it, ``scored`` has the result of
+    each rubric of the task, by the name the task gives it (``mcph.eval.judging`` makes them), and a task that
+    names a rubric that is not in it is refused (:func:`require_judge`). ``rubrics`` has the rubrics that the
+    task names, found (``Suite.rubrics_of``): the check of one that is off says which one it is the result of.
     """
     results: list[CheckResult] = []
     if subject.run is not None:
@@ -474,15 +511,19 @@ def run_checks(
         else:
             results.append(CheckResult(session.id, Verdict.OFF, reason="switched off in the suite"))
     if task is not None and task.rubrics:
-        if not no_judge:
-            require_judge([(None, task)])
         found = rubrics or {}
-        results += [
-            CheckResult(
-                rubric_id(name), Verdict.OFF, reason=NO_JUDGE, rubric=found[name].origin if name in found else None
-            )
-            for name in task.rubrics
-        ]
+        if no_judge:
+            results += [
+                CheckResult(
+                    rubric_id(name), Verdict.OFF, reason=NO_JUDGE, rubric=found[name].origin if name in found else None
+                )
+                for name in task.rubrics
+            ]
+        else:
+            answered = scored or {}
+            if any(name not in answered for name in task.rubrics):
+                require_judge([(None, task)])
+            results += [answered[name] for name in task.rubrics]
     return results
 
 

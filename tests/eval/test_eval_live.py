@@ -10,13 +10,15 @@ from pathlib import Path
 import pytest
 import yaml
 from pack_builders import HYGIENE, TONE, write_pack
+from result_builders import judge_record, scored
 
 from mcph.config import Config, load_config
-from mcph.eval import EvalError, Suite, Task, Verdict, rubric_hash
+from mcph.eval import EvalError, Judge, Suite, Task, Verdict, rubric_hash
 from mcph.eval import live
 from mcph.eval.agent import Finished, TextOutput
 from mcph.eval.claude import ClaudeOutput
 from mcph.eval.codex import CodexOutput
+from mcph.eval.judging import Chosen
 from mcph.eval.live import Target, chosen_suites, fill, plan_run, target_of
 from mcph.trace import TraceWriter, Upstream, analyze, check_trace, is_complete, read_trace
 
@@ -24,9 +26,10 @@ COMMAND = {"command": ["agent", "{mcp_config}"]}
 FILE_KEYS = ("checks", "rubrics", "tasks")
 
 
-def config_of(tmp_path, *names: str, **suites: dict) -> Config:
+def config_of(tmp_path, *names: str, judges: dict | None = None, judge: str | None = None, **suites: dict) -> Config:
     """``mcph.yaml`` with these servers (``orders`` when none), and the suites that are given by name: each is
-    the settings of its entry in ``eval.suites``, and its ``checks`` and ``tasks`` are written to its suite file."""
+    the settings of its entry in ``eval.suites``, and its ``checks`` and ``tasks`` are written to its suite file.
+    ``judges`` and ``judge`` are the ones of ``eval``."""
     data: dict = {"servers": [{"name": name, "transport": "stdio", "command": "x"} for name in names or ("orders",)]}
     entries = []
     for name, fields in suites.items():
@@ -34,6 +37,10 @@ def config_of(tmp_path, *names: str, **suites: dict) -> Config:
         entries.append({"name": name, "path": f"{name}.yaml", **{key: value for key, value in fields.items() if key not in FILE_KEYS}})
     if entries:
         data["eval"] = {"suites": entries}
+    if judges:
+        data.setdefault("eval", {})["judges"] = judges
+    if judge:
+        data.setdefault("eval", {})["judge"] = judge
     path = tmp_path / "mcph.yaml"
     path.write_text(yaml.safe_dump(data))
     return load_config(path)
@@ -824,9 +831,9 @@ def test_the_result_of_a_run_knows_which_of_the_runs_of_its_task_it_is(tmp_path,
     monkeypatch.setattr(live, "TRACE_PATIENCE", 0.2)
     plan = plan_of(config)
 
-    result = asyncio.run(live._run_task(config, plan.runs[1], plan.targets["orders"], tmp_path / "traces" / "t.jsonl"))
+    made = asyncio.run(live._run_task(config, plan.runs[1], plan.targets["orders"], tmp_path / "traces" / "t.jsonl"))
 
-    assert result.repetition == live.Repetition(2, 3, 0.7)
+    assert live._checked(made, plan.no_judge, {}).repetition == live.Repetition(2, 3, 0.7)
 
 
 def test_a_plan_has_the_tasks_as_they_were_in_the_suite(tmp_path, agent_on_path):
@@ -855,7 +862,9 @@ def test_a_task_that_names_a_rubric_is_refused_before_anything_else_is_looked_at
         plan_of(config)
 
     assert str(caught.value) == (
-        "rubrics need a judge to answer them, and there is none: one:a (r), two:c (q). Run with --no-judge to leave the rubrics off"
+        "rubrics need a judge to answer them, and none is chosen: one:a (r), two:c (q). Add one under `eval:` in mcph.yaml, "
+        "for example `judges: {sonnet: {preset: claude, model: sonnet}}` and `judge: sonnet`. "
+        "Or run with --no-judge to leave the rubrics off."
     )
 
 
@@ -863,7 +872,7 @@ def test_only_the_tasks_that_are_run_need_a_judge(tmp_path, agent_on_path):
     config = config_of(tmp_path, s={"runners": {"a": COMMAND}, "rubrics": {"r": RUBRIC}, "tasks": [task_with("a", rubrics=["r"]), task_with("b")]})
 
     assert [run.task.id for run in plan_of(config, task_id="b").runs] == ["b"]
-    with pytest.raises(EvalError, match=r"there is none: s:a \(r\)"):
+    with pytest.raises(EvalError, match=r"none is chosen: s:a \(r\)"):
         plan_of(config, task_id="a")
 
 
@@ -976,7 +985,7 @@ def test_a_rubric_of_a_pack_that_is_found_still_needs_a_judge(tmp_path):
     write_pack(tmp_path / "packs" / "acme", rubrics={"hygiene.yaml": HYGIENE})
     config = extended(tmp_path, "./packs/acme", s=hygiene_suite())
 
-    with pytest.raises(EvalError, match=r"there is none: s:scored \(r, acme.session_hygiene\)\. Run with --no-judge"):
+    with pytest.raises(EvalError, match=r"none is chosen: s:scored \(r, acme.session_hygiene\)\. Add one under"):
         plan_of(config)
 
 
@@ -1040,7 +1049,7 @@ class Stub:
 
 
 def one_run(tmp_path, monkeypatch, runner: dict, task: dict | None = None, patience: float | None = 0.2, **suite_fields):
-    """The run of one task with a runner, up to what the stub does: the plan, then ``_run_task``.
+    """The run of one task with a runner, up to what the stub does: the plan, then ``_run_task``, then the checks.
 
     The stub makes no trace, so the wait for the proxy would take all of its patience: ``patience`` is
     shorter here, except where a test is about the wait (``None`` keeps the value of the module).
@@ -1051,7 +1060,7 @@ def one_run(tmp_path, monkeypatch, runner: dict, task: dict | None = None, patie
     config = config_of(tmp_path, s={"runners": {"a": runner}, "tasks": [task or {"id": "t", "prompt": "Where is it?"}], **suite_fields})
     plan = plan_of(config)
     trace = tmp_path / "traces" / "t.jsonl"
-    return lambda: asyncio.run(live._run_task(config, plan.runs[0], plan.targets["orders"], trace))
+    return lambda: live._checked(asyncio.run(live._run_task(config, plan.runs[0], plan.targets["orders"], trace)), plan.no_judge, {})
 
 
 def test_the_command_is_filled_in_and_run_in_an_empty_directory_that_has_only_the_configuration(tmp_path, monkeypatch):
@@ -1159,3 +1168,287 @@ def test_the_trace_that_the_proxy_ends_after_the_agent_is_gone_is_waited_for(tmp
     result = one_run(tmp_path, monkeypatch, {"command": ["agent", "{mcp_config}"]}, patience=None)()
 
     assert result.session_id == "20261201T100000Z-aaaaaa"  # the trace of the proxy, not the empty one that is made when there is none
+
+
+# --- the judges of a plan ----------------------------------------------------------------------------------------------------------------
+
+JUDGES = {"sonnet": {"preset": "claude", "model": "sonnet"}, "gpt": {"preset": "codex"}, "mine": {"command": ["my-judge"]}}
+
+
+def scored_suite(*rubric_counts: int, **fields) -> dict:
+    """A suite whose tasks name that many rubrics each (and a task that names none, last)."""
+    names = {f"r{number}": RUBRIC for number in range(max(rubric_counts, default=0))}
+    task_list = [task_with(f"t{index}", rubrics=list(names)[:count]) for index, count in enumerate(rubric_counts)]
+    return {"runners": {"a": COMMAND}, "rubrics": names, "tasks": task_list, **fields}
+
+
+def test_a_suite_whose_tasks_name_rubrics_has_the_default_judge_in_the_plan(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))
+
+    plan = plan_of(config)
+
+    assert plan.judges == {"s": Chosen("sonnet", Judge(preset="claude", model="sonnet"))}
+    assert plan.use_cache is True
+
+
+def test_a_suite_that_names_its_own_judge_is_judged_by_it(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", one=scored_suite(1, judge="gpt"), two=scored_suite(1))
+
+    plan = plan_of(config)
+
+    assert {suite: chosen.name for suite, chosen in plan.judges.items()} == {"one": "gpt", "two": "sonnet"}
+
+
+def test_the_judge_of_the_command_line_replaces_the_one_of_every_suite(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", one=scored_suite(1, judge="gpt"), two=scored_suite(1))
+
+    plan = plan_of(config, judge="mine")
+
+    assert {suite: chosen.name for suite, chosen in plan.judges.items()} == {"one": "mine", "two": "mine"}
+
+
+def test_a_suite_that_has_no_rubrics_to_judge_has_no_judge_in_the_plan(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", one=scored_suite(1), two=scored_suite(0))
+
+    assert list(plan_of(config).judges) == ["one"]
+
+
+def test_the_cache_is_not_to_be_used_when_the_plan_says_so(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))
+
+    assert plan_of(config, use_cache=False).use_cache is False
+
+
+def test_a_judge_that_the_command_line_names_has_to_be_one_of_the_judges_even_when_no_task_needs_one(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, s=scored_suite(0))
+
+    with pytest.raises(EvalError, match=r"no judge named 'gemini' \(known: gpt, mine, sonnet\)"):  # the file is written with sorted keys
+        plan_of(config, judge="gemini")
+
+
+def test_a_judge_that_the_command_line_names_when_there_are_none_says_where_to_add_them(tmp_path, agent_on_path):
+    config = config_of(tmp_path, s=scored_suite(1))
+
+    with pytest.raises(EvalError, match="no judge named 'sonnet' .there are none: add them under `eval: judges:` in mcph.yaml."):
+        plan_of(config, judge="sonnet")
+
+
+def test_tasks_that_name_rubrics_in_a_suite_without_a_judge_are_refused_with_the_judges_there_are(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, one=scored_suite(1), two=scored_suite(1, judge="gpt"), three=scored_suite(2))
+
+    with pytest.raises(EvalError) as caught:
+        plan_of(config)
+
+    assert str(caught.value) == (
+        "rubrics need a judge to answer them, and none is chosen: one:t0 (r0), three:t0 (r0, r1). "
+        "Name one with --judge, or set the default in `eval: judge:` of mcph.yaml (the judges are: gpt, mine, sonnet). "
+        "Or run with --no-judge to leave the rubrics off."
+    )
+
+
+def test_no_judge_needs_no_judge_and_the_plan_has_none(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))
+
+    assert plan_of(config, no_judge=True).judges == {}
+    assert plan_of(config_of(tmp_path, s=scored_suite(1)), no_judge=True).judges == {}
+
+
+def test_the_program_of_a_judge_has_to_be_there_and_the_error_names_the_judge(tmp_path, monkeypatch):
+    monkeypatch.setattr(live.shutil, "which", lambda name: None if name == "claude" else f"/usr/bin/{name}")
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))
+
+    with pytest.raises(EvalError, match="the command 'claude' of the judge 'sonnet' was not found"):
+        plan_of(config)
+
+
+def test_the_program_of_a_judge_that_no_suite_uses_is_not_looked_for(tmp_path, monkeypatch):
+    monkeypatch.setattr(live.shutil, "which", lambda name: None if name in ("claude", "codex", "my-judge") else f"/usr/bin/{name}")
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(0))
+
+    assert plan_of(config).judges == {}
+
+
+def test_the_program_of_a_judge_that_two_suites_share_is_looked_for_once(tmp_path, monkeypatch):
+    looked_for = []
+    monkeypatch.setattr(live.shutil, "which", lambda name: looked_for.append(name) or f"/usr/bin/{name}")
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", one=scored_suite(1), two=scored_suite(1))
+
+    plan_of(config)
+
+    assert looked_for.count("claude") == 1
+
+
+def test_a_judge_that_needs_a_model_it_has_not_is_an_error_before_anything_runs(tmp_path, agent_on_path):
+    judges = {"mine": {"command": ["my-judge", "{model}"]}}
+    config = config_of(tmp_path, judges=judges, judge="mine", s=scored_suite(1))
+
+    with pytest.raises(EvalError, match="the judge 'mine' has {model} in its command, and no model is set"):
+        plan_of(config)
+
+
+# --- what the plan says it will cost ---------------------------------------------------------------------------------------------------
+
+
+def test_the_judgments_are_said_with_the_most_that_a_claude_judge_can_cost(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(2, repeat=3))
+
+    # 3 runs of a task that names 2 rubrics: a judgment each; at most $0.50 each
+    assert plan_of(config).describe() == "3 runs: s: 1 cell (a/orders) x 1 task x 3 repeats; then up to 6 judgments by sonnet (at most $3.00)"
+
+
+def test_the_samples_of_a_judge_are_judgments_too(tmp_path, agent_on_path):
+    judges = {"sonnet": {"preset": "claude", "samples": 3, "max_budget_usd": 0.1}}
+    config = config_of(tmp_path, judges=judges, judge="sonnet", s=scored_suite(1))
+
+    assert plan_of(config).describe().endswith("; then up to 3 judgments by sonnet (at most $0.30)")
+
+
+def test_one_judgment_is_not_plural(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))
+
+    assert plan_of(config).describe().endswith("; then up to 1 judgment by sonnet (at most $0.50)")
+
+
+@pytest.mark.parametrize("judge", ["gpt", "mine"])
+def test_a_judge_that_is_not_claude_has_no_limit_of_cost_to_say(tmp_path, agent_on_path, judge):
+    config = config_of(tmp_path, judges=JUDGES, judge=judge, s=scored_suite(1))
+
+    assert plan_of(config).describe().endswith(f"; then up to 1 judgment by {judge}")
+
+
+def test_each_judge_that_is_to_be_asked_has_a_part_of_its_own_after_the_cost_of_the_runs(tmp_path, agent_on_path):
+    runner = {"c": {"preset": "claude", "max_budget_usd": 1}}
+    config = config_of(
+        tmp_path,
+        judges=JUDGES,
+        judge="sonnet",
+        one=scored_suite(2, judge="gpt", runners=runner),
+        two=scored_suite(1, runners=runner),
+    )
+
+    assert plan_of(config).describe() == (
+        "2 runs: one: 1 cell (c/orders) x 1 task; two: 1 cell (c/orders) x 1 task; the runs of claude cost at most $2.00"
+        "; then up to 2 judgments by gpt; then up to 1 judgment by sonnet (at most $0.50)"
+    )
+
+
+def test_two_suites_that_share_a_judge_are_added_up_in_one_part(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", one=scored_suite(2), two=scored_suite(1))
+
+    assert plan_of(config).describe().endswith("; then up to 3 judgments by sonnet (at most $1.50)")
+
+
+def test_a_plan_without_a_judge_says_nothing_of_judgments(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))
+
+    assert "judgment" not in plan_of(config, no_judge=True).describe()
+    assert "judgment" not in plan_of(config_of(tmp_path, s=scored_suite(0))).describe()
+
+
+def test_only_the_tasks_that_name_rubrics_count_for_the_judgments(tmp_path, agent_on_path):
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1, 0, 2))
+
+    assert plan_of(config).describe().endswith("; then up to 3 judgments by sonnet (at most $1.50)")
+
+
+# --- the judging after the runs --------------------------------------------------------------------------------------------------------
+
+
+class Judging:
+    """Stands in for the judging phase: what it was given is kept, and each rubric of each run is scored."""
+
+    def __init__(self, monkeypatch, *, say: str | None = None):
+        self.calls: list[dict] = []
+        self.say = say
+        monkeypatch.setattr(live, "judge_runs", self)
+
+    async def __call__(self, items, cache_dir, *, use_cache, progress):
+        self.calls.append({"items": list(items), "cache_dir": cache_dir, "use_cache": use_cache})
+        if self.say:
+            progress(self.say)
+        return [{name: scored(name, judge=judge_record()) for name in item.task.rubrics} for item in items]
+
+
+def judged_plan(tmp_path, monkeypatch, *, suite: dict | None = None, **flags):
+    Stub(monkeypatch)
+    monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(live, "TRACE_PATIENCE", 0.2)
+    config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=suite or scored_suite(2, 0))
+    return config, plan_of(config, **flags)
+
+
+def test_the_runs_are_judged_after_all_of_them_were_made_and_the_rubrics_are_the_last_checks_of_each(tmp_path, monkeypatch):
+    judging = Judging(monkeypatch)
+    config, plan = judged_plan(tmp_path, monkeypatch)
+
+    results = live.run_plan(config, plan)
+
+    assert len(judging.calls) == 1  # one phase for every run
+    assert [result.task for result in results] == ["t0", "t1"]
+    assert [c.id for c in results[0].checks][-2:] == ["rubric.r0", "rubric.r1"]
+    assert not any(c.id.startswith("rubric.") for c in results[1].checks)  # a task that names none has none
+    assert results[0].checks[-1].judge is not None and results[0].checks[-1].judge.name == "sonnet"
+
+
+def test_only_the_runs_of_tasks_that_name_rubrics_are_given_to_the_judge_with_what_they_name_and_who_judges(tmp_path, monkeypatch):
+    judging = Judging(monkeypatch)
+    config, plan = judged_plan(tmp_path, monkeypatch)
+
+    live.run_plan(config, plan)
+
+    (call,) = judging.calls
+    (item,) = call["items"]
+    assert item.task.id == "t0" and list(item.rubrics) == ["r0", "r1"]
+    assert (item.judge.name, item.judge.judge.preset) == ("sonnet", "claude")
+    assert item.label == "a/orders s t0"
+    assert item.subject.answer == "an answer" and item.subject.run is not None
+
+
+def test_the_label_of_a_run_that_is_repeated_says_which_of_its_repeats_it_is(tmp_path, monkeypatch):
+    judging = Judging(monkeypatch)
+    config, plan = judged_plan(tmp_path, monkeypatch, suite=scored_suite(1, repeat=2))
+
+    live.run_plan(config, plan)
+
+    assert [item.label for item in judging.calls[0]["items"]] == ["a/orders s t0 (1 of 2)", "a/orders s t0 (2 of 2)"]
+
+
+def test_the_answers_are_kept_next_to_mcph_yaml_and_the_cache_is_used_unless_the_plan_says_not(tmp_path, monkeypatch):
+    judging = Judging(monkeypatch)
+    config, plan = judged_plan(tmp_path, monkeypatch)
+    live.run_plan(config, plan)
+    config, again = judged_plan(tmp_path, monkeypatch, use_cache=False)
+    live.run_plan(config, again)
+
+    assert [call["cache_dir"] for call in judging.calls] == [tmp_path / ".mcph" / "judge"] * 2
+    assert [call["use_cache"] for call in judging.calls] == [True, False]
+
+
+def test_what_the_judging_says_is_told_as_progress(tmp_path, monkeypatch):
+    Judging(monkeypatch, say="judging with sonnet: 1 judgment to ask")
+    config, plan = judged_plan(tmp_path, monkeypatch)
+    said: list[str] = []
+
+    live.run_plan(config, plan, progress=said.append)
+
+    assert said[-1] == "judging with sonnet: 1 judgment to ask"
+    assert any(line.endswith("t1: done in 0.0 s") for line in said)  # the runs were told first
+
+
+def test_no_judge_leaves_the_runs_unjudged_and_the_rubrics_off(tmp_path, monkeypatch):
+    judging = Judging(monkeypatch)
+    config, plan = judged_plan(tmp_path, monkeypatch, no_judge=True)
+
+    results = live.run_plan(config, plan)
+
+    assert judging.calls == []
+    assert [(c.id, c.verdict) for c in results[0].checks[-2:]] == [("rubric.r0", Verdict.OFF), ("rubric.r1", Verdict.OFF)]
+
+
+def test_nothing_is_judged_when_no_task_names_a_rubric(tmp_path, monkeypatch):
+    judging = Judging(monkeypatch)
+    config, plan = judged_plan(tmp_path, monkeypatch, suite=scored_suite(0, 0))
+
+    live.run_plan(config, plan)
+
+    assert judging.calls == []

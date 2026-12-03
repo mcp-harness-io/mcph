@@ -17,6 +17,10 @@ seen). The tool is reported when it starts, so it may already have run: the comm
 from doing harm (nothing can be written, and a shell has no network), and the check is what tells you it
 happened. JavaScript that the model runs in the code mode of ``codex`` leaves no item, so it cannot be seen (the tools
 it calls do show up as items).
+
+A **judge** (``mcph.eval.judge_backend``) is run the same way with no server at all and an output schema
+(:func:`codex_judge_command`, :class:`CodexJudgeOutput`): it reads what the agent and its tools wrote, which nobody can
+trust, so any item that is not the model talking stops it.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import json
 from typing import Any
 
 from mcph.eval.agent import SandboxViolation
+from mcph.eval.judge import Judge
 from mcph.eval.runner import Runner
 from mcph.trace.text import clip
 
@@ -74,13 +79,8 @@ def toml_value(value: str | list[str]) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def codex_command(runner: Runner, model: str | None = None) -> list[str]:
-    """The command of ``preset: codex``, with ``{server}``, ``{mcp_command}`` and ``{mcp_args}`` still in it.
-
-    The prompt is not in it: ``-`` makes codex read it from the standard input, where a prompt that
-    starts with a dash is not taken for an option. ``model`` is the one a matrix chose; without it the model
-    of the runner, and without that the default of ``codex``.
-    """
+def _sandboxed() -> list[str]:
+    """``codex exec`` with the sandbox of a run: none of the user's configuration, no tool that does anything, read-only."""
     command = [
         "codex",
         "exec",
@@ -95,9 +95,18 @@ def codex_command(runner: Runner, model: str | None = None) -> list[str]:
     ]
     for feature in FEATURES_OFF:
         command += ["--disable", feature]
-    command += [
-        "-c",
-        'web_search="disabled"',
+    return [*command, "-c", 'web_search="disabled"']
+
+
+def codex_command(runner: Runner, model: str | None = None) -> list[str]:
+    """The command of ``preset: codex``, with ``{server}``, ``{mcp_command}`` and ``{mcp_args}`` still in it.
+
+    The prompt is not in it: ``-`` makes codex read it from the standard input, where a prompt that
+    starts with a dash is not taken for an option. ``model`` is the one a matrix chose; without it the model
+    of the runner, and without that the default of ``codex``.
+    """
+    command = [
+        *_sandboxed(),
         "-c",
         "mcp_servers.{server}.command={mcp_command}",  # the server under test: the proxy that records the session
         "-c",
@@ -107,6 +116,15 @@ def codex_command(runner: Runner, model: str | None = None) -> list[str]:
     ]
     if model := model or runner.model:
         command += ["--model", model]
+    return [*command, "-"]
+
+
+def codex_judge_command(judge: Judge) -> list[str]:
+    """The command of a judge with ``preset: codex``: the sandbox of a run, no MCP server at all, and ``{schema}`` (a file
+    with the JSON Schema of the answer) as the shape of its last message. The prompt goes in on the standard input."""
+    command = [*_sandboxed(), "--output-schema", "{schema}"]
+    if judge.model:
+        command += ["--model", judge.model]
     return [*command, "-"]
 
 
@@ -202,3 +220,27 @@ class CodexOutput:
             value = usage.get(key)
             if isinstance(value, int) and not isinstance(value, bool):
                 self.tokens[key] = self.tokens.get(key, 0) + value
+
+
+class CodexJudgeOutput(CodexOutput):
+    """What :class:`CodexOutput` is for a judge: it has no tool, so any item that is not the model talking, thinking or keeping
+    a list stops it (a call of any MCP server included)."""
+
+    def __init__(self) -> None:
+        super().__init__(server="")
+
+    def _audit(self, item: Any) -> None:
+        kind = item.get("type") if isinstance(item, dict) else None
+        if kind in _HARMLESS:
+            return
+        if kind == "mcp_tool_call":
+            what = "called a tool of an MCP server"
+        elif kind in _DONE:
+            what = _DONE[kind]
+        else:
+            what = f"wrote an item that mcph does not know ({kind if isinstance(kind, str) else 'it has no type'})"
+        raise SandboxViolation(
+            f"codex, as a judge, {what}: a judge reads what the agent and its tools wrote, which nobody can trust, so it has "
+            "to have no tool at all, and codex does not say what it has, so mcph stops a judgment in which it does anything but "
+            "answer. The judgment was stopped."
+        )

@@ -577,3 +577,124 @@ def test_a_cell_that_is_to_be_run_has_its_runner_and_one_that_was_read_from_a_re
     assert read.settings is None and read.slug == "a_orders"
     with pytest.raises(ValueError, match=r"the cell a/orders was read from a report, which does not say how to run it"):
         read.runner_settings
+
+
+# --- the judges: how the rubrics of the tasks are judged ---------------------------------------------------------------------------------
+
+
+def with_judges(tmp_path, eval_text: str):
+    """``mcph.yaml`` whose ``eval`` section is ``eval_text`` (its lines, indented as under ``eval:``)."""
+    path = tmp_path / "mcph.yaml"
+    path.write_text(SERVERS + "eval:\n" + textwrap.indent(textwrap.dedent(eval_text), "  "))
+    return path
+
+
+def problem_with_judges(tmp_path, eval_text: str) -> str:
+    with pytest.raises(ConfigError) as caught:
+        load_config(with_judges(tmp_path, eval_text))
+    return str(caught.value)
+
+
+def test_a_file_without_judges_has_none_and_no_default(tmp_path):
+    config = load_config(config_file(tmp_path, ""))
+
+    assert config.eval.judges == {} and config.eval.judge is None
+
+
+def test_judges_are_named_and_one_is_the_default(tmp_path):
+    config = load_config(
+        with_judges(
+            tmp_path,
+            """
+            judges:
+              sonnet: {preset: claude, model: sonnet}
+              gpt: {preset: codex}
+              mine:
+                command: [my-judge, --model, "{model}"]
+                model: small
+                samples: 3
+                timeout: 30
+                concurrency: 2
+                max_result_chars: 500
+            judge: sonnet
+            """,
+        )
+    )
+
+    judges = config.eval.judges
+    assert list(judges) == ["sonnet", "gpt", "mine"] and config.eval.judge == "sonnet"
+    assert (judges["sonnet"].preset, judges["sonnet"].model) == ("claude", "sonnet")
+    assert judges["gpt"].preset == "codex"
+    mine = judges["mine"]
+    assert (mine.command, mine.model, mine.samples, mine.timeout, mine.concurrency, mine.max_result_chars) == (
+        ["my-judge", "--model", "{model}"],
+        "small",
+        3,
+        30.0,
+        2,
+        500,
+    )
+
+
+def test_a_suite_may_name_its_own_judge(tmp_path):
+    config = load_config(
+        with_judges(
+            tmp_path,
+            """
+            judges: {sonnet: {preset: claude}, gpt: {preset: codex}}
+            judge: sonnet
+            suites:
+              - {name: a, path: a.yaml}
+              - {name: b, path: b.yaml, judge: gpt}
+            """,
+        )
+    )
+
+    assert [suite.judge for suite in config.eval.suites] == [None, "gpt"]
+
+
+def test_a_judge_that_is_neither_a_preset_nor_a_command_is_an_error_that_says_where(tmp_path):
+    message = problem_with_judges(tmp_path, "judges: {sonnet: {model: sonnet}}\n")
+
+    assert "eval.judges.sonnet" in message and "give either a `preset` (claude or codex) or a `command`" in message
+
+
+def test_a_key_that_a_judge_does_not_have_is_an_error(tmp_path):
+    assert "eval.judges.sonnet.temperature" in problem_with_judges(tmp_path, "judges: {sonnet: {preset: claude, temperature: 0}}\n")
+
+
+@pytest.mark.parametrize("name", ["my judge", "-x", "a/b", "a:b", ""])
+def test_the_name_of_a_judge_is_a_name(tmp_path, name):
+    message = problem_with_judges(tmp_path, f"judges: {{{name!r}: {{preset: claude}}}}\n")
+
+    assert f"the judge name {name!r} " in message
+
+
+def test_the_default_judge_has_to_be_one_of_the_judges_and_the_error_lists_them(tmp_path):
+    message = problem_with_judges(tmp_path, "judges: {sonnet: {preset: claude}, gpt: {preset: codex}}\njudge: gemini\n")
+
+    assert "judge: 'gemini' is not one of the `judges` (known: sonnet, gpt)" in message
+
+
+def test_a_default_judge_when_there_are_no_judges_says_where_to_add_them(tmp_path):
+    message = problem_with_judges(tmp_path, "judge: sonnet\n")
+
+    assert "judge: 'sonnet' is not one of the `judges` (there are none: add them under `judges`)" in message
+
+
+def test_the_judge_of_a_suite_has_to_be_one_of_the_judges_and_the_error_names_the_suite(tmp_path):
+    message = problem_with_judges(
+        tmp_path, "judges: {sonnet: {preset: claude}}\nsuites:\n  - {name: orders, path: o.yaml, judge: gemini}\n"
+    )
+
+    assert "the suite 'orders': judge: 'gemini' is not one of the `judges` (known: sonnet)" in message
+
+
+def test_the_judge_of_a_suite_that_has_no_judges_to_choose_from_says_where_to_add_them(tmp_path):
+    message = problem_with_judges(tmp_path, "suites:\n  - {name: orders, path: o.yaml, judge: sonnet}\n")
+
+    assert "the suite 'orders': judge: 'sonnet' is not one of the `judges` (there are none: add them under `judges`)" in message
+
+
+def test_a_suite_has_no_judge_of_its_own_unless_it_names_one():
+    assert SuiteConfig.model_validate({"name": "s", "path": "s.yaml"}).judge is None

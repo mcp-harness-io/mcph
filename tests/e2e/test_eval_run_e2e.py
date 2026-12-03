@@ -12,7 +12,6 @@ How a suite is run is its entry in ``eval.suites`` of ``mcph.yaml``; the suite f
 """
 
 import json
-import os
 import re
 import sys
 import time
@@ -21,6 +20,21 @@ from pathlib import Path
 
 import pytest
 import yaml
+from eval_builders import (
+    FAKE_AGENT,
+    PROGRAM,
+    RUBRIC,
+    SUITE,
+    agent,
+    configure,
+    entry,
+    gone,
+    report_of,
+    task,
+    traces,
+    two_servers,
+    write_suite,
+)
 from pack_builders import HYGIENE, TONE, write_pack
 
 from mcph.eval import Rubric, rubric_hash
@@ -28,69 +42,6 @@ from mcph.extensions import RubricFile
 from mcph.trace import check_trace, is_complete, read_trace
 
 pytestmark = pytest.mark.e2e
-
-HERE = Path(__file__).parent
-FAKE_AGENT = HERE / "fake_agent.py"
-FAKE_CLAUDE = HERE / "fake_claude.py"
-FAKE_CODEX = HERE / "fake_codex.py"
-PROGRAM = Path(sys.executable).name
-"""What the report calls the agent: the name of the interpreter that runs the small one (``python``, ``python3``...)."""
-SUITE = "order-tracking"
-"""The name of the suite that most of the tests run."""
-
-
-def write_suite(project, name: str = SUITE, **suite) -> str:
-    """Write the file of a suite, ``suites/<name>.yaml``, and give its name (the entry is up to ``configure``)."""
-    path = project.root / "suites" / f"{name}.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(suite))
-    return name
-
-
-def agent(*extra: str, timeout: float = 90) -> dict:
-    """A runner that runs the small agent with the file that tells it how to start the server."""
-    return {"command": [sys.executable, str(FAKE_AGENT), "{mcp_config}", *extra], "timeout": timeout}
-
-
-def entry(runners: dict, name: str = SUITE, **options) -> dict:
-    """The entry of a suite in ``eval.suites``: its name, the path of its file, and how it is run."""
-    return {"name": name, "path": f"suites/{name}.yaml", "runners": runners, **options}
-
-
-def configure(project, *, runners: dict, servers: list | None = None, name: str = SUITE, **options) -> None:
-    """Write ``mcph.yaml``: the demo server (as ``orders``, unless there are others) and one suite."""
-    project.write_config(*(servers or [project.demo_server("orders")]), suites=[entry(runners, name, **options)])
-
-
-def two_servers(project) -> list:
-    return [project.demo_server("orders"), project.demo_server("billing", tools="pay")]
-
-
-def task(task_id: str = "lookup", **fields) -> dict:
-    return {"id": task_id, "prompt": "Where is order 1042?", **fields}
-
-
-def traces(project) -> list[Path]:
-    return sorted((project.root / ".mcph" / "traces").glob("*.jsonl"))
-
-
-def report_of(project, *args: str):
-    """Run ``mcph eval`` with ``--report``, and give the result and what the report says."""
-    report = project.root / "report.json"
-    result = project.mcph("eval", *args, "--report", str(report))
-    return result, json.loads(report.read_text()) if report.exists() else None
-
-
-def gone(pid: int, seconds: float = 8.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        time.sleep(0.05)
-    return False
-
 
 # --- a task is run and its session is checked --------------------------------------------------------------------------
 
@@ -635,12 +586,6 @@ def test_a_runner_that_one_of_the_suites_has_not_is_refused_naming_that_suite(pr
 # --- rubrics: scored by a judge, which mcph does not have yet ----------------------------------------------------------------------
 
 
-RUBRIC = {
-    "threshold": 0.7,
-    "criteria": [{"id": "grounded", "weight": 4, "required": True, "question": "Is every statement stated by a tool result?"}],
-}
-
-
 def test_a_suite_with_a_rubric_is_refused_before_the_agent_is_started(project):
     configure(project, runners={"agent": agent("--call", "get_order")})
     suite = write_suite(project, rubrics={"order-handling": RUBRIC}, tasks=[task(rubrics=["order-handling"])])
@@ -649,8 +594,9 @@ def test_a_suite_with_a_rubric_is_refused_before_the_agent_is_started(project):
 
     assert result.exit_code == 2
     assert result.output.strip() == (
-        "Error: rubrics need a judge to answer them, and there is none: order-tracking:lookup (order-handling). "
-        "Run with --no-judge to leave the rubrics off"
+        "Error: rubrics need a judge to answer them, and none is chosen: order-tracking:lookup (order-handling). "
+        "Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}` and "
+        "`judge: sonnet`. Or run with --no-judge to leave the rubrics off."
     )
     assert traces(project) == []  # nothing was run
 
@@ -764,8 +710,9 @@ def test_without_no_judge_a_rubric_of_a_pack_that_is_found_is_refused_like_one_o
 
     assert result.exit_code == 2
     assert result.output.strip() == (
-        "Error: rubrics need a judge to answer them, and there is none: order-tracking:lookup (acme.session_hygiene). "
-        "Run with --no-judge to leave the rubrics off"
+        "Error: rubrics need a judge to answer them, and none is chosen: order-tracking:lookup (acme.session_hygiene). "
+        "Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}` and "
+        "`judge: sonnet`. Or run with --no-judge to leave the rubrics off."
     )
     assert traces(project) == []
 
@@ -1105,20 +1052,6 @@ def test_the_choice_of_runners_is_only_for_running_tasks(project, tmp_path):
 # --- preset: claude, in a sandbox ----------------------------------------------------------------------------------------------
 
 
-@pytest.fixture
-def fake_claude(tmp_path, monkeypatch):
-    """A ``claude`` that comes first on the PATH. Its log says how it was run."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    program = bin_dir / "claude"
-    program.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_CLAUDE)!r}, run_name='__main__')\n")
-    program.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    log = tmp_path / "claude-log.json"
-    monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
-    return log
-
-
 def claude_suite(project, **task_fields) -> str:
     """The suite of one task, and an ``mcph.yaml`` with the claude preset (with the options that are tested)."""
     runner = {"preset": "claude", "model": "haiku", "max_turns": 6, "max_budget_usd": 0.5}
@@ -1252,20 +1185,6 @@ def test_without_claude_on_the_path_the_preset_cannot_run(project, monkeypatch, 
 
 
 # --- preset: codex, in a sandbox as far as codex lets mcph make one ------------------------------------------------------------
-
-
-@pytest.fixture
-def fake_codex(tmp_path, monkeypatch):
-    """A ``codex`` that comes first on the PATH. Its log says how it was run."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    program = bin_dir / "codex"
-    program.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_CODEX)!r}, run_name='__main__')\n")
-    program.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    log = tmp_path / "codex-log.json"
-    monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
-    return log
 
 
 def codex_suite(project, **task_fields) -> str:

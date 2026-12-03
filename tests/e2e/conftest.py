@@ -17,6 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from mcph.cli import app
+from eval_builders import FAKE_CLAUDE, FAKE_CODEX
 from proxy_clients import free_port
 
 DEMO_SERVER = Path(__file__).with_name("demo_server.py")
@@ -85,11 +86,14 @@ class Project:
         rules: dict[str, str] | None = None,
         extends: Sequence[str] | None = ("builtin:core",),
         suites: list[dict] | None = None,
+        judges: dict[str, dict] | None = None,
+        judge: str | None = None,
     ) -> Path:
         """Write ``mcph.yaml``.
 
-        ``rules`` becomes its ``doctor.rules`` section, ``suites`` the list under its ``eval.suites``. ``extends``
-        lists the packs whose rules are used (by default the rules that ship with mcph).
+        ``rules`` becomes its ``doctor.rules`` section, ``suites`` the list under its ``eval.suites``, and ``judges`` and
+        ``judge`` what the same keys of ``eval`` say. ``extends`` lists the packs whose rules are used (by default the rules
+        that ship with mcph).
         """
         config: dict = {"servers": list(servers)}
         if extends:
@@ -98,6 +102,10 @@ class Project:
             config["doctor"] = {"rules": rules}
         if suites is not None:
             config["eval"] = {"suites": suites}
+        if judges is not None:
+            config.setdefault("eval", {})["judges"] = judges
+        if judge is not None:
+            config.setdefault("eval", {})["judge"] = judge
         self.config_path.write_text(yaml.safe_dump(config))
         return self.config_path
 
@@ -360,3 +368,30 @@ def fake_oauth_server():
         server.server_close()
         thread.join()
 
+
+@pytest.fixture
+def fake_claude(tmp_path, monkeypatch):
+    """A ``claude`` that comes first on the PATH. Its log says how it was run."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)  # fake_claude and fake_codex may both be used
+    program = bin_dir / "claude"
+    program.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_CLAUDE)!r}, run_name='__main__')\n")
+    program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    log = tmp_path / "claude-log.json"
+    monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
+    return log
+
+
+@pytest.fixture
+def fake_codex(tmp_path, monkeypatch):
+    """A ``codex`` that comes first on the PATH. Its log says how it was run."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)  # fake_claude and fake_codex may both be used
+    program = bin_dir / "codex"
+    program.write_text(f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE_CODEX)!r}, run_name='__main__')\n")
+    program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    log = tmp_path / "codex-log.json"
+    monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
+    return log
