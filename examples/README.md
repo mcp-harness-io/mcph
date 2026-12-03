@@ -9,6 +9,7 @@ Small servers and the `mcph.yaml` that goes with each, to try `mcph` on. They ar
 | [`docs-server/`](docs-server) | An `http` (Streamable HTTP) server that wants a bearer token. | `auth: {type: bearer}`, and what `doctor` says when the token is missing or wrong. |
 | [`oauth-server/`](oauth-server) | An `http` server protected by OAuth, with its own authorization server in memory. | `auth: {type: oauth}`: signing in, the OAuth checks of `doctor`, and a server that announces its issuer wrongly. |
 | [`gateway/`](gateway) | Two servers, `orders` (`stdio`) and `billing` (`http`), that both have a `get_order` tool. | `mcph proxy --gateway`: one endpoint for both, the names with the server in front, and the trace of both conversations. |
+| [`client-test/`](client-test) | The `orders` server, with a suite and the recorded outputs of the pages. | `mcph client-test`: one prompt with a real client (`claude`, `codex`) in a sandbox; its outputs are recorded here, with the script that records them. |
 | [`client/`](client) | A small MCP client (a script). | Something to put in front of `mcph proxy`, so that there is traffic to record. |
 
 `mcph` works with a server in any language. These happen to be written in Python, with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk) (the OAuth one with FastMCP), because that is easy to read and to run.

@@ -1,0 +1,28 @@
+$ mcph -c ../gateway/mcph.yaml client-test --runner codex --prompt "Where is order 7, and what does its invoice say?"
+mcph client-test: running codex against gateway: at most 120 s
+Ran codex in 13.6 s, exit code 0, 28,309 tokens in and 166 out
+
+Answer:
+  Order 7 has been shipped. Its invoice is for 40.00 and is unpaid.
+
+Trace 20261203T161209Z-add016 (/path/to/examples/gateway/.mcph/traces/20261203T161209Z-a01717-client-test-codex_gateway-prompt.jsonl)
+  recorded by mcph 0.5.0 (reserialized); complete: 26 messages in 11673 ms
+  gateway of 2 servers, tool names prefixed with the server
+    orders   python orders.py (stdio, calls itself orders)
+    billing  http://127.0.0.1:8081/mcp (http, calls itself billing)
+  client: codex-mcp-client 0.173.0, MCP 2026-07-28
+  messages: 8 between the client and the gateway, 9 with orders, 9 with billing
+
+Tools offered to the client (4): orders_get_order, orders_list_orders, billing_get_order,
+  billing_pay
+Requests of the client: server/discover 1, tools/list 1, tools/call 2
+
+Tool calls (2: 2 ok):
+  seq 19  orders.get_order {"order_id":"7"}  (called as orders_get_order)
+          ok, 14 ms, 260 B: Order 7: shipped
+  seq 23  billing.get_order {"order_id":"7"}  (called as billing_get_order)
+          ok, 7.9 ms, 294 B: Invoice of order 7: 40.00, unpaid
+
+Problems: none
+
+7 checks passed, 2 off.

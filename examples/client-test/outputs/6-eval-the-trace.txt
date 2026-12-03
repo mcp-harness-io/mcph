@@ -1,0 +1,14 @@
+$ mcph eval suites/cancel.yaml --task cancel-order --trace traces/cancel-order.jsonl
+Checks of traces/cancel-order.jsonl (task cancel-order)
+  OK     expect_tools
+  SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+
+7 checks passed, 1 skipped, 2 off.
