@@ -68,8 +68,8 @@ markdown_extensions:
       permalink: true
 
 nav:
-  - Overview: index.md
   - Getting Started:
+      - Overview: index.md
       - Configuration & Auth: getting-started/configuration.md
       - Environment & Secrets: getting-started/environment.md
       - CLI Reference: getting-started/cli.md
