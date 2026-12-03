@@ -1,0 +1,18 @@
+$ mcph trace print traces/gateway.jsonl
+Trace 20261203T184104Z-959026 (traces/gateway.jsonl)
+  recorded by mcph 0.5.0 (reserialized); complete: 22 messages in 423 ms
+  gateway of 2 servers, tool names prefixed with the server
+    orders   python orders.py (stdio, calls itself orders)
+    billing  http://127.0.0.1:8081/mcp (http, calls itself billing)
+  client: demo-client 1.0, MCP 2026-07-28
+  messages: 6 between the client and the gateway, 7 with orders, 9 with billing
+
+Tools offered to the client (4): orders_get_order, orders_list_orders, billing_get_order,
+  billing_pay
+Requests of the client: server/discover 1, tools/list 1, tools/call 1
+
+Tool calls (1: 1 ok):
+  seq 19  billing.pay {"amount":5}  (called as billing_pay)
+          ok, 4.8 ms, 240 B: paid 5
+
+Problems: none

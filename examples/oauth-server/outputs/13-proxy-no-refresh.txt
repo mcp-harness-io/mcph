@@ -1,0 +1,5 @@
+$ python tamper.py expire --no-refresh-token
+$ mcph server auth status
+docs  logged in; the token expired 3 min ago; no refresh token
+$ python ../client/client.py --call search_docs '{"query": "mcph"}' --url http://127.0.0.1:9000/mcp
+could not talk to the server: mcph proxy: the stored token expired 3 min ago (run `mcph server auth login docs`)

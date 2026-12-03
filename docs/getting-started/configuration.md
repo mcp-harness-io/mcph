@@ -12,40 +12,22 @@ $ mcph -c other.yaml doctor run
 
 `stdio` servers run from the directory that holds the file, wherever you run `mcph` from. `mcph.yaml` is checked as a whole before anything runs, and a key that `mcph` does not know is an error, so a typo is reported instead of ignored:
 
-```yaml title="mcph.yaml (invalid)"
-servers:
-  - name: orders
-    transport: stdio
-    command: python
-    args: ["src/server.py"]
-    env_files: .env              # should be env_file
+```yaml title="examples/orders-server/invalid-typo.yaml (invalid)"
+--8<-- "examples/orders-server/invalid-typo.yaml"
 ```
 
 ```console
-$ mcph doctor run
-Error: Invalid config /path/to/mcph.yaml:
-  servers[0].env_files: Extra inputs are not permitted
+--8<-- "examples/orders-server/outputs/10-config-typo.txt"
 ```
 
 Every problem is listed at once, with the place it was found, and the exit code is `2`. This file has several:
 
-```yaml title="mcph.yaml (invalid)"
-servers:
-  - {name: a, transport: http, url: "http://localhost:1/mcp", auth: {type: bearer, token_env: DOCS_TOKEN}}
-  - {name: b, transport: http, url: "http://localhost:1/mcp", auth: {type: bearer, token: abc123}}
-  - {name: c, transport: http, url: "http://localhost:1/mcp", env_file: .env}
-  - {name: d, transport: sse, url: "http://localhost:1/mcp"}
-  - {name: e, transport: stdio}
+```yaml title="examples/orders-server/invalid-many.yaml (invalid)"
+--8<-- "examples/orders-server/invalid-many.yaml"
 ```
 
 ```console
-$ mcph doctor run
-Error: Invalid config /path/to/mcph.yaml:
-  servers[0].auth: `token_env` was replaced by `token`: write `token: ${DOCS_TOKEN}` instead
-  servers[1].auth.token: the token must come from an environment variable, for example ${DOCS_TOKEN}; a token written into mcph.yaml would end up in Git
-  servers[2]: env_file holds the variables of a bearer token: use it with `auth: {type: bearer, token: ${NAME}}`, or remove it
-  servers[3].transport: Input should be 'stdio' or 'http'. 'http' is Streamable HTTP; the old HTTP+SSE transport is not supported
-  servers[4].command: Field required
+--8<-- "examples/orders-server/outputs/11-config-many.txt"
 ```
 
 ## `mcph init`
@@ -53,9 +35,7 @@ Error: Invalid config /path/to/mcph.yaml:
 `mcph init` writes a starter file, and never overwrites an existing one:
 
 ```console
-$ mcph init --server-cmd "python src/server.py"
-Created /path/to/mcph.yaml
-Edit the server entries, then run `mcph doctor run`.
+--8<-- "examples/orders-server/outputs/2-init-python.txt"
 ```
 
 | Option | What it does |
@@ -210,60 +190,25 @@ auth:
 Started with `DOCS_TOKEN=s3cret python server.py`, and with the `mcph.yaml` of the example (`token: ${DOCS_TOKEN}`, as above), `mcph doctor run` says what is wrong with each way of getting the token wrong. This is the right token:
 
 ```console
-$ DOCS_TOKEN=s3cret mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  OK     connected in 41 ms (docs-server, MCP 2026-07-28), 1 tool
-  OK     core.tool_name_snake_case
-  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
-
-All servers OK.
+--8<-- "examples/docs-server/outputs/1-doctor-token.txt"
 ```
 
 A token the server rejects:
 
 ```console
-$ DOCS_TOKEN=nope mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  ERROR  the server rejected the token in $DOCS_TOKEN (HTTP 401)
-         challenge: Bearer
-         no OAuth protected resource metadata found
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: the server announced no authorization server
-
-1 of 1 server failed.
+--8<-- "examples/docs-server/outputs/2-doctor-token-rejected.txt"
 ```
 
-No `auth` at all for the server (the same `mcph.yaml` without its `auth` lines):
+No `auth` at all for the server (`without-auth.yaml` of the example: the same `mcph.yaml` without its `auth` lines):
 
 ```console
-$ mcph -c without-auth.yaml doctor run
-Checking 1 server from /path/to/without-auth.yaml
-
-docs
-  ERROR  authentication required: the server answered 401 (add `auth` to this server in mcph.yaml)
-         challenge: Bearer
-         no OAuth protected resource metadata found
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: the server announced no authorization server
-
-1 of 1 server failed.
+--8<-- "examples/docs-server/outputs/3-doctor-without-auth.txt"
 ```
 
 And when the variable is set nowhere, `mcph` does not even try:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  ERROR  environment variable DOCS_TOKEN is not set (needed by auth.token)
-  SKIP   core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: mcph could not connect to the server
-
-1 of 1 server failed.
+--8<-- "examples/docs-server/outputs/4-doctor-token-not-set.txt"
 ```
 
 !!! note

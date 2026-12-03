@@ -1,0 +1,6 @@
+$ mcph -c slash.yaml server auth login docs
+Signing in to docs (http://127.0.0.1:8080/mcp)
+Opening your browser. If it does not open, visit:
+  http://127.0.0.1:8080/authorize?response_type=code&client_id=...&redirect_uri=...&scope=api.read+api.write
+Logged in to docs; the token expires in 60 min.
+mcph renews it with the refresh token that the server issued.

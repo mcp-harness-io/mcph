@@ -1,0 +1,16 @@
+$ mcph trace print traces/orders.jsonl
+Trace 20261203T184059Z-26cea3 (traces/orders.jsonl)
+  recorded by mcph 0.5.0 (passthrough); complete: 8 messages in 381 ms, exit code of the server 0
+  server: python ../orders-server/server.py (stdio, calls itself orders-server)
+  client: demo-client 1.0, MCP 2026-07-28
+
+Tools offered to the client (3): get_order, list_orders, cancelOrder
+Requests of the client: server/discover 1, tools/list 1, tools/call 2
+
+Tool calls (2: 2 ok):
+  seq 5  get_order {"order_id":"1042"}
+         ok, 0.9 ms, 270 B: Order 1042: shipped
+  seq 7  cancelOrder {"order_id":"1043"}
+         ok, 0.8 ms, 274 B: Order 1043: cancelled
+
+Problems: none

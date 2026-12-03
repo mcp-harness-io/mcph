@@ -19,14 +19,7 @@ Each server gets `--timeout` seconds (default 30) to start and answer, and a ser
 This is the [`orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server) example, which has three tools and one badly named:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  OK     started in 339 ms (orders-server, MCP 2026-07-28), 3 tools
-  WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
-
-All servers OK, 1 warning.
+--8<-- "examples/orders-server/outputs/3-doctor-run.txt"
 ```
 
 The first line under the server says whether it started (`stdio`) or connected (`http`), how long that took, what the server calls itself and the protocol version, and how many tools it has. The lines after it are the rules, one line for each finding:
@@ -56,14 +49,7 @@ The last line sums up: `All servers OK`, with the count of warnings if there are
 `--timeout SECONDS` limits how long each server may take to start and answer:
 
 ```console
-$ mcph doctor run --timeout 0.1
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  ERROR  timed out after 0.1 s while starting the server
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-
-1 of 1 server failed.
+--8<-- "examples/orders-server/outputs/5-doctor-run-timeout.txt"
 ```
 
 The rules are skipped when there is no connection, so a failing server never hides behind a green rule. When a `stdio` server starts and then exits, `doctor` shows what it wrote to its standard error (see [Environment & Secrets](../getting-started/environment.md#minimal-environment)).

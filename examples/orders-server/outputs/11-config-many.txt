@@ -1,0 +1,7 @@
+$ mcph -c invalid-many.yaml doctor run
+Error: Invalid config invalid-many.yaml:
+  servers[0].auth: `token_env` was replaced by `token`: write `token: ${DOCS_TOKEN}` instead
+  servers[1].auth.token: the token must come from an environment variable, for example ${DOCS_TOKEN}; a token written into mcph.yaml would end up in Git
+  servers[2]: env_file holds the variables of a bearer token: use it with `auth: {type: bearer, token: ${NAME}}`, or remove it
+  servers[3].transport: Input should be 'stdio' or 'http'. 'http' is Streamable HTTP; the old HTTP+SSE transport is not supported
+  servers[4].command: Field required

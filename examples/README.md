@@ -1,6 +1,6 @@
 # Examples
 
-Small servers and the `mcph.yaml` that goes with each, to try `mcph` on. They are the ones the [documentation](https://mcp-harness-io.github.io/mcph/) uses, and the tests run `mcph` against them, so what the pages show is what these do.
+Small servers and the `mcph.yaml` that goes with each, to try `mcph` on. They are the ones the [documentation](https://mcp-harness-io.github.io/mcph/) uses, and the tests run `mcph` against them, so what the pages show is what these do. The outputs that the pages show are recorded here, in the `outputs/` of each folder, by the `record.sh` next to them.
 
 | Folder | What it is | Shows |
 |---|---|---|

@@ -1,0 +1,4 @@
+$ python client.py --call search_docs '{"query": "mcph"}' --url http://127.0.0.1:9000/mcp
+connected to docs-server
+tools: search_docs
+search_docs({"query": "mcph"}) -> 3 results for mcph

@@ -120,15 +120,7 @@ mcph doctor rules
 Lists the rules of the packs under `extends` with their severity: the default, or what `doctor.rules` in `mcph.yaml` made of it (the default is shown next to a changed one). It starts no server. Without a `mcph.yaml` in the current directory no pack is loaded, so there is no rule.
 
 ```console
-$ mcph doctor rules
-Rules (settings from /path/to/mcph.yaml)
-
-core (builtin:core)
-  core.tool_name_snake_case  warn   Tool names are snake_case.
-  oauth.metadata             error  The authorization server's metadata can be found and has an authorization and a token endpoint.
-  oauth.issuer               error  The metadata's issuer is the authorization server the resource announced (a difference of only a trailing slash is a warning).
-  oauth.pkce                 error  PKCE with S256 is advertised.
-  oauth.registration         warn   Dynamic client registration is offered.
+--8<-- "examples/orders-server/outputs/6-doctor-rules.txt"
 ```
 
 ### `mcph server auth login`
@@ -171,17 +163,7 @@ mcph pack list
 Lists the packs under `extends` with the rules and rubrics each one defines. Without a `mcph.yaml` in the current directory no pack is loaded.
 
 ```console
-$ mcph pack list
-Packs (from /path/to/mcph.yaml)
-
-core 1.1.0 (builtin:core)
-  The rules and the rubric that ship with mcph.
-  core.tool_name_snake_case
-  oauth.metadata
-  oauth.issuer
-  oauth.pkce
-  oauth.registration
-  rubric core.mcp_session
+--8<-- "examples/orders-server/outputs/9-pack-list.txt"
 ```
 
 ### `mcph pack verify`

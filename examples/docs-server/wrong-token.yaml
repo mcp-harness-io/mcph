@@ -1,0 +1,11 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: docs
+    transport: http
+    url: http://localhost:8080/mcp
+    env_file: wrong.env                  # a token that the server does not know
+    auth:
+      type: bearer
+      token: ${DOCS_TOKEN}

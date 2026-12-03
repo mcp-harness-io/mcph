@@ -1,0 +1,2 @@
+$ mcph trace print traces/junk.jsonl
+Error: traces/junk.jsonl:1: Invalid JSON: expected ident at line 1 column 2

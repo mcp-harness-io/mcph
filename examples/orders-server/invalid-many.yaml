@@ -1,0 +1,6 @@
+servers:
+  - {name: a, transport: http, url: "http://localhost:1/mcp", auth: {type: bearer, token_env: DOCS_TOKEN}}
+  - {name: b, transport: http, url: "http://localhost:1/mcp", auth: {type: bearer, token: abc123}}
+  - {name: c, transport: http, url: "http://localhost:1/mcp", env_file: .env}
+  - {name: d, transport: sse, url: "http://localhost:1/mcp"}
+  - {name: e, transport: stdio}

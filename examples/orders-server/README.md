@@ -19,3 +19,7 @@ All servers OK, 1 warning.
 ```
 
 Rename the tool to `cancel_order` and the warning goes away. Set the rule to `error` (see the documentation) and it fails the run.
+
+## Recorded outputs
+
+`outputs/` has what `mcph` printed for the pages of the documentation, as `record.sh` recorded it (the first line of each is the command; nothing calls a model). The pages show other settings of this project, and each is a file here that a command names with `-c`: `strict.yaml` and `rules.yaml` (a `doctor:` section), and four files that are wrong on purpose, `invalid-typo.yaml`, `invalid-many.yaml`, `invalid-unknown-rule.yaml` and `invalid-severity.yaml`, which `mcph doctor run` refuses with exit code `2`. The times (`started in 339 ms`) are what one run said on one day.

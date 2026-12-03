@@ -1,0 +1,11 @@
+$ mcph -c without-auth.yaml doctor run
+Checking 1 server from /path/to/examples/docs-server/without-auth.yaml
+
+docs
+  ERROR  authentication required: the server answered 401 (add `auth` to this server in mcph.yaml)
+         challenge: Bearer
+         no OAuth protected resource metadata found
+  SKIP   core.tool_name_snake_case: mcph could not connect to the server
+  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: the server announced no authorization server
+
+1 of 1 server failed.

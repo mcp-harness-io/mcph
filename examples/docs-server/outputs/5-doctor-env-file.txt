@@ -1,0 +1,9 @@
+$ mcph -c env-file.yaml doctor run
+Checking 1 server from /path/to/examples/docs-server/env-file.yaml
+
+docs
+  OK     connected in 25 ms (docs-server, MCP 2026-07-28), 1 tool
+  OK     core.tool_name_snake_case
+  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
+
+All servers OK.

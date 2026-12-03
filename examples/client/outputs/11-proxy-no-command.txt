@@ -1,0 +1,5 @@
+$ mcph proxy -- /nonexistent/cmd
+mcph proxy: recording to /path/to/examples/client/.mcph/traces/20261203T184100Z-768cff.jsonl
+mcph proxy: cannot start '/nonexistent/cmd': No such file or directory
+$ echo $?
+127

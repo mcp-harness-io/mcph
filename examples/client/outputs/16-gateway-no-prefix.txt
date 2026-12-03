@@ -1,0 +1,8 @@
+$ python client.py --call get_order '{"order_id": "7"}' -- mcph -c ../gateway/mcph.yaml proxy --gateway --no-namespace-tools
+mcph proxy: recording to /path/to/examples/gateway/.mcph/traces/20261203T184108Z-345591.jsonl
+mcph proxy: starting the gateway for orders (stdio), billing (http)
+mcph proxy: the tool get_order of billing is hidden by the one of orders (without prefixes the first server of mcph.yaml wins)
+mcph proxy: the gateway serves orders (2 tools), billing (2 tools)
+connected to mcph
+tools: get_order, list_orders, pay
+get_order({"order_id": "7"}) -> Order 7: shipped

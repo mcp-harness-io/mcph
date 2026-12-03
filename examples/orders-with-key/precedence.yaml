@@ -1,0 +1,11 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["server.py"]
+    env_file: .env
+    env:
+      API_KEY: ${API_KEY}

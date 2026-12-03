@@ -1,0 +1,13 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["server.py"]
+
+doctor:
+  rules:
+    core.tool_name_snake_case: error
+    oauth.registration: off

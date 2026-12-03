@@ -1,0 +1,19 @@
+$ mcph trace print traces/errors.jsonl
+Trace 20261203T184018Z-1dde1e (traces/errors.jsonl)
+  recorded by mcph 0.5.0 (passthrough); complete: 10 messages in 426 ms, exit code of the server 0
+  server: python ../orders-server/server.py (stdio, calls itself orders-server)
+  client: demo-client 1.0, MCP 2026-07-28
+
+Tools offered to the client (3): get_order, list_orders, cancelOrder
+Requests of the client: server/discover 1, tools/list 1, tools/call 3
+
+Tool calls (3: 1 ok, 2 tool error):
+  seq 5  get_order {"order_id":"1042"}
+         ok, 0.9 ms, 270 B: Order 1042: shipped
+  seq 7  get_order {}
+         tool error, 4.0 ms, 424 B: Error executing tool get_order: 1 validation error for get_orderArguments order_id Field required […
+  seq 9  nope {}
+         tool error, 1.0 ms, 215 B: Unknown tool: nope
+         (the client had not been offered this tool)
+
+Problems: none

@@ -1,0 +1,5 @@
+$ python client.py --call search_docs '{"query": "mcph"}' -- mcph -c ../docs-server/wrong-token.yaml proxy --server docs
+mcph proxy: recording to /path/to/examples/docs-server/.mcph/traces/20261203T184056Z-bc2f5c.jsonl
+mcph proxy: proxying the server docs (http)
+mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)
+could not talk to the server: mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)

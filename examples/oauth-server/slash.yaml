@@ -1,0 +1,10 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: docs
+    transport: http
+    url: http://127.0.0.1:8080/mcp
+    auth:
+      type: oauth
+      ignore_issuer_trailing_slash: true

@@ -1,0 +1,6 @@
+$ python client.py -- mcph -c ../gateway/mcph.yaml proxy --gateway
+mcph proxy: recording to /path/to/examples/gateway/.mcph/traces/20261203T184102Z-e20caf.jsonl
+mcph proxy: starting the gateway for orders (stdio), billing (http)
+mcph proxy: cannot reach http://127.0.0.1:8081: ConnectError: All connection attempts failed
+Error: the server 'billing': cannot reach http://127.0.0.1:8081: ConnectError: All connection attempts failed
+could not talk to the server: Connection closed

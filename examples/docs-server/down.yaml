@@ -1,0 +1,11 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: docs
+    transport: http
+    url: http://localhost:8099/mcp       # nothing listens here
+    env_file: docs.env
+    auth:
+      type: bearer
+      token: ${DOCS_TOKEN}

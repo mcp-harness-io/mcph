@@ -1,0 +1,15 @@
+$ mcph doctor run
+Checking 1 server from /path/to/examples/oauth-server/mcph.yaml
+
+docs
+  ERROR  not logged in (run `mcph server auth login docs`)
+         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"
+         authorization server: http://127.0.0.1:8080/
+         scopes: api.read, api.write
+  SKIP   core.tool_name_snake_case: mcph could not connect to the server
+  OK     oauth.metadata
+  OK     oauth.issuer
+  OK     oauth.pkce
+  OK     oauth.registration
+
+1 of 1 server failed.

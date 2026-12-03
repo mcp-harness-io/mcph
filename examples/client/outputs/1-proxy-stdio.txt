@@ -1,0 +1,6 @@
+$ python client.py --call get_order '{"order_id": "1042"}' -- mcph -c ../orders-server/mcph.yaml proxy --server orders
+mcph proxy: recording to /path/to/examples/orders-server/.mcph/traces/20261203T184051Z-8c933f.jsonl
+mcph proxy: proxying the server orders (stdio)
+connected to orders-server
+tools: get_order, list_orders, cancelOrder
+get_order({"order_id": "1042"}) -> Order 1042: shipped

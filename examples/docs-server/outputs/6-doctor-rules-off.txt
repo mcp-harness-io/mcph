@@ -1,0 +1,10 @@
+$ DOCS_TOKEN=s3cret mcph -c rules-off.yaml doctor run
+Checking 1 server from /path/to/examples/docs-server/rules-off.yaml
+
+docs
+  OK     connected in 25 ms (docs-server, MCP 2026-07-28), 1 tool
+  OFF    core.tool_name_snake_case
+  SKIP   oauth.metadata, oauth.issuer, oauth.pkce: not needed, the server accepted the connection
+  OFF    oauth.registration
+
+All servers OK.

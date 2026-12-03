@@ -1,0 +1,3 @@
+$ mcph -c invalid-typo.yaml doctor run
+Error: Invalid config invalid-typo.yaml:
+  servers[0].env_files: Extra inputs are not permitted

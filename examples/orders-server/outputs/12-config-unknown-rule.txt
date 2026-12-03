@@ -1,0 +1,3 @@
+$ mcph -c invalid-unknown-rule.yaml doctor run
+Error: Invalid config /path/to/examples/orders-server/invalid-unknown-rule.yaml:
+  doctor.rules: unknown rule 'oauth.registrations' (did you mean 'oauth.registration'?); known rules: core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration

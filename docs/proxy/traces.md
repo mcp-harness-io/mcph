@@ -7,7 +7,7 @@ Whatever `mcph proxy` serves, it records: every message between the client and t
 By default a trace is `.mcph/traces/<session>.jsonl`, in the directory of the `mcph.yaml` you name with `-c` (or in the current directory, without one). The session is the time and a random suffix, `20261203T145310Z-0c650d`, so the files sort by time and never collide. The proxy says where it is, as the first thing it prints:
 
 ```console
-mcph proxy: recording to /path/to/examples/client/.mcph/traces/20261203T145310Z-0c650d.jsonl
+--8<-- "examples/client/outputs/10a-proxy-no-config-first-line.txt"
 ```
 
 - `--trace-out FILE` writes it elsewhere. It never overwrites a file.
@@ -37,37 +37,23 @@ Two fields tell you how far to trust the recording:
 Secrets are hidden by default. The value of a key such as `authorization`, `api_key`, `token`, `password` or `cookie` is replaced by `"***"`, a bearer token or a JSON Web Token in any text too, and so is any secret that `mcph` itself knows, such as the token it sends to a server. `redacted` on a line counts what was hidden. With the demo client calling `get_order` with an `api_key` argument:
 
 ```console
-$ grep -o '"arguments":{[^}]*}' .mcph/traces/*.jsonl
-"arguments":{"order_id":"1042","api_key":"***"}
+--8<-- "examples/client/outputs/17-trace-redacted.txt"
 ```
 
 `--no-redact` keeps the values, and `session_start` then says `"redaction": false`:
 
 ```console
-"arguments":{"order_id":"1042","api_key":"abc123"}
+--8<-- "examples/client/outputs/18-trace-not-redacted.txt"
 ```
 
 Redaction finds what looks like a secret. It cannot find a password typed into an argument called `value`, so treat a trace as sensitive.
 
 ## Reading a trace
 
+The traces that this page prints are kept in [`examples/client/traces`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client/traces), so you can print them yourself: they are the traces of the runs on [Recording & Relays](proxy.md) and [The Gateway](gateway.md), copied there by `record.sh`.
+
 ```console
-$ mcph trace print .mcph/traces/20261203T145931Z-97b0cc.jsonl
-Trace 20261203T145931Z-97b0cc (.mcph/traces/20261203T145931Z-97b0cc.jsonl)
-  recorded by mcph 0.5.0 (passthrough); complete: 8 messages in 409 ms, exit code of the server 0
-  server: python ../orders-server/server.py (stdio, calls itself orders-server)
-  client: demo-client 1.0, MCP 2026-07-28
-
-Tools offered to the client (3): get_order, list_orders, cancelOrder
-Requests of the client: server/discover 1, tools/list 1, tools/call 2
-
-Tool calls (2: 2 ok):
-  seq 5  get_order {"order_id":"1042"}
-         ok, 0.8 ms, 270 B: Order 1042: shipped
-  seq 7  cancelOrder {"order_id":"1043"}
-         ok, 0.8 ms, 274 B: Order 1043: cancelled
-
-Problems: none
+--8<-- "examples/client/outputs/19-trace-print.txt"
 ```
 
 It says, in this order:
@@ -83,14 +69,7 @@ It says, in this order:
 A call can end `ok`, in a `tool error` (the server answered, with `isError`), in a `protocol error` (a JSON-RPC error, with its code), or `unanswered`. Three calls, of which the second has no `order_id` and the third names a tool that does not exist:
 
 ```console
-Tool calls (3: 1 ok, 2 tool error):
-  seq 5  get_order {"order_id":"1042"}
-         ok, 0.8 ms, 270 B: Order 1042: shipped
-  seq 7  get_order {}
-         tool error, 4.8 ms, 424 B: Error executing tool get_order: 1 validation error for get_orderArguments order_id Field required […
-  seq 9  nope {}
-         tool error, 1.0 ms, 215 B: Unknown tool: nope
-         (the client had not been offered this tool)
+--8<-- "examples/client/outputs/20-trace-print-errors.txt"
 ```
 
 The last line is `mcph`'s: the tool is not in the list that the server gave. That is what a client that guesses a name, or has an old list, looks like. This server answered with a tool error. Another would answer with a protocol error, and the trace says which.
@@ -98,27 +77,13 @@ The last line is `mcph`'s: the tool is not in the list that the server gave. Tha
 Under `Problems` come the things that are not a call: **an error answer** to another request, **a request that was never answered**, and **a frame that is not JSON-RPC**. With the address of the `docs` server of the previous page changed to a port where nothing listens, the relay answered the client's requests with an error that says why, and the trace says it as well:
 
 ```console
-$ mcph trace print .mcph/traces/20261203T145344Z-c8e83d.jsonl
-Trace 20261203T145344Z-c8e83d (.mcph/traces/20261203T145344Z-c8e83d.jsonl)
-  recorded by mcph 0.5.0 (reserialized); complete: 4 messages in 13 ms
-  server: docs  http://localhost:8099/mcp (http)
-  client: demo-client 1.0, MCP 2026-07-28
-
-Tools offered to the client: none
-Requests of the client: server/discover 1, initialize 1
-
-Tool calls: none
-
-Problems:
-  - server/discover was answered with an error (seq 2): -32000 mcph proxy: cannot reach http://localhost:8099: ConnectError: All connection attempts failed
-  - initialize was answered with an error (seq 4): -32000 mcph proxy: cannot reach http://localhost:8099: ConnectError: All connection attempts failed
+--8<-- "examples/client/outputs/21-trace-print-down.txt"
 ```
 
 `mcph trace print` exits with `0` when it could read the trace, whatever the problems it lists. It exits with `1` when it could not, and says where:
 
 ```console
-$ mcph trace print junk.jsonl
-Error: junk.jsonl:1: Invalid JSON: expected ident at line 1 column 2
+--8<-- "examples/client/outputs/22-trace-print-junk.txt"
 ```
 
 ### A gateway's trace
@@ -126,22 +91,7 @@ Error: junk.jsonl:1: Invalid JSON: expected ident at line 1 column 2
 A trace of [the gateway](gateway.md) holds two conversations: the client with the gateway, and the gateway with each server. `trace print` reads the client's side as it does the trace of one server, and says which tool of which server each call was for, in the form `server.tool`, with the name the client used next to it:
 
 ```console
-$ mcph trace print .mcph/traces/20261203T145523Z-c64c04.jsonl
-Trace 20261203T145523Z-c64c04 (.mcph/traces/20261203T145523Z-c64c04.jsonl)
-  recorded by mcph 0.5.0 (reserialized); complete: 22 messages in 458 ms
-  gateway of 2 servers, tool names prefixed with the server
-    orders   python orders.py (stdio, calls itself orders)
-    billing  http://127.0.0.1:8081/mcp (http, calls itself billing)
-  client: demo-client 1.0, MCP 2026-07-28
-  messages: 6 between the client and the gateway, 7 with orders, 9 with billing
-
-Tools offered to the client (4): orders_get_order, orders_list_orders, billing_get_order,
-  billing_pay
-Requests of the client: server/discover 1, tools/list 1, tools/call 1
-
-Tool calls (1: 1 ok):
-  seq 19  billing.pay {"amount":5}  (called as billing_pay)
-          ok, 4.3 ms, 240 B: paid 5
+--8<-- "examples/client/outputs/23-trace-print-gateway.txt"
 ```
 
 Its `messages:` line counts the frames of each conversation. In the file, the frames **with** a `server` field are the gateway talking to that server, under the names the server knows (`pay`), and the frames **without** one are the client talking to the gateway (`billing_pay`). Leave out the ones with a `server` and you have what the client saw.
@@ -151,9 +101,7 @@ Its `messages:` line counts the frames of each conversation. In the file, the fr
 The trace is JSON Lines, so `jq` and a few lines of code are enough. For example, the line and the name of every tool call:
 
 ```console
-$ jq -c 'select(.method == "tools/call") | [.seq, .payload.params.name]' .mcph/traces/*.jsonl
-[5,"get_order"]
-[7,"cancelOrder"]
+--8<-- "examples/client/outputs/24-trace-jq.txt"
 ```
 
 In Python, `mcph.trace` has `read_trace`, which reports the file and line of a bad event, and `analyze`, which is what `trace print` shows.

@@ -1,0 +1,11 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: docs
+    transport: http
+    url: http://localhost:8080/mcp
+    env_file: docs.env         # the variables that ${...} in the token may use
+    auth:
+      type: bearer
+      token: ${DOCS_TOKEN}

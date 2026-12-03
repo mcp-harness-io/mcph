@@ -22,3 +22,7 @@ billing_pay({"amount": 5}) -> paid 5
 ```
 
 The trace is next to `mcph.yaml`. Read it with `mcph trace print examples/gateway/.mcph/traces/*.jsonl`.
+
+## Recorded outputs
+
+The outputs of the page "The Gateway" are in [`../client/outputs`](../client/outputs), recorded by [`../client/record.sh`](../client/record.sh), which starts `billing.py` itself.

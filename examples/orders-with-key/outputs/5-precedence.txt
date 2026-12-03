@@ -1,0 +1,18 @@
+$ mcph -c precedence.yaml doctor run
+Checking 1 server from /path/to/examples/orders-with-key/precedence.yaml
+
+orders
+  ERROR  failed while starting the server: Connection closed
+         server stderr:
+           API_KEY is 'wrong', expected 'abc123'
+  SKIP   core.tool_name_snake_case: mcph could not connect to the server
+
+1 of 1 server failed.
+$ API_KEY=abc123 mcph -c precedence.yaml doctor run
+Checking 1 server from /path/to/examples/orders-with-key/precedence.yaml
+
+orders
+  OK     started in 301 ms (orders-server, MCP 2026-07-28), 3 tools
+  WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
+
+All servers OK, 1 warning.

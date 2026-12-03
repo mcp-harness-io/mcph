@@ -1,0 +1,6 @@
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["src/server.py"]
+    env_files: .env              # should be env_file

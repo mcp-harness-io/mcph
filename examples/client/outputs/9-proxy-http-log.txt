@@ -1,0 +1,3 @@
+$ mcph -c ../docs-server/env-file.yaml proxy --server docs --transport http --port 9000
+mcph proxy: refused a request for the host 'evil.example': only a loopback host name is answered
+mcph proxy: refused a request from the origin 'http://evil.example': only a loopback origin is answered
