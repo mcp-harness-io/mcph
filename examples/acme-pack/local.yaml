@@ -1,0 +1,12 @@
+extends:
+  - builtin:core      # the rules and the rubric that ship with mcph
+  - ./packs/acme      # a pack of our own, relative to the directory of this file
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["../orders-server/server.py"]
+  - name: partner
+    transport: http
+    url: http://localhost:8099/mcp          # a server on this machine, which is not there either

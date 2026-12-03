@@ -78,15 +78,19 @@ nav:
       - CLI Reference: getting-started/cli.md
   - Server Checks:
       - Running Doctor: checks/doctor.md
+      - Rules: checks/rules.md
       - Authentication & OAuth: checks/auth.md
-  - Single-Prompt Testing:
-      - Testing with a Real Client: testing/client-test.md
-      - Client Runners: testing/runners.md
   - Proxy & Gateway:
       - Recording & Relays: proxy/proxy.md
       - Authentication Through the Proxy: proxy/auth.md
       - The Gateway: proxy/gateway.md
       - Inspecting Traces: proxy/traces.md
+  - Single-Prompt Testing:
+      - Testing with a Real Client: testing/client-test.md
+      - Client Runners: testing/runners.md
+  - Extending:
+      - Using Packs: extending/packs.md
+      - Authoring Packs: extending/authoring.md
 
 extra:
   version:

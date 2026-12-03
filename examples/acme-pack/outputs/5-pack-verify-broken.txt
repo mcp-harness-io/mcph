@@ -1,0 +1,4 @@
+$ mcph pack verify packs/broken
+packs/broken: 2 problems
+  pack 'broken': rules/missing.py, listed under rules in mcph-pack.yaml, does not exist
+  pack 'broken': cannot import oops.py: SyntaxError: invalid syntax (oops.py, line 1)

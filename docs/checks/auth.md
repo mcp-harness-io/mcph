@@ -45,7 +45,7 @@ docs
 
 ## OAuth checks
 
-A server that needs authentication announces how to get a token: its protected resource metadata names an authorization server, and that server has metadata of its own. A mistake there stops a client from signing in at all, so `doctor` checks it, before anyone tries. The checks are four rules of the `core` pack, and you can set each of them like any other rule (see [Running Doctor](doctor.md#rules)):
+A server that needs authentication announces how to get a token: its protected resource metadata names an authorization server, and that server has metadata of its own. A mistake there stops a client from signing in at all, so `doctor` checks it, before anyone tries. The checks are four rules of the `core` pack, and you can set each of them like any other rule (see [Rules](rules.md)):
 
 | Rule | Severity | Looks for |
 |---|---|---|

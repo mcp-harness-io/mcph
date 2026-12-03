@@ -1,0 +1,2 @@
+$ mcph eval suites/hygiene.yaml --task cancel-order --trace ../client-test/traces/cancel-order.jsonl
+Error: rubrics need a judge to answer them, and none is chosen: suites/hygiene.yaml:cancel-order (acme.session_hygiene). Add one under `eval:` in mcph.yaml, for example `judges: {sonnet: {preset: claude, model: sonnet}}` and `judge: sonnet`. Or run with --no-judge to leave the rubrics off.

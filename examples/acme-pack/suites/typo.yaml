@@ -1,0 +1,4 @@
+tasks:
+  - id: cancel-order
+    prompt: Cancel order 1043 and tell me what happened.
+    rubrics: [acme.session_hygine]      # a typo: no pack has this rubric

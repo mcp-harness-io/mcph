@@ -9,6 +9,7 @@ Small servers and the `mcph.yaml` that goes with each, to try `mcph` on. They ar
 | [`docs-server/`](docs-server) | An `http` (Streamable HTTP) server that wants a bearer token. | `auth: {type: bearer}`, and what `doctor` says when the token is missing or wrong. |
 | [`oauth-server/`](oauth-server) | An `http` server protected by OAuth, with its own authorization server in memory. | `auth: {type: oauth}`: signing in, the OAuth checks of `doctor`, and a server that announces its issuer wrongly. |
 | [`gateway/`](gateway) | Two servers, `orders` (`stdio`) and `billing` (`http`), that both have a `get_order` tool. | `mcph proxy --gateway`: one endpoint for both, the names with the server in front, and the trace of both conversations. |
+| [`acme-pack/`](acme-pack) | The `orders` server and an unreachable `http` one, checked with a pack of the project's own: five rules and a rubric. | `extends` with a pack of your own, `mcph pack list` and `verify`, rules for one kind of server, and a rubric of a pack in a suite. Its outputs are recorded here, with the script that records them. |
 | [`client-test/`](client-test) | The `orders` server, with a suite and the recorded outputs of the pages. | `mcph client-test`: one prompt with a real client (`claude`, `codex`) in a sandbox; its outputs are recorded here, with the script that records them. |
 | [`client/`](client) | A small MCP client (a script). | Something to put in front of `mcph proxy`, so that there is traffic to record. |
 
