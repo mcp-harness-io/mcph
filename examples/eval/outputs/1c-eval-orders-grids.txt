@@ -1,0 +1,15 @@
+$ mcph eval orders --report reports/base.json
+Results of each task of orders in each cell:
+                     haiku/orders
+  where-is-my-order  1/2
+  cancel-an-order    2/2
+
+Mean scores of each task of orders in each cell:
+                                     haiku/orders
+  where-is-my-order  order-handling  0.75
+  cancel-an-order    order-handling  0.75
+
+Judge haiku: 4 rubrics judged (2 from the cache), $0.0356, 4,097 tokens out.
+
+1 of 4 traces failed.
+mcph eval: the report is in reports/base.json

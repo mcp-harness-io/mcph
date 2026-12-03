@@ -1,0 +1,14 @@
+$ mcph eval orders-compare --task where-is-my-order
+mcph eval: 2 runs: orders-compare: 2 cells (haiku/orders, luna/orders) x 1 task; the runs of claude cost at most $1.00; then up to 2 judgments by haiku (at most $1.00)
+Results of each task of orders-compare in each cell:
+                     haiku/orders  luna/orders
+  where-is-my-order  FAIL          FAIL
+
+Mean scores of each task of orders-compare in each cell:
+                                     haiku/orders  luna/orders
+  where-is-my-order  order-handling  0.50          0.50
+
+Judge haiku: 2 rubrics judged, $0.0329, 3,565 tokens out.
+
+2 of 2 traces failed.
+mcph eval: the report is in .mcph/evals/20261203T172847Z-bc5043-orders-compare.json

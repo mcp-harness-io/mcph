@@ -135,7 +135,7 @@ A prompt that taught you something is a task waiting to be written. Take the pro
 --8<-- "examples/client-test/outputs/6-eval-the-trace.txt"
 ```
 
-`answer` is skipped because a trace holds the traffic, not the client's final text. With the suite listed under `eval: suites:` in `mcph.yaml`, `mcph eval` runs the task with a client, as often as you say and with different clients and models side by side, and checks it every time.
+`answer` is skipped because a trace holds the traffic, not the client's final text. With the suite listed under `eval: suites:` in `mcph.yaml`, `mcph eval` ([Running Evals](../evals/running.md)) runs the task with a client, as often as you say and with different clients and models side by side, and checks it every time.
 
 ## Limits
 

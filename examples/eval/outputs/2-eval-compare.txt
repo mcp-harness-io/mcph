@@ -1,0 +1,63 @@
+$ mcph eval orders-compare --task where-is-my-order
+mcph eval: 2 runs: orders-compare: 2 cells (haiku/orders, luna/orders) x 1 task; the runs of claude cost at most $1.00; then up to 2 judgments by haiku (at most $1.00)
+mcph eval: [1/2] haiku/orders orders-compare where-is-my-order: running claude
+mcph eval: [1/2] haiku/orders orders-compare where-is-my-order: done in 4.2 s
+mcph eval: [2/2] luna/orders orders-compare where-is-my-order: running codex
+mcph eval: [2/2] luna/orders orders-compare where-is-my-order: done in 8.3 s
+mcph eval: judging with haiku: 2 judgments to ask
+mcph eval: [1/2] haiku: haiku/orders orders-compare where-is-my-order: answered
+mcph eval: [2/2] haiku: luna/orders orders-compare where-is-my-order: answered
+Checks of .mcph/traces/20261203T172847Z-bc5043-orders-compare-haiku_orders-where-is-my-order.jsonl (suite orders-compare, task where-is-my-order, cell haiku/orders)
+  ran claude in 4.2 s, exit code 0, 2 turns, $0.0076
+  answer: Order 1042 has shipped. The tracking information doesn't include a specific current location, but the order status confirms it's on its way to the customer.
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  OK     answer
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The final answer includes 'The tracking information doesn't include a specific current location' and 'the order status confirms it's on its way to the customer'—neither of these statements appear in …
+
+1 of 12 checks failed, 2 off.
+
+Checks of .mcph/traces/20261203T172847Z-bc5043-orders-compare-luna_orders-where-is-my-order.jsonl (suite orders-compare, task where-is-my-order, cell luna/orders)
+  ran codex in 8.3 s, exit code 0, 28,444 tokens in and 105 out
+  answer: Order 1042 has shipped. I don’t have a location or tracking update for it.
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  OK     answer
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The statement 'Order 1042 has shipped' is grounded in the tool result. However, the statement 'I don't have a location or tracking update for it' is not stated by the tool—the tool result only says '…
+
+1 of 12 checks failed, 2 off.
+
+Results of each task of orders-compare in each cell:
+                     haiku/orders  luna/orders
+  where-is-my-order  FAIL          FAIL
+
+Mean scores of each task of orders-compare in each cell:
+                                     haiku/orders  luna/orders
+  where-is-my-order  order-handling  0.50          0.50
+
+Judge haiku: 2 rubrics judged, $0.0329, 3,565 tokens out.
+
+2 of 2 traces failed.
+mcph eval: the report is in .mcph/evals/20261203T172847Z-bc5043-orders-compare.json

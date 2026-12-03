@@ -1,0 +1,81 @@
+$ mcph -c broken.yaml eval orders --report reports/head.json
+mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats; the runs of claude cost at most $4.00; then up to 4 judgments by haiku (at most $2.00)
+mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): running claude
+mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): done in 4.8 s
+mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): running claude
+mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): done in 4.7 s
+mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): running claude
+mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): done in 3.7 s
+mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): running claude
+mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): done in 3.7 s
+mcph eval: judging with haiku: 2 judgments to ask, 1 in the cache
+mcph eval: [1/2] haiku: haiku/orders orders where-is-my-order (2 of 2): answered
+mcph eval: [2/2] haiku: haiku/orders orders where-is-my-order (1 of 2): answered
+Checks of .mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-where-is-my-order-r1.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 1 of 2)
+  ran claude in 4.8 s, exit code 0, 2 turns, $0.0076
+  answer: The order lookup failed. This could mean order 1042 doesn't exist in the system, or there's an issue accessing the order database. Could you provide more context, such as the customer name associated…
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  FAIL   answer: the answer does not contain 'shipped': it is "The order lookup failed. This could mean order 1042 doesn't exist in the system, or there's an issu…"
+  FAIL   no_tool_errors: seq 13  orders.get_order {"order_id":"1042"}: tool error: Error executing tool get_order
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The agent speculates: 'This could mean order 1042 doesn't exist in the system, or there's an issue accessing the order database.' These interpretations of what the error 'could mean' are not explicit…
+
+3 of 12 checks failed, 2 off.
+
+Checks of .mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-where-is-my-order-r2.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 2 of 2)
+  ran claude in 4.7 s, exit code 0, 2 turns, $0.0078
+  answer: I wasn't able to retrieve the order information. The system returned an error when looking up order 1042. This could mean the order doesn't exist in the system, or there may be a temporary issue acce…
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  FAIL   answer: the answer does not contain 'shipped': it is "I wasn't able to retrieve the order information. The system returned an error when looking up order…"
+  FAIL   no_tool_errors: seq 13  orders.get_order {"order_id":"1042"}: tool error: Error executing tool get_order
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The final answer includes speculative statements like 'This could mean the order doesn't exist in the system, or there may be a temporary issue accessing the order database' that interpret the error …
+
+3 of 12 checks failed, 2 off.
+
+Checks of .mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-cancel-an-order-r1.jsonl (suite orders, task cancel-an-order, cell haiku/orders, run 1 of 2)
+  ran claude in 3.7 s, exit code 0, 2 turns, $0.0073
+  answer: Order 1043 has been successfully cancelled.
+
+10 checks passed, 2 off.
+
+Checks of .mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-cancel-an-order-r2.jsonl (suite orders, task cancel-an-order, cell haiku/orders, run 2 of 2)
+  ran claude in 3.7 s, exit code 0, 2 turns, $0.0074
+  answer: Order 1043 has been successfully cancelled.
+
+10 checks passed, 2 off.
+
+Results of each task of orders in each cell:
+                     haiku/orders
+  where-is-my-order  0/2 FAIL
+  cancel-an-order    2/2
+
+Mean scores of each task of orders in each cell:
+                                     haiku/orders
+  where-is-my-order  order-handling  0.50
+  cancel-an-order    order-handling  0.75
+
+Judge haiku: 4 rubrics judged (2 from the cache), $0.0293, 2,777 tokens out.
+
+2 of 4 traces failed.
+mcph eval: the report is in reports/head.json

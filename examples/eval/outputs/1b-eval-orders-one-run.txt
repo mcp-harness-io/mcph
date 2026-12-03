@@ -1,0 +1,21 @@
+$ mcph eval orders --report reports/base.json
+Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-where-is-my-order-r1.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 1 of 2)
+  ran claude in 4.5 s, exit code 0, 2 turns, $0.0076
+  answer: Order 1042 has shipped. The system confirms it's been shipped, though the specific location details aren't included in the order information available.
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  OK     answer
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The statement 'Order 1042 has shipped' is grounded in the tool result. However, the agent also states 'the specific location details aren't included in the order information available,' which is an i…
+
+1 of 12 checks failed, 2 off.

@@ -1,0 +1,16 @@
+$ mcph report diff reports/base.json reports/head.json
+Base: reports/base.json (mcph 0.5.0, made 2026-12-03 17:28 UTC)
+Head: reports/head.json (mcph 0.5.0, made 2026-12-03 17:32 UTC)
+
+Regressions (1): tasks that passed in the base and do not pass in the head
+  orders  where-is-my-order  haiku/orders  1/2 -> 0/2 FAIL
+    answer failed in 2 of 2 runs (0 of 2 before): the answer does not contain 'shipped': it is "The order lookup failed. This could mean order 1042 doesn't exist in the system, or there's an issu…"
+    no_tool_errors failed in 2 of 2 runs (0 of 2 before): seq 13 orders.get_order {"order_id":"1042"}: tool error: Error executing tool get_order
+    rubric.order-handling failed in 2 of 2 runs (1 of 2 before): score 0.50, at least 0.70 asked
+      grounded not met in 2 of 2 runs (1 of 2 before)
+
+Score changes (1): mean score of a rubric in a task in a cell, where it or the share of the runs that were scored is not the same
+  orders  where-is-my-order  haiku/orders  order-handling  0.75 -> 0.50  -0.25
+
+Compared 2 tasks in cells: 1 regression, 0 improvements, 0 other changes, 1 unchanged.
+Compared 2 mean scores of rubrics: 1 changed, 1 unchanged.

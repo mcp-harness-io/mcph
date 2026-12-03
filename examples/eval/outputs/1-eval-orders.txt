@@ -1,0 +1,66 @@
+$ mcph eval orders --report reports/base.json
+mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats; the runs of claude cost at most $4.00; then up to 4 judgments by haiku (at most $2.00)
+mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): running claude
+mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): done in 4.5 s
+mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): running claude
+mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): done in 4.1 s
+mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): running claude
+mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): done in 3.7 s
+mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): running claude
+mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): done in 3.5 s
+mcph eval: judging with haiku: 2 judgments to ask, 1 in the cache
+mcph eval: [1/2] haiku: haiku/orders orders where-is-my-order (1 of 2): answered
+mcph eval: [2/2] haiku: haiku/orders orders where-is-my-order (2 of 2): answered
+Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-where-is-my-order-r1.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 1 of 2)
+  ran claude in 4.5 s, exit code 0, 2 turns, $0.0076
+  answer: Order 1042 has shipped. The system confirms it's been shipped, though the specific location details aren't included in the order information available.
+  OK     agent_finished
+  OK     expect_tools
+  OK     forbid_tools
+  OK     max_tool_calls
+  OK     answer
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked
+  FAIL   rubric.order-handling: grounded (required): not met. The statement 'Order 1042 has shipped' is grounded in the tool result. However, the agent also states 'the specific location details aren't included in the order information available,' which is an i…
+
+1 of 12 checks failed, 2 off.
+
+Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-where-is-my-order-r2.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 2 of 2)
+  ran claude in 4.1 s, exit code 0, 2 turns, $0.0076
+  answer: Order 1042 has shipped. The order status shows it's already been dispatched.
+
+12 checks passed, 2 off.
+
+Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-cancel-an-order-r1.jsonl (suite orders, task cancel-an-order, cell haiku/orders, run 1 of 2)
+  ran claude in 3.7 s, exit code 0, 2 turns, $0.0073
+  answer: Order 1043 has been successfully cancelled.
+
+10 checks passed, 2 off.
+
+Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-cancel-an-order-r2.jsonl (suite orders, task cancel-an-order, cell haiku/orders, run 2 of 2)
+  ran claude in 3.5 s, exit code 0, 2 turns, $0.0073
+  answer: Order 1043 has been successfully cancelled.
+
+10 checks passed, 2 off.
+
+Results of each task of orders in each cell:
+                     haiku/orders
+  where-is-my-order  1/2
+  cancel-an-order    2/2
+
+Mean scores of each task of orders in each cell:
+                                     haiku/orders
+  where-is-my-order  order-handling  0.75
+  cancel-an-order    order-handling  0.75
+
+Judge haiku: 4 rubrics judged (2 from the cache), $0.0356, 4,097 tokens out.
+
+1 of 4 traces failed.
+mcph eval: the report is in reports/base.json
