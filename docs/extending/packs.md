@@ -54,23 +54,7 @@ A rubric of a pack is **data**: a YAML file. A task of a suite names it by its i
 --8<-- "examples/acme-pack/suites/hygiene.yaml"
 ```
 
-`mcph eval` reads the manifest and the file, and **runs no code of the pack**: it reads the packs only when a task names a rubric of one. A rubric needs a judge to answer it. Here the recorded session of [Testing with a Real Client](../testing/client-test.md) is held against the suite without one, so the rubric is listed as `OFF` and counts for nothing:
-
-```console
---8<-- "examples/acme-pack/outputs/6-eval-without-judge.txt"
-```
-
-Without `--no-judge` and without a judge chosen under `eval:` in `mcph.yaml`, `mcph eval` refuses to start, and says how to choose one:
-
-```console
---8<-- "examples/acme-pack/outputs/7-eval-needs-a-judge.txt"
-```
-
-A rubric that no pack provides is an error too, before anything runs. It lists the ids there are, and suggests the closest:
-
-```console
---8<-- "examples/acme-pack/outputs/8-eval-a-rubric-no-pack-has.txt"
-```
+`mcph eval` reads the manifest and the file, and **runs no code of the pack**: it reads the packs only when a task names a rubric of one. How a rubric is scored, and what happens without a judge or with a name that no pack has, is on [Rubrics](../evals/rubrics.md#rubrics-of-a-pack), with the outputs of this example; the judge itself is on [Judges](../evals/judges.md).
 
 ## Trust
 

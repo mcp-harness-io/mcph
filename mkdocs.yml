@@ -88,6 +88,15 @@ nav:
   - Single-Prompt Testing:
       - Testing with a Real Client: testing/client-test.md
       - Client Runners: testing/runners.md
+  - Evals:
+      - Running Evals: evals/running.md
+      - Suite Files: evals/suites.md
+      - Repeats & Matrix: evals/repeats.md
+      - Eval Runners: evals/runners.md
+      - Rubrics: evals/rubrics.md
+      - Judges: evals/judges.md
+      - Printing Reports: evals/report-print.md
+      - Comparing Reports: evals/report-diff.md
   - Extending:
       - Using Packs: extending/packs.md
       - Authoring Packs: extending/authoring.md

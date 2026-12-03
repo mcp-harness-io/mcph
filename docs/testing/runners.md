@@ -87,4 +87,4 @@ A client that breaks the sandbox ends the run, **shows nothing** of the session,
 
 ## The same in a suite
 
-`mcph eval` runs these runners too, for every task of a suite, in every cell of a matrix of runners, models and targets, as often as you say. The sandbox is the same, and so is what `mcph` records: the proxy records every run, and the same session checks hold it. A runner that is a command of your own, any agent that can be started from a program and told where its server is, can be named in a suite as well. It runs without the sandbox of `mcph`, which is then yours to make.
+`mcph eval` runs these runners too, for every task of a suite, in every cell of a matrix of runners, models and targets, as often as you say ([Evals](../evals/running.md)). The sandbox is the same, and so is what `mcph` records: the proxy records every run, and the same session checks hold it. A suite gives the runners names, and can add a runner that is a command of your own: any agent that can be started from a program and told where its server is. It runs without the sandbox of `mcph`, which is then yours to make. That is on [Eval Runners](../evals/runners.md).

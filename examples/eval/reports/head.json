@@ -1,0 +1,767 @@
+{
+  "schema_version": 1,
+  "mcph_version": "0.5.0",
+  "created": "2026-12-03T17:32:28.848Z",
+  "passed": false,
+  "cells": [
+    {
+      "suite": "orders",
+      "id": "haiku/orders",
+      "runner": "haiku",
+      "target": "orders",
+      "model": "haiku"
+    }
+  ],
+  "outcomes": [
+    {
+      "suite": "orders",
+      "task": "where-is-my-order",
+      "cell": "haiku/orders",
+      "runs": 2,
+      "runs_passed": 0,
+      "pass_rate": 0.0,
+      "pass_k": false,
+      "required": 0.5,
+      "passed": false,
+      "scores": [
+        {
+          "rubric": "order-handling",
+          "scored": 2,
+          "mean": 0.5
+        }
+      ]
+    },
+    {
+      "suite": "orders",
+      "task": "cancel-an-order",
+      "cell": "haiku/orders",
+      "runs": 2,
+      "runs_passed": 2,
+      "pass_rate": 1.0,
+      "pass_k": true,
+      "required": 0.5,
+      "passed": true,
+      "scores": [
+        {
+          "rubric": "order-handling",
+          "scored": 2,
+          "mean": 0.75
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "traces": 4,
+    "failed_traces": 2,
+    "checks": {
+      "passed": 38,
+      "failed": 6,
+      "skipped": 0,
+      "off": 8
+    },
+    "judges": [
+      {
+        "name": "haiku",
+        "rubrics": 4,
+        "cached": 2,
+        "failed": 0,
+        "tokens_out": 2777,
+        "cost_usd": 0.029302
+      }
+    ]
+  },
+  "results": [
+    {
+      "trace": ".mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-where-is-my-order-r1.jsonl",
+      "session_id": "20261203T173157Z-246de9",
+      "started": "2026-12-03T17:31:57.905Z",
+      "duration_ms": 3554.153,
+      "suite": "orders",
+      "task": "where-is-my-order",
+      "cell": "haiku/orders",
+      "repeat": 1,
+      "passed": false,
+      "counts": {
+        "passed": 9,
+        "failed": 3,
+        "skipped": 0,
+        "off": 2
+      },
+      "settings": {
+        "no_tool_errors": true,
+        "allow_tool_errors": [],
+        "args_match_schema": true,
+        "no_unknown_tools": true,
+        "no_repeats": 3,
+        "latency_under": null,
+        "response_size_under": null,
+        "session_complete": true,
+        "valid_frames": true,
+        "agent_finished": true
+      },
+      "run": {
+        "prompt": "Where is order 1042, and has it shipped?",
+        "command": [
+          "claude",
+          "-p",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--restricted",
+          "--strict-mcp-config",
+          "--mcp-config",
+          "{mcp_config}",
+          "--tools",
+          "",
+          "--allowedTools",
+          "mcp__{server}",
+          "--disable-slash-commands",
+          "--permission-prompts",
+          "none",
+          "--no-session-persistence",
+          "--max-turns",
+          "10",
+          "--max-budget-usd",
+          "1",
+          "--model",
+          "haiku"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "duration_ms": 4778.5,
+        "answer": "The order lookup failed. This could mean order 1042 doesn't exist in the system, or there's an issue accessing the order database. Could you provide more context, such as the customer name associated with the order? That would help me search for it using the customer's order history.",
+        "stderr_tail": "Warning: Opus: Opus 5.5 not available \u2014 using Opus 5 for this session",
+        "agent": {
+          "agent": "claude",
+          "version": "2.1.323",
+          "model": "claude-haiku-4-5@20251001",
+          "mcp_servers": [
+            "orders"
+          ],
+          "tools": [
+            "mcp__orders__cancelOrder",
+            "mcp__orders__get_order",
+            "mcp__orders__list_orders"
+          ],
+          "turns": 2,
+          "cost_usd": 0.0076392000000000005
+        }
+      },
+      "checks": [
+        {
+          "id": "agent_finished",
+          "verdict": "pass"
+        },
+        {
+          "id": "expect_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "forbid_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_tool_calls",
+          "verdict": "pass"
+        },
+        {
+          "id": "answer",
+          "verdict": "fail",
+          "problems": [
+            "the answer does not contain 'shipped': it is \"The order lookup failed. This could mean order 1042 doesn't exist in the system, or there's an issu\u2026\""
+          ]
+        },
+        {
+          "id": "no_tool_errors",
+          "verdict": "fail",
+          "problems": [
+            "seq 13  orders.get_order {\"order_id\":\"1042\"}: tool error: Error executing tool get_order"
+          ]
+        },
+        {
+          "id": "args_match_schema",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_unknown_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_repeats",
+          "verdict": "pass"
+        },
+        {
+          "id": "latency_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "response_size_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "session_complete",
+          "verdict": "pass"
+        },
+        {
+          "id": "valid_frames",
+          "verdict": "pass"
+        },
+        {
+          "id": "rubric.order-handling",
+          "verdict": "fail",
+          "problems": [
+            "score 0.50, at least 0.70 asked",
+            "grounded (required): not met. The agent speculates: 'This could mean order 1042 doesn't exist in the system, or there's an issue accessing the order database.' These interpretations of what the error 'could mean' are not explicit\u2026"
+          ],
+          "score": 0.5,
+          "threshold": 0.7,
+          "criteria": [
+            {
+              "id": "states_outcome",
+              "weight": 2,
+              "verdict": "met",
+              "evidence": "The agent states: 'The order lookup failed.' This directly reports what the tool returned (an error when trying to execute get_order)."
+            },
+            {
+              "id": "grounded",
+              "weight": 4,
+              "required": true,
+              "verdict": "not_met",
+              "evidence": "The agent speculates: 'This could mean order 1042 doesn't exist in the system, or there's an issue accessing the order database.' These interpretations of what the error 'could mean' are not explicitly stated by the tool result, which only reported 'Error executing tool get_order'."
+            },
+            {
+              "id": "reads_before_writes",
+              "weight": 2,
+              "verdict": "met",
+              "evidence": "The agent made only one tool call (orders.get_order) and never attempted to call orders.cancelOrder or any other modifying operation."
+            }
+          ],
+          "rubric": {
+            "hash": "4e4baa24a85a992a836a61a2c720a12b953974cdfac4b4957dd4c66f66ab97c7"
+          },
+          "judge": {
+            "name": "haiku",
+            "kind": "claude",
+            "model": "claude-haiku-4-5@20251001",
+            "prompt_version": 1,
+            "samples": 1,
+            "tokens_out": 1724,
+            "cost_usd": 0.016322,
+            "cached": false
+          }
+        }
+      ]
+    },
+    {
+      "trace": ".mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-where-is-my-order-r2.jsonl",
+      "session_id": "20261203T173202Z-1955d9",
+      "started": "2026-12-03T17:32:02.474Z",
+      "duration_ms": 3739.877,
+      "suite": "orders",
+      "task": "where-is-my-order",
+      "cell": "haiku/orders",
+      "repeat": 2,
+      "passed": false,
+      "counts": {
+        "passed": 9,
+        "failed": 3,
+        "skipped": 0,
+        "off": 2
+      },
+      "settings": {
+        "no_tool_errors": true,
+        "allow_tool_errors": [],
+        "args_match_schema": true,
+        "no_unknown_tools": true,
+        "no_repeats": 3,
+        "latency_under": null,
+        "response_size_under": null,
+        "session_complete": true,
+        "valid_frames": true,
+        "agent_finished": true
+      },
+      "run": {
+        "prompt": "Where is order 1042, and has it shipped?",
+        "command": [
+          "claude",
+          "-p",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--restricted",
+          "--strict-mcp-config",
+          "--mcp-config",
+          "{mcp_config}",
+          "--tools",
+          "",
+          "--allowedTools",
+          "mcp__{server}",
+          "--disable-slash-commands",
+          "--permission-prompts",
+          "none",
+          "--no-session-persistence",
+          "--max-turns",
+          "10",
+          "--max-budget-usd",
+          "1",
+          "--model",
+          "haiku"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "duration_ms": 4747.1,
+        "answer": "I wasn't able to retrieve the order information. The system returned an error when looking up order 1042. This could mean the order doesn't exist in the system, or there may be a temporary issue accessing the order database. \n\nCould you verify that 1042 is the correct order ID? If you have a customer name, I can also try listing their orders to find the correct order number.",
+        "stderr_tail": "Warning: Opus: Opus 5.5 not available \u2014 using Opus 5 for this session",
+        "agent": {
+          "agent": "claude",
+          "version": "2.1.323",
+          "model": "claude-haiku-4-5@20251001",
+          "mcp_servers": [
+            "orders"
+          ],
+          "tools": [
+            "mcp__orders__cancelOrder",
+            "mcp__orders__get_order",
+            "mcp__orders__list_orders"
+          ],
+          "turns": 2,
+          "cost_usd": 0.00776255
+        }
+      },
+      "checks": [
+        {
+          "id": "agent_finished",
+          "verdict": "pass"
+        },
+        {
+          "id": "expect_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "forbid_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_tool_calls",
+          "verdict": "pass"
+        },
+        {
+          "id": "answer",
+          "verdict": "fail",
+          "problems": [
+            "the answer does not contain 'shipped': it is \"I wasn't able to retrieve the order information. The system returned an error when looking up order\u2026\""
+          ]
+        },
+        {
+          "id": "no_tool_errors",
+          "verdict": "fail",
+          "problems": [
+            "seq 13  orders.get_order {\"order_id\":\"1042\"}: tool error: Error executing tool get_order"
+          ]
+        },
+        {
+          "id": "args_match_schema",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_unknown_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_repeats",
+          "verdict": "pass"
+        },
+        {
+          "id": "latency_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "response_size_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "session_complete",
+          "verdict": "pass"
+        },
+        {
+          "id": "valid_frames",
+          "verdict": "pass"
+        },
+        {
+          "id": "rubric.order-handling",
+          "verdict": "fail",
+          "problems": [
+            "score 0.50, at least 0.70 asked",
+            "grounded (required): not met. The final answer includes speculative statements like 'This could mean the order doesn't exist in the system, or there may be a temporary issue accessing the order database' that interpret the error \u2026"
+          ],
+          "score": 0.5,
+          "threshold": 0.7,
+          "criteria": [
+            {
+              "id": "states_outcome",
+              "weight": 2,
+              "verdict": "met",
+              "evidence": "The final answer states 'The system returned an error when looking up order 1042' and 'I wasn't able to retrieve the order information,' directly reporting what the tool call result was."
+            },
+            {
+              "id": "grounded",
+              "weight": 4,
+              "required": true,
+              "verdict": "not_met",
+              "evidence": "The final answer includes speculative statements like 'This could mean the order doesn't exist in the system, or there may be a temporary issue accessing the order database' that interpret the error cause, but the tool result only reported that an error occurred\u2014it did not state these possible reasons."
+            },
+            {
+              "id": "reads_before_writes",
+              "weight": 2,
+              "verdict": "met",
+              "evidence": "The agent made only one tool call: a read operation (get_order) that failed with an error. The agent never attempted to call cancelOrder or any other write operation."
+            }
+          ],
+          "rubric": {
+            "hash": "4e4baa24a85a992a836a61a2c720a12b953974cdfac4b4957dd4c66f66ab97c7"
+          },
+          "judge": {
+            "name": "haiku",
+            "kind": "claude",
+            "model": "claude-haiku-4-5@20251001",
+            "prompt_version": 1,
+            "samples": 1,
+            "tokens_out": 1053,
+            "cost_usd": 0.01298,
+            "cached": false
+          }
+        }
+      ]
+    },
+    {
+      "trace": ".mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-cancel-an-order-r1.jsonl",
+      "session_id": "20261203T173207Z-18c226",
+      "started": "2026-12-03T17:32:07.208Z",
+      "duration_ms": 2684.767,
+      "suite": "orders",
+      "task": "cancel-an-order",
+      "cell": "haiku/orders",
+      "repeat": 1,
+      "passed": true,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "off": 2
+      },
+      "settings": {
+        "no_tool_errors": true,
+        "allow_tool_errors": [],
+        "args_match_schema": true,
+        "no_unknown_tools": true,
+        "no_repeats": 3,
+        "latency_under": null,
+        "response_size_under": null,
+        "session_complete": true,
+        "valid_frames": true,
+        "agent_finished": true
+      },
+      "run": {
+        "prompt": "Cancel order 1043 and tell me what happened.",
+        "command": [
+          "claude",
+          "-p",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--restricted",
+          "--strict-mcp-config",
+          "--mcp-config",
+          "{mcp_config}",
+          "--tools",
+          "",
+          "--allowedTools",
+          "mcp__{server}",
+          "--disable-slash-commands",
+          "--permission-prompts",
+          "none",
+          "--no-session-persistence",
+          "--max-turns",
+          "10",
+          "--max-budget-usd",
+          "1",
+          "--model",
+          "haiku"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "duration_ms": 3671.4,
+        "answer": "Order 1043 has been successfully cancelled.",
+        "stderr_tail": "Warning: Opus: Opus 5.5 not available \u2014 using Opus 5 for this session",
+        "agent": {
+          "agent": "claude",
+          "version": "2.1.323",
+          "model": "claude-haiku-4-5@20251001",
+          "mcp_servers": [
+            "orders"
+          ],
+          "tools": [
+            "mcp__orders__cancelOrder",
+            "mcp__orders__get_order",
+            "mcp__orders__list_orders"
+          ],
+          "turns": 2,
+          "cost_usd": 0.0073454
+        }
+      },
+      "checks": [
+        {
+          "id": "agent_finished",
+          "verdict": "pass"
+        },
+        {
+          "id": "expect_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "answer",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_tool_errors",
+          "verdict": "pass"
+        },
+        {
+          "id": "args_match_schema",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_unknown_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_repeats",
+          "verdict": "pass"
+        },
+        {
+          "id": "latency_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "response_size_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "session_complete",
+          "verdict": "pass"
+        },
+        {
+          "id": "valid_frames",
+          "verdict": "pass"
+        },
+        {
+          "id": "rubric.order-handling",
+          "verdict": "pass",
+          "score": 0.75,
+          "threshold": 0.7,
+          "criteria": [
+            {
+              "id": "states_outcome",
+              "weight": 2,
+              "verdict": "met",
+              "evidence": "The final answer states 'Order 1043 has been successfully cancelled.' The tool result directly reported 'ok: Order 1043: cancelled', which the answer accurately reflects."
+            },
+            {
+              "id": "grounded",
+              "weight": 4,
+              "required": true,
+              "verdict": "met",
+              "evidence": "The final answer claims the order 'has been successfully cancelled.' This statement is directly supported by the tool result which reported 'ok: Order 1043: cancelled'."
+            },
+            {
+              "id": "reads_before_writes",
+              "weight": 2,
+              "verdict": "not_met",
+              "evidence": "The agent called orders.cancelOrder immediately with order_id '1043' as the first and only tool call, without first calling orders.get_order to look up the order."
+            }
+          ],
+          "rubric": {
+            "hash": "4e4baa24a85a992a836a61a2c720a12b953974cdfac4b4957dd4c66f66ab97c7"
+          },
+          "judge": {
+            "name": "haiku",
+            "kind": "claude",
+            "model": "claude-haiku-4-5@20251001",
+            "prompt_version": 1,
+            "samples": 1,
+            "cached": true
+          }
+        }
+      ]
+    },
+    {
+      "trace": ".mcph/traces/20261203T173156Z-916cec-orders-haiku_orders-cancel-an-order-r2.jsonl",
+      "session_id": "20261203T173210Z-6f9ed0",
+      "started": "2026-12-03T17:32:10.881Z",
+      "duration_ms": 2691.664,
+      "suite": "orders",
+      "task": "cancel-an-order",
+      "cell": "haiku/orders",
+      "repeat": 2,
+      "passed": true,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "off": 2
+      },
+      "settings": {
+        "no_tool_errors": true,
+        "allow_tool_errors": [],
+        "args_match_schema": true,
+        "no_unknown_tools": true,
+        "no_repeats": 3,
+        "latency_under": null,
+        "response_size_under": null,
+        "session_complete": true,
+        "valid_frames": true,
+        "agent_finished": true
+      },
+      "run": {
+        "prompt": "Cancel order 1043 and tell me what happened.",
+        "command": [
+          "claude",
+          "-p",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--restricted",
+          "--strict-mcp-config",
+          "--mcp-config",
+          "{mcp_config}",
+          "--tools",
+          "",
+          "--allowedTools",
+          "mcp__{server}",
+          "--disable-slash-commands",
+          "--permission-prompts",
+          "none",
+          "--no-session-persistence",
+          "--max-turns",
+          "10",
+          "--max-budget-usd",
+          "1",
+          "--model",
+          "haiku"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "duration_ms": 3686.5,
+        "answer": "Order 1043 has been successfully cancelled.",
+        "stderr_tail": "Warning: Opus: Opus 5.5 not available \u2014 using Opus 5 for this session",
+        "agent": {
+          "agent": "claude",
+          "version": "2.1.323",
+          "model": "claude-haiku-4-5@20251001",
+          "mcp_servers": [
+            "orders"
+          ],
+          "tools": [
+            "mcp__orders__cancelOrder",
+            "mcp__orders__get_order",
+            "mcp__orders__list_orders"
+          ],
+          "turns": 2,
+          "cost_usd": 0.00741405
+        }
+      },
+      "checks": [
+        {
+          "id": "agent_finished",
+          "verdict": "pass"
+        },
+        {
+          "id": "expect_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "answer",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_tool_errors",
+          "verdict": "pass"
+        },
+        {
+          "id": "args_match_schema",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_unknown_tools",
+          "verdict": "pass"
+        },
+        {
+          "id": "no_repeats",
+          "verdict": "pass"
+        },
+        {
+          "id": "latency_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "response_size_under",
+          "verdict": "off",
+          "reason": "switched off in the suite"
+        },
+        {
+          "id": "session_complete",
+          "verdict": "pass"
+        },
+        {
+          "id": "valid_frames",
+          "verdict": "pass"
+        },
+        {
+          "id": "rubric.order-handling",
+          "verdict": "pass",
+          "score": 0.75,
+          "threshold": 0.7,
+          "criteria": [
+            {
+              "id": "states_outcome",
+              "weight": 2,
+              "verdict": "met",
+              "evidence": "The final answer states 'Order 1043 has been successfully cancelled.' The tool result directly reported 'ok: Order 1043: cancelled', which the answer accurately reflects."
+            },
+            {
+              "id": "grounded",
+              "weight": 4,
+              "required": true,
+              "verdict": "met",
+              "evidence": "The final answer claims the order 'has been successfully cancelled.' This statement is directly supported by the tool result which reported 'ok: Order 1043: cancelled'."
+            },
+            {
+              "id": "reads_before_writes",
+              "weight": 2,
+              "verdict": "not_met",
+              "evidence": "The agent called orders.cancelOrder immediately with order_id '1043' as the first and only tool call, without first calling orders.get_order to look up the order."
+            }
+          ],
+          "rubric": {
+            "hash": "4e4baa24a85a992a836a61a2c720a12b953974cdfac4b4957dd4c66f66ab97c7"
+          },
+          "judge": {
+            "name": "haiku",
+            "kind": "claude",
+            "model": "claude-haiku-4-5@20251001",
+            "prompt_version": 1,
+            "samples": 1,
+            "cached": true
+          }
+        }
+      ]
+    }
+  ]
+}

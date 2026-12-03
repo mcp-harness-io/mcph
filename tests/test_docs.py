@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from mcph.cli import app
 from mcph.config import Config, load_config
+from mcph.eval.suite import Suite
 from mcph.extensions import PackManifest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +37,7 @@ SITE_PAGES = sorted(
         *(DOCS / "checks").glob("*.md"),
         *(DOCS / "proxy").glob("*.md"),
         *(DOCS / "testing").glob("*.md"),
+        *(DOCS / "evals").glob("*.md"),
         *(DOCS / "extending").glob("*.md"),
     ]
 )
@@ -125,6 +127,9 @@ def test_the_yaml_examples_are_valid(body: str):
     if isinstance(data, dict) and "version" in data and "name" in data:
         PackManifest.model_validate(data)  # the manifest of a pack, not a mcph.yaml
         return
+    if isinstance(data, dict) and not CONFIG_KEYS & data.keys() and data.keys() & {"tasks", "rubrics", "checks"}:
+        Suite.model_validate(data)  # a suite file
+        return
     if not isinstance(data, dict) or not CONFIG_KEYS & data.keys():
         return  # a piece of a file, such as the auth of a server
     # A piece of mcph.yaml that leaves out the servers (the eval section, the doctor section).
@@ -145,6 +150,7 @@ def test_there_are_examples():
         "client",
         "client-test",
         "docs-server",
+        "eval",
         "gateway",
         "oauth-server",
         "orders-server",
@@ -219,7 +225,7 @@ def test_there_are_json_examples_to_check():
     assert len(JSON_EXAMPLES) >= 4
 
 
-RECORDED = {"client-test": ["testing"], "acme-pack": ["extending", "checks"]}
+RECORDED = {"client-test": ["testing"], "acme-pack": ["extending", "checks", "evals"], "eval": ["evals"]}
 """The examples whose outputs are recorded in their ``outputs/``, and the folder of the pages that show them."""
 
 
@@ -270,3 +276,69 @@ def test_the_recorded_trace_of_the_client_test_example_gives_the_recorded_checks
     recorded = (folder / "outputs" / "6-eval-the-trace.txt").read_text(encoding="utf-8")
     assert result.exit_code == 0, result.output
     assert recorded.split("\n", 1)[1] == result.output
+
+
+def test_the_eval_example_keeps_the_trace_and_the_two_reports_of_its_runs():
+    folder = EXAMPLES_DIR / "eval"
+    assert (folder / "traces" / "cancel-an-order.jsonl").is_file()
+    for name in ("base", "head"):
+        assert (folder / "reports" / f"{name}.json").is_file()
+
+
+def test_the_broken_project_of_the_eval_example_differs_from_the_good_one_only_in_its_server():
+    folder = EXAMPLES_DIR / "eval"
+    good, broken = (load_config(folder / name) for name in ("mcph.yaml", "broken.yaml"))
+    assert good.servers[0].args == ["../orders-server/server.py"]
+    assert broken.servers[0].args == ["broken-server.py"]
+    assert (folder / "broken-server.py").is_file()
+    assert (good.extends, good.eval) == (broken.extends, broken.eval)  # the same suites, runners and judge
+
+
+def test_the_parts_of_the_eval_outputs_are_cut_from_the_whole():
+    # record.sh cuts the parts out of the recorded text of one run, so they must be lines of it, in order.
+    outputs = EXAMPLES_DIR / "eval" / "outputs"
+    parts = [path for path in sorted(outputs.glob("*.txt")) if re.match(r"\d+[a-z]-", path.name)]
+    assert parts
+    for part in parts:
+        number = part.name.split("-")[0].rstrip("abcdefghijklmnopqrstuvwxyz")
+        (whole,) = outputs.glob(f"{number}-*.txt")
+        part_lines = part.read_text(encoding="utf-8").splitlines()
+        whole_lines = whole.read_text(encoding="utf-8").splitlines()
+        assert part_lines[0] == whole_lines[0], part.name
+        rest = iter(whole_lines)
+        for line in part_lines[1:]:
+            assert line in rest, f"{part.name}: {line!r} is not in {whole.name}, or not in order"
+
+
+# The outputs of the eval example that need no agent and no judge: made again here, they must be the recorded ones.
+EVAL_REPEATABLE = [
+    ("4-eval-trace-no-judge", 0),
+    ("6-report-print", 0),
+    ("7-report-diff", 0),
+    ("8-report-diff-fail", 1),
+    ("9-report-diff-markdown", 0),
+]
+
+
+@pytest.mark.parametrize("name, exit_code", EVAL_REPEATABLE)
+def test_the_recorded_outputs_of_the_eval_example_are_what_mcph_says_now(name: str, exit_code: int, monkeypatch):
+    folder = EXAMPLES_DIR / "eval"
+    monkeypatch.chdir(folder)
+    recorded = (folder / "outputs" / f"{name}.txt").read_text(encoding="utf-8")
+    command, expected = recorded.split("\n", 1)
+    assert command.startswith("$ mcph ")
+
+    result = CliRunner().invoke(app, shlex.split(command.removeprefix("$ mcph ")))
+
+    assert result.exit_code == exit_code, result.output
+    assert result.output == expected
+
+
+def test_the_recorded_runs_of_the_eval_example_say_how_the_reports_were_made():
+    folder = EXAMPLES_DIR / "eval"
+    base, head = (
+        json.loads((folder / "reports" / f"{name}.json").read_text(encoding="utf-8")) for name in ("base", "head")
+    )
+    assert base["passed"] is True
+    assert head["passed"] is False
+    assert str(ROOT) not in json.dumps([base, head])  # nothing of this machine

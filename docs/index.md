@@ -15,8 +15,8 @@
 | Give a client one endpoint for all your servers | `mcph proxy --gateway` | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
 | Read a recording | `mcph trace print` | Prints a trace in plain words: the tools offered, every call, what went wrong. |
 | See what an agent makes of a server | `mcph client-test` | Runs one prompt with an agent (`claude` or `codex`) against your server and shows the answer and the calls. |
-| Know whether an agent still does the job after a change | `mcph eval` | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
-| Compare two runs | `mcph report diff` | Says which tasks stopped passing, and which scores fell. |
+| Know whether an agent still does the job after a change | [`mcph eval`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
+| Compare two runs | [`mcph report diff`](evals/report-diff.md) | Says which tasks stopped passing, and which scores fell. |
 | Add your own checks | `mcph pack` | Packs hold rules for `doctor` and rubrics for `eval`. |
 
 ## Install

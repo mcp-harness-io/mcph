@@ -91,15 +91,13 @@ A rule that raises an exception is reported as an error finding, and the other r
 
 ## A rubric
 
-A rubric is a YAML file with the keys of a rubric of a suite file, and an `id` made like the id of a rule:
+What a rubric is, its keys (`criteria`, `threshold`, and `weight`, `required` and `needs` of a criterion) and how it is scored is on [Rubrics](../evals/rubrics.md). A rubric of a pack is the same thing in a file of its own: a YAML file with those keys, and an `id` made like the id of a rule (`namespace.name`):
 
 ```yaml title="examples/acme-pack/packs/acme/rubrics/session_hygiene.yaml"
 --8<-- "examples/acme-pack/packs/acme/rubrics/session_hygiene.yaml"
 ```
 
-It is a list of **criteria**: yes-or-no questions that a judge answers about one run of an agent. `weight` says how much a criterion counts (1 when left out), `required: true` makes the rubric fail when that criterion is not met whatever its weight, `needs: [answer]` says the criterion cannot be judged without the answer of the agent, and `threshold` is the share of the weight that has to be met. The judge gives no number: it answers each question with its evidence, and `mcph` does the arithmetic, so the same answers always give the same score.
-
-The file is listed under `rubrics:` in the manifest, and a task names the rubric by its id, as [Using Packs](packs.md#rubrics-of-a-pack) shows. It is data: `mcph eval` runs no code of the pack to read it.
+The file is listed under `rubrics:` in the manifest, and a task names the rubric by its id, as [Using Packs](packs.md#rubrics-of-a-pack) shows. It is data: `mcph eval` runs no code of the pack to read it. The judge that answers it is chosen by the project that uses the pack ([Judges](../evals/judges.md)).
 
 ## Checking a pack
 

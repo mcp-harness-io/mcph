@@ -1,0 +1,15 @@
+$ mcph -c broken.yaml eval orders --report reports/head.json
+Results of each task of orders in each cell:
+                     haiku/orders
+  where-is-my-order  0/2 FAIL
+  cancel-an-order    2/2
+
+Mean scores of each task of orders in each cell:
+                                     haiku/orders
+  where-is-my-order  order-handling  0.50
+  cancel-an-order    order-handling  0.75
+
+Judge haiku: 4 rubrics judged (2 from the cache), $0.0293, 2,777 tokens out.
+
+2 of 4 traces failed.
+mcph eval: the report is in reports/head.json

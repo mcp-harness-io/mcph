@@ -287,7 +287,7 @@ For CI, where nobody can sign in through a browser, use a `bearer` token from an
 
 ## `eval`
 
-`eval` is the section of `mcph eval`. Its keys are described with the eval pages; this is the shape:
+`eval` is the section of `mcph eval`. Its keys are described on [Repeats & Matrix](../evals/repeats.md) (the suites), [Eval Runners](../evals/runners.md) and [Judges](../evals/judges.md); this is the shape:
 
 ```yaml
 eval:
