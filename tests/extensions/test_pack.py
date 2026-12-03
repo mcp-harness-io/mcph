@@ -143,3 +143,54 @@ def test_errors_inside_a_list_name_the_position(pack):
     message = manifest_error(pack, 'name: acme\nversion: "1"\nrules:\n  - 5\n')
 
     assert "  rules[0]: Input should be a valid string" in message
+
+
+# --- the rubric files ---------------------------------------------------------------------------------------------------------
+
+
+def test_a_manifest_lists_the_rubric_files_of_the_pack_next_to_its_rules(pack):
+    (pack / "mcph-pack.yaml").write_text(
+        'name: acme\nversion: "1"\nrules:\n  - rules/a.py\nrubrics:\n  - rubrics/hygiene.yaml\n  - ./rubrics/tone.yml\n'
+    )
+
+    manifest = load_manifest(pack)
+
+    assert manifest.rules == ["rules/a.py"]
+    assert manifest.rubrics == ["rubrics/hygiene.yaml", "./rubrics/tone.yml"]
+
+
+def test_a_manifest_without_rubrics_has_none(pack):
+    (pack / "mcph-pack.yaml").write_text('name: acme\nversion: "1"\nrules:\n  - rules/a.py\n')
+
+    assert load_manifest(pack).rubrics == []
+
+
+def test_rubrics_must_be_a_list(pack):
+    message = manifest_error(pack, 'name: acme\nversion: "1"\nrubrics: rubrics/a.yaml\n')
+
+    assert "  rubrics: Input should be a valid list" in message
+
+
+@pytest.mark.parametrize(
+    "file", ["/etc/rubric.yaml", "../outside.yaml", "rubrics/../../outside.yaml", "rubrics/a.json", "rubrics/a.py", "rubrics/a", "rubrics"]
+)
+def test_a_rubric_file_must_be_a_yaml_file_inside_the_pack(pack, file):
+    message = manifest_error(pack, f'name: acme\nversion: "1"\nrubrics:\n  - "{file}"\n')
+
+    assert f"  rubrics: {file!r} must be a relative path to a .yaml or .yml file inside the pack" in message
+
+
+def test_a_rule_file_cannot_be_listed_as_a_rubric_file_and_the_other_way_round(pack):
+    message = manifest_error(pack, 'name: acme\nversion: "1"\nrules:\n  - rules/a.yaml\nrubrics:\n  - rubrics/a.py\n')
+
+    assert "  rules: 'rules/a.yaml' must be a relative path to a .py file inside the pack" in message
+    assert "  rubrics: 'rubrics/a.py' must be a relative path to a .yaml or .yml file inside the pack" in message
+
+
+def test_a_rubric_file_must_not_be_listed_twice_even_spelled_differently(pack):
+    message = manifest_error(
+        pack, 'name: acme\nversion: "1"\nrubrics:\n  - rubrics/a.yaml\n  - ./rubrics/a.yaml\n'
+    )
+
+    assert "  rubrics: './rubrics/a.yaml' is listed twice" in message
+

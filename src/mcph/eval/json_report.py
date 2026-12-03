@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -20,6 +21,7 @@ from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, Verdict
 from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
 from mcph.eval.record import RunRecord
+from mcph.eval.rubric import RubricOrigin
 from mcph.eval.run import TraceResult
 from mcph.eval.suite import CheckSettings, EvalError
 
@@ -69,6 +71,19 @@ class CriterionEntry(_Model):
     """For a criterion that was skipped: what it needs and the session does not have."""
 
 
+class RubricEntry(_Model):
+    """Which rubric a check is the result of."""
+
+    hash: str
+    """The sha256 of what decides how the rubric scores: its threshold, and its criteria in order with their id,
+    question, weight, ``required`` and ``needs`` (not the description, not the name or id it goes by). Two results
+    of the same rubric have the same hash, whatever file it is in, and a change of what it asks changes it."""
+    pack: str | None = None
+    """For a rubric that a pack provides: the name of the pack. Left out for a rubric of a suite file."""
+    pack_version: str | None = None
+    """For a rubric that a pack provides: the version of the pack."""
+
+
 class CheckEntry(_Model):
     id: str
     verdict: Verdict
@@ -83,6 +98,8 @@ class CheckEntry(_Model):
     """For a rubric: the share of the weight that it asked to be met. Missing when it did not ask for one."""
     criteria: list[CriterionEntry] | None = None
     """For a rubric that was answered: how each of its criteria ended, in the order the rubric has them."""
+    rubric: RubricEntry | None = None
+    """For a rubric: which rubric it is the result of, also when it was left off (``off``)."""
 
 
 class RunEntry(_Model):
@@ -293,6 +310,7 @@ def _check(check: CheckResult) -> CheckEntry:
         score=check.score,
         threshold=check.threshold,
         criteria=[_criterion(criterion) for criterion in check.criteria] or None,
+        rubric=None if check.rubric is None else RubricEntry(**asdict(check.rubric)),
     )
 
 
@@ -412,6 +430,7 @@ def _check_result(check: CheckEntry) -> CheckResult:
         score=check.score,
         threshold=check.threshold,
         criteria=tuple(_criterion_result(criterion) for criterion in check.criteria or ()),
+        rubric=None if check.rubric is None else RubricOrigin(**check.rubric.model_dump()),
     )
 
 

@@ -1,4 +1,5 @@
 import pytest
+from pack_builders import HYGIENE, TONE
 
 from mcph.extensions import PackError, ResolvedPack, load_pack, verify_pack
 
@@ -96,3 +97,53 @@ def test_the_bundled_core_pack_is_valid(core_pack):
 
     assert report.problems == ()
     assert [rule.id for rule in report.pack.rules] == [rule.id for rule in core_pack.rules]
+
+
+# --- the rubric files -------------------------------------------------------------------------------------------------------
+
+
+def test_a_good_pack_comes_with_its_rubrics_as_well(write_pack):
+    directory = write_pack(
+        rules={"rules/a.py": rule_source("acme.a")}, rubrics={"rubrics/hygiene.yaml": HYGIENE, "rubrics/tone.yaml": TONE}
+    )
+
+    report = verify_pack(directory)
+
+    assert report.problems == ()
+    assert [rule.id for rule in report.pack.rules] == ["acme.a"]
+    assert [(rubric.id, rubric.file) for rubric in report.rubrics] == [
+        ("acme.session_hygiene", "rubrics/hygiene.yaml"),
+        ("acme.tone", "rubrics/tone.yaml"),
+    ]
+
+
+def test_a_pack_without_rubric_files_has_no_rubrics(write_pack):
+    assert verify_pack(write_pack(rules={"rules/a.py": rule_source("acme.a")})).rubrics == ()
+
+
+def test_a_pack_that_has_only_rubrics_is_valid(write_pack):
+    report = verify_pack(write_pack(rubrics={"r.yaml": HYGIENE}))
+
+    assert report.problems == () and report.pack.rules == () and len(report.rubrics) == 1
+
+
+def test_the_problems_of_the_rubric_files_come_after_those_of_the_rules_and_all_are_reported(write_pack):
+    directory = write_pack(
+        rules={"rules/empty.py": "x = 1\n"},
+        rubrics={"rubrics/gone.yaml": HYGIENE, "rubrics/broken.yaml": "id: [", "rubrics/good.yaml": TONE},
+    )
+    (directory / "rubrics" / "gone.yaml").unlink()
+
+    report = verify_pack(directory)
+
+    assert len(report.problems) == 3
+    assert "defines no rule" in report.problems[0]
+    assert "rubrics/gone.yaml, listed under rubrics in mcph-pack.yaml, does not exist" in report.problems[1]
+    assert report.problems[2].startswith("invalid YAML in ")
+    assert [rubric.id for rubric in report.rubrics] == ["acme.tone"]  # what could be read
+
+
+def test_a_manifest_that_is_not_valid_has_no_rubrics_to_report(write_pack):
+    report = verify_pack(write_pack(manifest='name: "Bad Name"\nrubrics:\n  - r.yaml\n'))
+
+    assert report.pack is None and report.rubrics == ()

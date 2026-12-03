@@ -94,6 +94,7 @@ A cell is one way of running a suite: a runner, a model and a target (see [Evalu
 | `score` | number | For a rubric: the weight of the criteria that were met, as a share of the weight of those that were answered (met or not met), from 0 to 1. Missing when no criterion that counts was answered, and for a rubric that is `off`. |
 | `threshold` | number | For a rubric that has one: the share of the weight that has to be met. |
 | `criteria` | list | For a rubric that is not `off`: how each of its criteria ended, in the order the rubric has them (see below). |
+| `rubric` | object | For a rubric: which rubric the check is the result of, also when it is `off` (see below). Missing for a check that is no rubric. |
 
 ### A criterion
 
@@ -107,6 +108,16 @@ One criterion of a rubric, as it was answered. The score and the verdict of the 
 | `verdict` | `met`, `not_met`, `cannot_tell` or `skipped` | `cannot_tell`: the judge could not decide. `skipped`: mcph did not ask, because the session lacks what the criterion `needs`. Neither of these two is in the score. |
 | `evidence` | string | What the judge wrote for its answer, in full (the text of `mcph eval` cuts it to a line). Missing when it wrote none, and for a criterion that was skipped. |
 | `reason` | string | For `skipped`: what the session lacks. |
+
+### Which rubric
+
+Says which rubric a check is the result of: so that two reports can tell whether the rubric was the same, and which pack it came from.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `hash` | string | The sha256, in hex, of what decides how the rubric scores: its `threshold`, and its criteria in order, each with its `id`, `question`, `weight`, `required` and `needs` (as a set, so the order of the names does not count; white space in a question counts as one space, and a weight of `2` and one of `2.0` are the same). The `description` does not count, and neither does the name or the `id` the rubric goes by or the file it is in: the same questions and weights have the same hash, in a suite file or in a pack, and a change of a question, a weight or the threshold changes it. |
+| `pack` | string | For a rubric of a [pack](eval-suites.md#rubrics-in-a-pack): the name of the pack. Missing for a rubric of a suite file. |
+| `pack_version` | string | For a rubric of a pack: the `version` of the pack in its `mcph-pack.yaml`. |
 
 ## Reading a report
 
@@ -225,18 +236,36 @@ A rubric (see [Rubrics](eval-suites.md#rubrics)) is a check with a score. mcph h
       "verdict": "met",
       "evidence": "get_order (seq 11) comes before cancel_order (seq 13)."
     }
-  ]
+  ],
+  "rubric": {
+    "hash": "af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"
+  }
 }
 ```
 
-With `--no-judge` (a real report) the rubric is off, and has no more than that:
+With `--no-judge` (a real report) a rubric is off: it has no score and no criteria, and still says which rubric it is. These are the last two checks of a task that names the rubric `order-handling` of its suite file and `acme.session_hygiene` of the pack `acme` (see [Rubrics in a pack](eval-suites.md#rubrics-in-a-pack)):
 
 ```json
-{
-  "id": "rubric.order-handling",
-  "verdict": "off",
-  "reason": "not judged: --no-judge"
-}
+[
+  {
+    "id": "rubric.order-handling",
+    "verdict": "off",
+    "reason": "not judged: --no-judge",
+    "rubric": {
+      "hash": "af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"
+    }
+  },
+  {
+    "id": "rubric.acme.session_hygiene",
+    "verdict": "off",
+    "reason": "not judged: --no-judge",
+    "rubric": {
+      "hash": "9469acac53737e638448249c7c0deef17ae242625bab7689d67d22b06605a55a",
+      "pack": "acme",
+      "pack_version": "1.0.0"
+    }
+  }
+]
 ```
 
 Runs that mcph made, of a suite with two cells and `repeat: 2`, shortened to what tells the cells apart:

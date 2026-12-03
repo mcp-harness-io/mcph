@@ -3,6 +3,8 @@
 No judge is involved: the answers are fed in, which is what makes the rules testable and the same for any judge.
 """
 
+import dataclasses
+
 import pytest
 from result_builders import record
 from trace_builders import analysis_of, answered, listing, tool
@@ -13,6 +15,7 @@ from mcph.eval import (
     Judgment,
     Need,
     Rubric,
+    RubricOrigin,
     Subject,
     Task,
     Verdict,
@@ -349,6 +352,42 @@ def test_a_threshold_is_written_as_it_was_given_with_at_least_two_decimals(thres
 
 
 # --- what a caller may not do --------------------------------------------------------------------------------------------------
+
+
+# --- which rubric the result is of ----------------------------------------------------------------------------------------------
+
+
+ORIGIN = RubricOrigin("0" * 64, "acme", "1.2.0")
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "verdict"),
+    [
+        (EVERYTHING_MET, Verdict.PASS),
+        ({**EVERYTHING_MET, "grounded": NOT_MET}, Verdict.FAIL),
+        ({**EVERYTHING_MET, "grounded": CANNOT_TELL}, Verdict.SKIPPED),
+        ({name: CANNOT_TELL for name in EVERYTHING_MET}, Verdict.SKIPPED),
+    ],
+    ids=["passed", "failed", "skipped because a required criterion could not be decided", "skipped because nothing counts"],
+)
+def test_every_result_of_a_rubric_says_which_rubric_it_is_of(verdicts, verdict):
+    found = score_rubric("order-handling", ORDER_HANDLING, said(**verdicts), origin=ORIGIN)
+
+    assert found.verdict is verdict
+    assert found.rubric == ORIGIN
+
+
+def test_a_result_has_no_origin_unless_it_is_given_one():
+    assert score_rubric("order-handling", ORDER_HANDLING, said(**EVERYTHING_MET)).rubric is None
+
+
+def test_the_origin_changes_nothing_of_the_score_or_the_verdict_or_what_is_said_of_the_criteria():
+    verdicts = said(**{**EVERYTHING_MET, "grounded": NOT_MET, "reads_before_writes": NOT_MET})
+
+    with_origin = score_rubric("order-handling", ORDER_HANDLING, verdicts, origin=ORIGIN)
+    without = score_rubric("order-handling", ORDER_HANDLING, verdicts)
+
+    assert with_origin == dataclasses.replace(without, rubric=ORIGIN)
 
 
 def test_a_criterion_that_is_asked_needs_a_judgment():

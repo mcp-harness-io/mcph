@@ -40,11 +40,14 @@ from mcph.eval import (
     write_file,
 )
 from mcph.eval.live import chosen_suites, plan_prompt, plan_run, run_plan
+from mcph.eval.packs import pack_rubrics
+from mcph.eval.rubric import ResolvedRubric
 from mcph.extensions import (
     Registry,
     format_packs,
     format_verification,
     load_extensions,
+    load_pack_rubrics,
     load_packs,
     verify_pack,
 )
@@ -232,14 +235,14 @@ def rules(ctx: typer.Context) -> None:
 
 
 pack_app = typer.Typer(
-    help="Inspect and check the packs that add rules.", no_args_is_help=True
+    help="Inspect and check the packs that add rules and rubrics.", no_args_is_help=True
 )
 app.add_typer(pack_app, name="pack")
 
 
 @pack_app.command("list")
 def list_packs(ctx: typer.Context) -> None:
-    """List the packs under `extends` with the rules each one defines.
+    """List the packs under `extends` with the rules and rubrics each one defines.
 
     Without a mcph.yaml in the current directory no pack is loaded.
     """
@@ -249,10 +252,11 @@ def list_packs(ctx: typer.Context) -> None:
         return
     try:
         registry = load_packs(config)
+        rubrics = load_pack_rubrics(config).rubrics
     except ConfigError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
-    typer.echo(format_packs(registry.packs, config_path=config.path))
+    typer.echo(format_packs(registry.packs, config_path=config.path, rubrics=rubrics))
 
 
 @pack_app.command()
@@ -266,11 +270,11 @@ def verify(
         ),
     ] = Path("."),
 ) -> None:
-    """Check a pack: its manifest, its rule files and the rules they define.
+    """Check a pack: its manifest, its rule files and the rules they define, its rubric files.
 
-    This imports the rule files, so it runs the Python of the pack. Exits with 1
-    if the pack has problems (all of them are listed), and with 2 if PATH is not
-    a directory.
+    This imports the rule files, so it runs the Python of the pack; the rubric
+    files are only read. Exits with 1 if the pack has problems (all of them are
+    listed), and with 2 if PATH is not a directory.
     """
     report = verify_pack(Path(os.path.abspath(path)))
     typer.echo(format_verification(report, path=str(path)))
@@ -858,10 +862,12 @@ def eval(
     else, not your own MCP servers. The preset `codex` runs `codex exec`
     the same way, as far as codex lets mcph check what it has.
 
-    A task may name rubrics of its suite file: weighted yes/no criteria
-    that a judge answers, giving a score. mcph has no judge to give them
-    yet, so --no-judge leaves the rubrics off (listed as OFF); without it
-    a task that names one is refused before anything runs.
+    A task may name rubrics, of its suite file or (by their id, with a
+    dot) of a pack under `extends`: weighted yes/no criteria that a judge
+    answers, giving a score. mcph has no judge to give them yet, so
+    --no-judge leaves the rubrics off (listed as OFF); without it a task
+    that names one is refused before anything runs. A rubric of a pack
+    is only read from its YAML file: no code of a pack runs.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
@@ -882,7 +888,14 @@ def eval(
             if len(given) > 1:
                 raise EvalError("a trace is held against one suite: give one name or one file")
             suite, suite_name = _suite_to_hold(ctx, given[0]) if given else (None, None)
-            results = check_traces(trace, suite, task, suite_name=suite_name, no_judge=no_judge)
+            results = check_traces(
+                trace,
+                suite,
+                task,
+                suite_name=suite_name,
+                no_judge=no_judge,
+                pack_rubrics=_pack_rubrics_to_hold(ctx, suite, task),
+            )
         else:
             config = _load_config_or_exit(ctx)
             plan = plan_run(
@@ -1116,6 +1129,16 @@ def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str]:
             return load_suite(config.base_dir / suite.path), suite.name
     known = ", ".join(suite.name for suite in config.eval.suites) or "none"
     raise EvalError(f"{argument!r} is not a suite file, and not the name of a suite in eval.suites of mcph.yaml (known: {known})")
+
+
+def _pack_rubrics_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str | None) -> dict[str, ResolvedRubric]:
+    """The rubrics of the packs that the task a trace is held against names, found in the packs of mcph.yaml.
+
+    mcph.yaml is read only when the task names one, so a trace is checked as before when it does not."""
+    task = suite.task_named(task_id) if suite is not None else None
+    if task is None or not task.pack_rubrics:
+        return {}
+    return pack_rubrics(_load_config_if_present(ctx), [task])
 
 
 def _names(values: list[str] | None) -> list[str]:

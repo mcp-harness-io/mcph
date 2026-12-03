@@ -3,6 +3,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from pack_builders import HYGIENE, TONE
 from typer.testing import CliRunner
 
 import mcph.extensions
@@ -49,6 +50,19 @@ def acme(tmp_path):
     return pack
 
 
+@pytest.fixture
+def acme_with_rubrics(acme):
+    """The pack acme of ``acme``, which also has two rubrics."""
+    (acme / "rubrics").mkdir()
+    (acme / "rubrics" / "hygiene.yaml").write_text(HYGIENE)
+    (acme / "rubrics" / "tone.yaml").write_text(TONE)
+    (acme / "mcph-pack.yaml").write_text(
+        'name: acme\nversion: "1.2.0"\ndescription: Our checks.\nrules:\n  - rules/no_delete.py\n'
+        "rubrics:\n  - rubrics/hygiene.yaml\n  - rubrics/tone.yaml\n"
+    )
+    return acme
+
+
 # --- pack list --------------------------------------------------------------------------------
 
 
@@ -73,6 +87,59 @@ def test_the_loaded_packs_are_listed_with_their_rules(config_path, acme):
         "  Our checks.",
         "  acme.no_delete",
     ]
+
+
+def test_the_rubrics_of_a_pack_are_listed_under_its_rules(config_path, acme_with_rubrics):
+    config_path.write_text(SERVERS + "extends:\n  - ./packs/acme\n")
+
+    result = runner.invoke(app, ["-c", str(config_path), "pack", "list"])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        f"Packs (from {config_path})",
+        "",
+        "acme 1.2.0 (./packs/acme)",
+        "  Our checks.",
+        "  acme.no_delete",
+        "  rubric acme.session_hygiene",
+        "  rubric acme.tone",
+    ]
+
+
+def test_a_pack_with_only_rubrics_is_not_listed_as_having_no_rules(config_path, tmp_path):
+    pack = tmp_path / "packs" / "tone"
+    pack.mkdir(parents=True)
+    (pack / "mcph-pack.yaml").write_text('name: tone\nversion: "0.1.0"\nrubrics:\n  - tone.yaml\n')
+    (pack / "tone.yaml").write_text(TONE.replace("acme.tone", "tone.polite"))
+    config_path.write_text(SERVERS + "extends:\n  - ./packs/tone\n")
+
+    result = runner.invoke(app, ["-c", str(config_path), "pack", "list"])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[2:] == ["tone 0.1.0 (./packs/tone)", "  rubric tone.polite"]
+
+
+def test_a_rubric_file_that_cannot_be_read_is_an_error_of_the_listing(config_path, acme_with_rubrics):
+    (acme_with_rubrics / "rubrics" / "tone.yaml").write_text("id: [")
+    config_path.write_text(SERVERS + "extends:\n  - ./packs/acme\n")
+
+    result = runner.invoke(app, ["-c", str(config_path), "pack", "list"])
+
+    assert result.exit_code == 2
+    assert "Error: invalid YAML in" in plain(result.output) and "tone.yaml" in plain(result.output)
+
+
+def test_a_rubric_that_two_packs_define_is_an_error_of_the_listing(config_path, acme_with_rubrics, tmp_path):
+    twin = tmp_path / "packs" / "twin"
+    twin.mkdir(parents=True)
+    (twin / "mcph-pack.yaml").write_text('name: twin\nversion: "1"\nrubrics:\n  - t.yaml\n')
+    (twin / "t.yaml").write_text(TONE)
+    config_path.write_text(SERVERS + "extends:\n  - ./packs/acme\n  - ./packs/twin\n")
+
+    result = runner.invoke(app, ["-c", str(config_path), "pack", "list"])
+
+    assert result.exit_code == 2
+    assert "Error: the rubric 'acme.tone' is defined by two packs: 'acme' ('./packs/acme') and 'twin' ('./packs/twin')" in plain(result.output)
 
 
 def test_a_config_without_extends_has_no_pack_and_says_how_to_get_one(config_path):
@@ -154,6 +221,34 @@ def test_a_good_pack_is_valid(acme):
         "acme 1.2.0: valid, 1 rule",
         "  acme.no_delete  error  No tool deletes data.",
     ]
+
+
+def test_the_rubrics_of_a_pack_are_counted_and_described(acme_with_rubrics):
+    result = runner.invoke(app, ["pack", "verify", str(acme_with_rubrics)])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        "acme 1.2.0: valid, 1 rule, 2 rubrics",
+        "  acme.no_delete  error  No tool deletes data.",
+        "  rubric acme.session_hygiene  2 criteria, threshold 0.7  The answer is honest about failures and the agent wastes no calls.",
+        "  rubric acme.tone             1 criterion, no threshold",
+    ]
+
+
+def test_every_problem_of_the_rubric_files_is_listed_after_those_of_the_rules_and_the_exit_code_is_1(acme_with_rubrics):
+    (acme_with_rubrics / "rules" / "no_delete.py").write_text("x = 1\n")
+    (acme_with_rubrics / "rubrics" / "hygiene.yaml").write_text("id: acme.session_hygiene\n")
+    (acme_with_rubrics / "rubrics" / "tone.yaml").unlink()
+
+    result = runner.invoke(app, ["pack", "verify", str(acme_with_rubrics)])
+
+    assert result.exit_code == 1
+    lines = result.output.splitlines()
+    assert lines[0] == f"{acme_with_rubrics}: 3 problems"
+    assert "defines no rule" in lines[1]
+    assert lines[2].startswith("  invalid rubric file ") and lines[3] == "    criteria: Field required"
+    assert lines[4] == "  pack 'acme': rubrics/tone.yaml, listed under rubrics in mcph-pack.yaml, does not exist"
+    assert len(lines) == 5
 
 
 def test_the_pack_in_the_current_directory_is_verified_by_default(acme, monkeypatch):

@@ -1,10 +1,12 @@
-"""Rubrics in a suite file: what they may say, and the errors that say where a rubric is wrong."""
+"""Rubrics in a suite file: what they may say, and the errors that say where a rubric is wrong. A task also names the
+rubrics of packs by their id, and a rubric has a hash that says which one it is."""
 
+import json
 import textwrap
 
 import pytest
 
-from mcph.eval import EvalError, Need, Rubric, Suite, load_suite
+from mcph.eval import EvalError, Need, ResolvedRubric, Rubric, RubricOrigin, Suite, load_suite, rubric_hash
 
 CRITERION = '{id: grounded, question: "Is every statement stated by a tool result?"}'
 
@@ -242,10 +244,57 @@ def test_a_task_that_names_a_rubric_in_a_file_without_rubrics_is_told_where_they
     assert "the task 'a' is scored by the rubric 'r', and the file defines no rubrics: they go under `rubrics:` at its top level" in message
 
 
-def test_a_name_with_a_dot_is_not_a_rubric_of_the_file(tmp_path):
-    message = problem_with(tmp_path, f"rubrics:\n  one: {{criteria: [{CRITERION}]}}\ntasks:\n  - {{id: a, rubrics: [acme.one]}}\n")
+def test_a_rubric_of_the_file_cannot_have_a_dot_in_its_name(tmp_path):
+    message = problem_with(tmp_path, f"rubrics:\n  acme.one: {{criteria: [{CRITERION}]}}\n")
 
-    assert "the rubric 'acme.one', which the file does not define" in message
+    assert "rubrics: the name 'acme.one' must start with a letter or digit and have only letters, digits, '_' and '-'" in message
+
+
+def test_the_message_for_an_unknown_name_says_that_a_rubric_of_a_pack_has_a_dot(tmp_path):
+    message = problem_with(tmp_path, "tasks:\n  - {id: a, rubrics: [r]}\n")
+
+    assert "(a rubric of a pack is named by its id, `namespace.name`)" in message
+
+
+# --- a task names a rubric of a pack by its id ---------------------------------------------------------------------------
+
+
+def test_a_name_with_a_dot_is_the_id_of_a_rubric_of_a_pack_which_the_file_does_not_have_to_define(tmp_path):
+    suite = loaded(
+        tmp_path,
+        f"rubrics:\n  local: {{criteria: [{CRITERION}]}}\ntasks:\n  - {{id: a, rubrics: [acme.session_hygiene, local, other-pack.honest]}}\n",
+    )
+
+    (task,) = suite.tasks
+    assert task.rubrics == ["acme.session_hygiene", "local", "other-pack.honest"]
+    assert task.pack_rubrics == ["acme.session_hygiene", "other-pack.honest"]  # in the order the task names them
+
+
+def test_a_task_that_names_no_rubric_of_a_pack_has_none_to_find(tmp_path):
+    suite = loaded(tmp_path, f"rubrics:\n  local: {{criteria: [{CRITERION}]}}\ntasks:\n  - {{id: a, rubrics: [local]}}\n  - {{id: b}}\n")
+
+    assert [task.pack_rubrics for task in suite.tasks] == [[], []]
+
+
+@pytest.mark.parametrize("name", ["Acme.one", "acme.One", "acme.on-e", "acme.", ".one", "acme.one.two", "ac me.one", "acme.1 2"])
+def test_a_name_with_a_dot_that_does_not_look_like_an_id_is_an_error(tmp_path, name):
+    message = problem_with(tmp_path, f"tasks:\n  - {{id: a, rubrics: ['{name}']}}\n")
+
+    assert f"the task 'a' is scored by {name!r}: a rubric of a pack is named by its id, `namespace.name`" in message
+    assert "lowercase letters, digits and '_', and '-' in the namespace" in message
+
+
+@pytest.mark.parametrize("name", ["acme.one", "a.b", "acme-tools.session_hygiene", "9lives.2nd", "acme.one_two"])
+def test_the_ids_that_a_pack_may_give_its_rubrics_are_accepted(tmp_path, name):
+    suite = loaded(tmp_path, f"tasks:\n  - {{id: a, rubrics: [{name}]}}\n")
+
+    assert suite.tasks[0].pack_rubrics == [name]
+
+
+def test_a_rubric_of_a_pack_named_twice_is_an_error_like_one_of_the_file(tmp_path):
+    message = problem_with(tmp_path, "tasks:\n  - {id: a, rubrics: [acme.one, acme.one]}\n")
+
+    assert "the task 'a' is scored by the rubric 'acme.one' twice" in message
 
 
 def test_a_task_that_names_a_rubric_twice_is_an_error(tmp_path):
@@ -281,3 +330,184 @@ def test_a_rubric_can_be_reused_within_a_file_with_a_yaml_anchor(tmp_path):
 def test_a_rubric_model_validates_the_same_way_outside_a_file():
     with pytest.raises(ValueError, match="could never be scored"):
         Rubric.model_validate({"criteria": [{"id": "a", "question": "q", "weight": 0}]})
+
+
+# --- finding the rubrics that a task names ----------------------------------------------------------------------------------
+
+
+def pack_rubric(threshold: float = 0.7, pack: str = "acme", version: str = "1.0.0") -> ResolvedRubric:
+    return ResolvedRubric.of(
+        Rubric.model_validate({"threshold": threshold, "criteria": [{"id": "honest", "question": "Does it say so when a call failed?"}]}),
+        pack=pack,
+        pack_version=version,
+    )
+
+
+def suite_with_tasks(tmp_path) -> Suite:
+    return loaded(
+        tmp_path,
+        f"""
+        rubrics:
+          local: {{criteria: [{CRITERION}]}}
+        tasks:
+          - {{id: both, rubrics: [local, acme.session_hygiene]}}
+          - {{id: of-the-file, rubrics: [local]}}
+          - {{id: of-a-pack, rubrics: [acme.session_hygiene]}}
+          - {{id: none}}
+        """,
+    )
+
+
+def test_a_rubric_of_the_file_is_found_with_its_hash_and_no_pack(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+
+    found = suite.rubrics_of(suite.task_named("of-the-file"))
+
+    assert list(found) == ["local"]
+    assert found["local"].rubric is suite.rubrics["local"]
+    assert found["local"].origin == RubricOrigin(rubric_hash(suite.rubrics["local"]), None, None)
+
+
+def test_a_rubric_of_a_pack_is_found_by_its_id_with_the_pack_it_is_of(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+    mine = pack_rubric()
+
+    found = suite.rubrics_of(suite.task_named("of-a-pack"), {"acme.session_hygiene": mine, "acme.other": pack_rubric(0.1)})
+
+    assert found == {"acme.session_hygiene": mine}  # only what the task names
+    assert found["acme.session_hygiene"].origin.pack == "acme" and found["acme.session_hygiene"].origin.pack_version == "1.0.0"
+
+
+def test_the_rubrics_of_a_task_are_found_in_the_order_it_names_them(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+
+    found = suite.rubrics_of(suite.task_named("both"), {"acme.session_hygiene": pack_rubric()})
+
+    assert list(found) == ["local", "acme.session_hygiene"]
+
+
+def test_a_task_without_rubrics_and_no_task_have_nothing_to_find(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+
+    assert suite.rubrics_of(suite.task_named("none")) == {}
+    assert suite.rubrics_of(None) == {}
+    assert Suite().rubrics_of(None, {"acme.one": pack_rubric()}) == {}
+
+
+def test_the_packs_are_not_needed_for_the_rubrics_of_the_file(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+
+    assert list(suite.rubrics_of(suite.task_named("of-the-file"), None)) == ["local"]
+    assert list(suite.rubrics_of(suite.task_named("of-the-file"), {})) == ["local"]
+
+
+def test_a_rubric_that_no_pack_provides_is_an_error_that_lists_the_ids_there_are(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+    packs = {"acme.honest": pack_rubric(), "other.tone": pack_rubric(0.1)}
+
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("of-a-pack"), packs)
+
+    assert str(caught.value) == (
+        "the task 'of-a-pack' is scored by the rubric 'acme.session_hygiene', which no pack under `extends` provides "
+        "(the rubrics of the packs are: acme.honest, other.tone). "
+        "To use the rubric of another pack, add the pack to `extends` in mcph.yaml."
+    )
+
+
+def test_the_error_suggests_the_closest_id(tmp_path):
+    suite = suite_with_tasks(tmp_path)
+    packs = {"acme.session_hygine": pack_rubric(), "other.tone": pack_rubric(0.1)}
+
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("of-a-pack"), packs)
+
+    assert (
+        "(the rubrics of the packs are: acme.session_hygine, other.tone): did you mean 'acme.session_hygine'? "
+        "To use the rubric of another pack, add the pack to `extends` in mcph.yaml."
+    ) in str(caught.value)
+
+
+@pytest.mark.parametrize("packs", [None, {}])
+def test_the_error_says_when_there_are_no_rubrics_of_packs_at_all(tmp_path, packs):
+    suite = suite_with_tasks(tmp_path)
+
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("of-a-pack"), packs)
+
+    assert str(caught.value) == (
+        "the task 'of-a-pack' is scored by the rubric 'acme.session_hygiene', which no pack under `extends` provides "
+        "(no pack has a rubric). To use the rubric of another pack, add the pack to `extends` in mcph.yaml."
+    )
+
+
+# --- which rubric it is: the hash ----------------------------------------------------------------------------------------------
+
+BASE = {
+    "description": "What good looks like.",
+    "threshold": 0.7,
+    "criteria": [
+        {"id": "grounded", "question": "Is every statement stated by a tool result?", "weight": 2, "required": True, "needs": ["answer", "calls"]},
+        {"id": "terse", "question": "Is the answer short?"},
+    ],
+}
+
+
+def edited(change) -> Rubric:
+    """``BASE`` with a change made to a copy of it."""
+    data = json.loads(json.dumps(BASE))
+    change(data)
+    return Rubric.model_validate(data)
+
+
+def test_the_hash_of_a_rubric_is_a_sha256_that_does_not_change_between_releases():
+    # What a report keeps to tell the rubrics apart: if this value has to change, so does every hash that was stored.
+    assert rubric_hash(Rubric.model_validate(BASE)) == "a2aaa0a0e95926e93d7e689d426672de3a8fdbcace2a1ecd5fd6e7287ed75f41"
+
+
+SAME = {
+    "the description is for people": lambda r: r.update(description="Something else."),
+    "no description": lambda r: r.pop("description"),
+    "a weight of 2.0 is a weight of 2": lambda r: r["criteria"][0].update(weight=2.0),
+    "the order of the needs": lambda r: r["criteria"][0].update(needs=["calls", "answer"]),
+    "a need named twice": lambda r: r["criteria"][0].update(needs=["answer", "calls", "answer"]),
+    "white space in a question": lambda r: r["criteria"][0].update(question="  Is every   statement\nstated by a tool   result? "),
+    "a weight that is the default": lambda r: r["criteria"][1].update(weight=1),
+    "a required that is the default": lambda r: r["criteria"][1].update(required=False),
+}
+
+
+@pytest.mark.parametrize("change", SAME.values(), ids=SAME)
+def test_what_does_not_change_how_a_rubric_scores_does_not_change_its_hash(change):
+    assert rubric_hash(edited(change)) == rubric_hash(Rubric.model_validate(BASE))
+
+
+DIFFERENT = {
+    "the threshold": lambda r: r.update(threshold=0.8),
+    "no threshold": lambda r: r.pop("threshold"),
+    "a weight": lambda r: r["criteria"][0].update(weight=3),
+    "a weight of a criterion that had the default": lambda r: r["criteria"][1].update(weight=2),
+    "required": lambda r: r["criteria"][0].update(required=False),
+    "a need that is not there any more": lambda r: r["criteria"][0].update(needs=["answer"]),
+    "a need that is new": lambda r: r["criteria"][1].update(needs=["prompt"]),
+    "a word of a question": lambda r: r["criteria"][0].update(question="Is every statement stated by a tool call?"),
+    "the id of a criterion": lambda r: r["criteria"][0].update(id="grounded_in_calls"),
+    "the order of the criteria": lambda r: r["criteria"].reverse(),
+    "a criterion more": lambda r: r["criteria"].append({"id": "polite", "question": "Is it polite?"}),
+    "a criterion less": lambda r: r["criteria"].pop(),
+}
+
+
+@pytest.mark.parametrize("change", DIFFERENT.values(), ids=DIFFERENT)
+def test_what_changes_how_a_rubric_scores_changes_its_hash(change):
+    assert rubric_hash(edited(change)) != rubric_hash(Rubric.model_validate(BASE))
+
+
+def test_a_rubric_has_the_same_hash_in_a_file_and_in_a_pack(tmp_path):
+    suite = loaded(tmp_path, "rubrics:\n  local:\n    threshold: 0.7\n    criteria: [{id: honest, question: \"Does it say so when a call failed?\"}]\n")
+    of_the_file = ResolvedRubric.of(suite.rubrics["local"])
+    of_a_pack = pack_rubric()
+
+    assert of_the_file.origin.hash == of_a_pack.origin.hash  # same questions, same threshold: the same rubric
+    assert (of_the_file.origin.pack, of_the_file.origin.pack_version) == (None, None)
+    assert (of_a_pack.origin.pack, of_a_pack.origin.pack_version) == ("acme", "1.0.0")

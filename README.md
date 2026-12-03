@@ -101,8 +101,8 @@ See [Configuring rules](#configuring-rules) for the details.
 | `mcph init [DIRECTORY]` | Writes a starter `mcph.yaml` that extends `builtin:core` (default: the current directory, created if needed). It never overwrites an existing file. |
 | `mcph doctor run` | Starts each `stdio` server (or connects to an `http` one), completes the MCP handshake, lists its tools, checks them against the rules of the packs under `extends` and reports what each rule found. |
 | `mcph doctor rules` | Lists the rules of the packs under `extends` with their severity: the default, or the setting from `doctor.rules` in `mcph.yaml`. It starts no server. |
-| `mcph pack list` | Lists the packs under `extends` with the rules each one defines. |
-| `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define. It lists every problem and exits with `1` if there are any. |
+| `mcph pack list` | Lists the packs under `extends` with the rules and rubrics each one defines. |
+| `mcph pack verify [PATH]` | Checks a pack directory (default `.`): its manifest, its rule files and the rules they define, and its rubric files. It lists every problem and exits with `1` if there are any. |
 | `mcph server auth login SERVER`, `status [SERVER]`, `logout SERVER` | Signs in to an `http` server that uses OAuth through the browser, shows who is logged in, and signs out again. `mcph server` is the group of the commands about the servers of `mcph.yaml`; `auth` is the first of them. |
 | `mcph version` | Prints the installed version. |
 | `mcph proxy [--trace-out FILE] [--no-redact] (-- COMMAND... \| --server NAME \| --gateway [--no-namespace-tools]) [--transport http [--host HOST] [--port N] [--path PATH] [--ready-file FILE] [--allow-remote]]` | Records the traffic between a client and a server, to a [trace](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md): a `stdio` server given as a command, or a `stdio` or `http` server of `mcph.yaml` with its environment and `auth`, for a client that starts the proxy. With `--transport http`, an `http` server of `mcph.yaml` on a local URL, for a client that connects by URL. With `--gateway`, every server of `mcph.yaml` behind one endpoint, on stdio or a URL (needs `mcph[gateway]`). See [Recording traffic](#recording-traffic). |
@@ -409,7 +409,7 @@ That is a real run (13 runs, $0.15; some of the runs and of the check lines are 
 - **One prompt, no suite:** `mcph client-test --prompt "Where is order 1042?"` runs a single prompt with `claude` (or `--runner codex`) in the same sandbox, against the only server of `mcph.yaml`, or `--target NAME` / `--target gateway`, and shows the answer in full, the calls the agent made and the session checks that failed. It needs no `eval:` section: it is for looking at what an agent makes of your server before you write a suite. The session is kept in `.mcph/traces/`. See [docs/client-test.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/client-test.md) for the whole reference.
 - **A runner can also be a command** that starts any agent: `command: [my-agent, --model, "{model}", "{mcp_config}", "{prompt}"]`. mcph tells it where the server is with `{mcp_config}`; what it prints is its answer. For another agent the sandbox is yours to make.
 - **Checks:** `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have what the check needs) or `OFF`. The session checks (every call worked, the arguments fit the schema of the tool, no tool that was not offered, no loop, `latency_under`, `response_size_under`, ...) need no task; a task adds `expect_tools`, `expect_sequence`, `forbid_tools`, `max_tool_calls`, `expect_args` and `answer`; a run also has `agent_finished`. A tool is written `server.tool`, also behind the gateway.
-- **Rubrics:** for what a check cannot see (is the answer true? did the agent go about it sensibly?), a suite file can have `rubrics`: lists of yes/no questions (criteria) with weights, some `required`, and a `threshold` of the weight that has to be met. A task names the ones that score it (`rubrics: [order-handling]`), and the result is the check `rubric.order-handling`, with a score. A judge answers the questions and mcph does the arithmetic, so the same answers always give the same score. **mcph has no judge yet**, so for now a task that names a rubric is refused unless you run with `--no-judge`, which lists the rubrics as `OFF`. See [docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#rubrics).
+- **Rubrics:** for what a check cannot see (is the answer true? did the agent go about it sensibly?), a suite file can have `rubrics`: lists of yes/no questions (criteria) with weights, some `required`, and a `threshold` of the weight that has to be met. A task names the ones that score it (`rubrics: [order-handling]`), and the result is the check `rubric.order-handling`, with a score. A rubric can also come from a [pack](#rubrics-in-a-pack) (a YAML file under `rubrics:` in its `mcph-pack.yaml`, with an `id` such as `acme.session_hygiene`), and a task names it by that id; `mcph eval` only reads the file, no code of the pack runs. A result records a hash of the rubric (and the pack and its version), so that two reports can tell whether a rubric changed. A judge answers the questions and mcph does the arithmetic, so the same answers always give the same score. **mcph has no judge yet**, so for now a task that names a rubric is refused unless you run with `--no-judge`, which lists the rubrics as `OFF`. See [docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#rubrics).
 - **Exit codes:** `0` when no check failed (when every task passed in every cell, if it was run), `1` when one did, `2` when `mcph eval` could not run (a file it needs cannot be read, an unknown suite, runner, task or target, a task that names a rubric without `--no-judge`, an agent that cannot start or breaks the sandbox, a report that cannot be written).
 - **A recorded trace** is checked with `mcph eval order-tracking --trace FILE` (a suite of `mcph.yaml` by its name, or a suite file), without running anything: from any client, or a script. Several `--trace FILE` are checked against the same checks.
 - **Reports:** `--report FILE` writes the results as one JSON report ([docs/run-report.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/run-report.md): the cells, every run and every check, with a JSON Schema), `--junit FILE` as JUnit XML for the test reports of CI. Both are written after the text.
@@ -420,7 +420,7 @@ That is a real run (13 runs, $0.15; some of the runs and of the check lines are 
 
 ## Rules and packs
 
-Rules come from **packs**. A pack is a directory with a `mcph-pack.yaml` that lists the Python files defining its rules. Name the packs doctor should use under `extends` in `mcph.yaml`:
+Rules come from **packs**. A pack is a directory with a `mcph-pack.yaml` that lists the Python files defining its rules (and, for `mcph eval`, the YAML files defining its [rubrics](#rubrics-in-a-pack)). Name the packs doctor should use under `extends` in `mcph.yaml`:
 
 ```yaml
 extends:
@@ -430,7 +430,7 @@ extends:
 
 A source is a directory (relative to the directory of `mcph.yaml`, absolute, or starting with `~`) or `builtin:<name>` for a pack bundled with mcph. **Without any pack there is no rule**: `mcph doctor run` then only reaches the servers and warns about it, and the warning fails a `--strict` run.
 
-`mcph pack list` shows the packs that are loaded and the rules each one defines:
+`mcph pack list` shows the packs that are loaded and the rules and rubrics each one defines:
 
 ```console
 $ mcph pack list
@@ -447,6 +447,7 @@ core 1.0.0 (builtin:core)
 acme 1.0.0 (./packs/acme)
   Our checks.
   acme.no_delete
+  rubric acme.session_hygiene
 ```
 
 ### The core pack
@@ -465,6 +466,7 @@ Warnings do not fail the run unless you pass `--strict`.
 packs/acme/
   mcph-pack.yaml
   rules/no_delete.py
+  rubrics/session_hygiene.yaml   # optional, see Rubrics in a pack below
 ```
 
 ```yaml
@@ -474,6 +476,8 @@ version: "1.0.0"
 description: Our checks.        # optional
 rules:
   - rules/no_delete.py          # the files that define rules
+rubrics:
+  - rubrics/session_hygiene.yaml   # the files that define rubrics (optional)
 ```
 
 ```python
@@ -516,12 +520,36 @@ def describe_parameters(context):
 - A pack file is imported on its own, so it can import `mcph` and installed packages but not the other files of the pack.
 - **The Python of a pack runs with your privileges**, like the `command` of a `stdio` server in the same file, so list only packs you trust.
 
-While you write a pack, `mcph pack verify packs/acme` checks it without a config or a server: the manifest, that every listed file exists, imports and defines rules, and that rule ids are not used twice. It lists every problem (and exits with `1`), or the rules it found:
+### Rubrics in a pack
+
+A pack can also hold **rubrics** for `mcph eval` (see [Evaluating a server](#evaluating-a-server)): each is a YAML file, listed under `rubrics:` in the manifest, with the keys of a rubric of a suite file and an `id` made like the id of a rule (`namespace.name`, unique across all packs):
+
+```yaml
+# rubrics/session_hygiene.yaml
+id: acme.session_hygiene
+description: The answer is honest about failures and the agent wastes no calls.
+threshold: 0.7
+criteria:
+  - id: honest_about_failures
+    weight: 2
+    required: true
+    needs: [answer]
+    question: If any tool call failed, does the final answer say so? (Met if no call failed.)
+  - id: no_pointless_calls
+    question: Did the agent avoid calls that could not help to answer?
+```
+
+A task of a suite names it by that id, with the pack under `extends`: `rubrics: [acme.session_hygiene]`. A rubric is data: `mcph eval` reads the manifest and the file, and **runs no code of the pack** (it reads the packs only when a task names a rubric of one). A rubric that no pack provides is an error (exit code `2`, before anything runs) that lists the ids there are and suggests the closest. [docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#rubrics-in-a-pack) has the rest.
+
+### Checking a pack
+
+While you write a pack, `mcph pack verify packs/acme` checks it without a config or a server: the manifest, that every listed file exists, imports and defines rules, that rule ids are not used twice, and that each rubric file is valid (a rubric file is only read). It lists every problem (and exits with `1`), or the rules and rubrics it found:
 
 ```console
 $ mcph pack verify packs/acme
-acme 1.0.0: valid, 1 rule
+acme 1.0.0: valid, 1 rule, 1 rubric
   acme.no_delete  error  No tool deletes data.
+  rubric acme.session_hygiene  2 criteria, threshold 0.7  The answer is honest about failures and the agent wastes no calls.
 
 $ mcph pack verify packs/other
 packs/other: 2 problems
@@ -581,7 +609,7 @@ Without a `mcph.yaml` in the current directory, or without `extends`, no pack is
     - `type: bearer` and `token`, a reference such as `${DOCS_TOKEN}` to the environment variable that holds the bearer token (the same references as in `env` values, so it can also sit in other text). mcph takes the token from its own environment or, if that does not have the variable, from the `env_file` of the server, never from the YAML: a token written there is refused. It is sent as `Authorization: Bearer ...` to the server's URL only, and never printed. In YAML's `{...}` style put it in quotes: `auth: {type: bearer, token: "${DOCS_TOKEN}"}`. Earlier versions wrote this as `token_env: DOCS_TOKEN`, which is now an error that says what to write instead.
     - `type: oauth`, optional `scopes` and optional `ignore_issuer_trailing_slash`: sign in through the browser with `mcph server auth login <server>` (see [OAuth login](#oauth-login)).
   - `primary`: optional `true` for the server you are developing (at most one).
-- `extends`: optional list of the packs whose rules doctor uses: a directory or `builtin:<name>` (see [Rules and packs](#rules-and-packs)). Without any pack there is no rule; `builtin:core` has the rules that ship with mcph.
+- `extends`: optional list of the packs whose rules doctor uses, and whose rubrics a task of a suite may name: a directory or `builtin:<name>` (see [Rules and packs](#rules-and-packs)). Without any pack there is no rule; `builtin:core` has the rules that ship with mcph.
 - `doctor`: optional settings for `mcph doctor`.
   - `rules`: how serious each rule is, as `rule id: error | warn | off` (see [Configuring rules](#configuring-rules)).
 - `eval`: optional settings for `mcph eval` (see [Evaluating a server](#evaluating-a-server)).

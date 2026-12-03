@@ -17,7 +17,7 @@ from trace_builders import (
 )
 from trace_scenarios import S2C
 
-from result_builders import record
+from result_builders import NOTES, ORDER_HANDLING, record
 
 from mcph.eval import (
     SESSION_CHECKS,
@@ -26,6 +26,7 @@ from mcph.eval import (
     CheckSettings,
     EvalError,
     ExpectedArgs,
+    ResolvedRubric,
     Subject,
     Task,
     Verdict,
@@ -1063,6 +1064,39 @@ def test_a_rubric_of_a_task_is_a_check_that_is_off_with_no_judge_and_comes_after
     assert [r.verdict for r in off] == [Verdict.OFF, Verdict.OFF]
     assert {r.reason for r in off} == {"not judged: --no-judge"}
     assert all(r.score is None and r.criteria == () and r.problems == () for r in off)
+
+
+def test_a_rubric_that_is_off_says_which_rubric_it_is_and_of_which_pack(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+    found = {
+        "order-handling": ResolvedRubric.of(ORDER_HANDLING),
+        "acme.notes": ResolvedRubric.of(NOTES, pack="acme", pack_version="1.2.0"),
+    }
+
+    checks = run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling", "acme.notes"]), no_judge=True, rubrics=found)
+
+    of_the_file, of_a_pack = checks[-2:]
+    assert (of_the_file.id, of_the_file.rubric) == ("rubric.order-handling", found["order-handling"].origin)
+    assert (of_a_pack.id, of_a_pack.rubric) == ("rubric.acme.notes", found["acme.notes"].origin)
+    assert (of_the_file.rubric.pack, of_a_pack.rubric.pack, of_a_pack.rubric.pack_version) == (None, "acme", "1.2.0")
+    assert of_the_file.rubric.hash != of_a_pack.rubric.hash  # two different rubrics
+
+
+def test_a_rubric_that_was_not_found_has_no_origin_but_is_off_all_the_same(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+
+    (check,) = run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling"]), no_judge=True)[-1:]
+
+    assert (check.id, check.verdict, check.rubric) == ("rubric.order-handling", Verdict.OFF, None)
+
+
+def test_the_rubrics_that_were_found_are_not_told_apart_by_what_the_task_does_not_name(tmp_path):
+    subject = subject_of(tmp_path, *order_tools())
+    found = {"other": ResolvedRubric.of(NOTES), "order-handling": ResolvedRubric.of(ORDER_HANDLING)}
+
+    checks = run_checks(subject, CheckSettings(), task_of(rubrics=["order-handling"]), no_judge=True, rubrics=found)
+
+    assert [c.id for c in checks if c.id.startswith("rubric.")] == ["rubric.order-handling"]
 
 
 def test_a_task_without_rubrics_has_no_rubric_check_and_no_judge_changes_nothing(tmp_path):

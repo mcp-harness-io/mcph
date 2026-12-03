@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from fnmatch import fnmatchcase
@@ -23,6 +23,7 @@ from jsonschema import validators
 from jsonschema.exceptions import best_match
 
 from mcph.eval.record import RunRecord
+from mcph.eval.rubric import ResolvedRubric, RubricOrigin
 from mcph.eval.suite import CheckSettings, EvalError, Task
 from mcph.trace import Analysis, Call
 from mcph.trace.text import (
@@ -92,6 +93,9 @@ class CheckResult:
     """For a rubric: the share of the weight that had to be met, if it asked for one."""
     criteria: tuple[CriterionResult, ...] = ()
     """For a rubric that was answered: how each of its criteria ended."""
+    rubric: RubricOrigin | None = None
+    """For a rubric: which rubric it is the result of (its hash, and its pack when it is a pack's), also when it was
+    left off with ``--no-judge``."""
 
 
 class SkipCheck(Exception):
@@ -441,14 +445,20 @@ def require_judge(places: Iterable[tuple[str | None, Task]]) -> None:
 
 
 def run_checks(
-    subject: Subject, settings: CheckSettings, task: Task | None = None, *, no_judge: bool = False
+    subject: Subject,
+    settings: CheckSettings,
+    task: Task | None = None,
+    *,
+    no_judge: bool = False,
+    rubrics: Mapping[str, ResolvedRubric] | None = None,
 ) -> list[CheckResult]:
     """Hold a trace against the checks: first ``agent_finished`` when the agent was run for it, then
     those of the ``task``, then the session checks, then the rubrics of the task.
 
     A task check the task does not ask for is not listed; a session check that the settings switch
     off is listed as off. A rubric is off with ``no_judge``; without it, a task that names a rubric
-    is refused (:func:`require_judge`).
+    is refused (:func:`require_judge`). ``rubrics`` has the rubrics that the task names, found
+    (``Suite.rubrics_of``): a rubric's check says which one it is the result of.
     """
     results: list[CheckResult] = []
     if subject.run is not None:
@@ -466,7 +476,13 @@ def run_checks(
     if task is not None and task.rubrics:
         if not no_judge:
             require_judge([(None, task)])
-        results += [CheckResult(rubric_id(name), Verdict.OFF, reason=NO_JUDGE) for name in task.rubrics]
+        found = rubrics or {}
+        results += [
+            CheckResult(
+                rubric_id(name), Verdict.OFF, reason=NO_JUDGE, rubric=found[name].origin if name in found else None
+            )
+            for name in task.rubrics
+        ]
     return results
 
 

@@ -7,6 +7,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from pack_builders import HYGIENE, TONE
 
 pytestmark = pytest.mark.e2e
 
@@ -258,3 +259,70 @@ def test_the_pack_commands_work_from_the_installed_console_script(project, write
     assert "acme 1.0.0: valid, 1 rule" in verified.stdout
     assert listed.returncode == 0, listed.stdout + listed.stderr
     assert "core 1.0.0 (builtin:core)" in listed.stdout and "acme 1.0.0 (./packs/acme)" in listed.stdout
+
+
+# --- the rubrics of a pack ----------------------------------------------------------------------
+
+
+def add_rubrics(pack: Path, **files: str) -> None:
+    """Give the pack rubric files (``rubrics/<name>.yaml``) and list them in its manifest."""
+    (pack / "rubrics").mkdir(exist_ok=True)
+    for name, text in files.items():
+        (pack / "rubrics" / f"{name}.yaml").write_text(text)
+    listed = "".join(f"  - rubrics/{name}.yaml\n" for name in files)
+    with (pack / "mcph-pack.yaml").open("a") as manifest:
+        manifest.write(f"rubrics:\n{listed}")
+
+
+def test_an_author_adds_rubrics_to_a_pack_and_sees_them_verified_and_listed(project, write_pack):
+    pack = write_pack()
+    add_rubrics(pack, hygiene=HYGIENE, tone=TONE)
+    project.write_config(project.demo_server("orders"), extends=["./packs/acme"])
+
+    verified = project.mcph("pack", "verify", str(pack))
+    listed = project.mcph("pack", "list")
+
+    assert verified.exit_code == 0, verified.output
+    assert verified.output.splitlines() == [
+        "acme 1.0.0: valid, 1 rule, 2 rubrics",
+        "  acme.no_delete  warn   No tool deletes data.",
+        "  rubric acme.session_hygiene  2 criteria, threshold 0.7  The answer is honest about failures and the agent wastes no calls.",
+        "  rubric acme.tone             1 criterion, no threshold",
+    ]
+    assert listed.exit_code == 0, listed.output
+    assert listed.output.splitlines()[2:] == [
+        "acme 1.0.0 (./packs/acme)",
+        "  acme.no_delete",
+        "  rubric acme.session_hygiene",
+        "  rubric acme.tone",
+    ]
+
+
+def test_a_pack_with_rubrics_still_works_for_doctor_which_has_no_use_for_them(project, write_pack):
+    add_rubrics(write_pack(), hygiene=HYGIENE)
+    project.write_config(project.demo_server("orders", tools="get_order,delete_order"), extends=["./packs/acme"])
+
+    result = project.doctor()
+
+    assert result.exit_code == 0, result.output
+    assert "  WARN   acme.no_delete: delete_order deletes data" in result.output
+    assert "acme.session_hygiene" not in result.output
+
+
+def test_a_broken_rubric_file_is_found_by_verify_and_by_the_listing_and_fixing_it_makes_both_work(project, write_pack):
+    pack = write_pack()
+    add_rubrics(pack, hygiene="id: acme.session_hygiene\ncriteria:\n  - {id: honest, question: q, weight: -1}\n")
+    project.write_config(project.demo_server("orders"), extends=["./packs/acme"])
+
+    verified = project.mcph("pack", "verify", str(pack))
+    listed = project.mcph("pack", "list")
+
+    assert verified.exit_code == 1, verified.output
+    assert verified.output.splitlines()[0] == f"{pack}: 1 problem"
+    assert "  criteria[0].weight: must be a number, 0 or more" in verified.output
+    assert listed.exit_code == 2, listed.output
+    assert "Error: invalid rubric file " in listed.output
+
+    (pack / "rubrics" / "hygiene.yaml").write_text(HYGIENE)
+    assert project.mcph("pack", "verify", str(pack)).exit_code == 0
+    assert "  rubric acme.session_hygiene" in project.mcph("pack", "list").output

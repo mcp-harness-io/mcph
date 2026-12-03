@@ -8,15 +8,19 @@ from pathlib import Path
 
 from mcph.extensions.loading import ADD_A_PACK
 from mcph.extensions.registry import LoadedPack, PackReport
+from mcph.extensions.rubrics import PackRubric
 
 
-def format_packs(packs: Iterable[LoadedPack], *, config_path: Path | None) -> str:
-    """Render the loaded packs: name, version, source, description and rule ids.
+def format_packs(
+    packs: Iterable[LoadedPack], *, config_path: Path | None, rubrics: Iterable[PackRubric] = ()
+) -> str:
+    """Render the loaded packs: name, version, source, description, rule ids and the ids of their rubrics.
 
     ``config_path`` is the config the packs were named in, or ``None`` if there is
-    none.
+    none. ``rubrics`` are the rubrics of the packs, each listed under its pack.
     """
     packs = list(packs)
+    rubrics = list(rubrics)
     if config_path is not None:
         source = f"from {config_path}"
     else:
@@ -28,7 +32,9 @@ def format_packs(packs: Iterable[LoadedPack], *, config_path: Path | None) -> st
         if manifest.description:
             lines.append(f"  {manifest.description}")
         lines.extend(f"  {rule.id}" for rule in pack.rules)
-        if not pack.rules:
+        own = [rubric for rubric in rubrics if rubric.pack == manifest.name]
+        lines.extend(f"  rubric {rubric.id}" for rubric in own)
+        if not pack.rules and not own:
             lines.append("  (no rules)")
     if not packs:
         lines.extend(["", f"No packs are loaded: {ADD_A_PACK}."])
@@ -36,7 +42,7 @@ def format_packs(packs: Iterable[LoadedPack], *, config_path: Path | None) -> st
 
 
 def format_verification(report: PackReport, *, path: str) -> str:
-    """Render what checking the pack at ``path`` found: its problems, or its rules."""
+    """Render what checking the pack at ``path`` found: its problems, or its rules and rubrics."""
     if report.problems:
         lines = [f"{path}: {_plural(len(report.problems), 'problem')}"]
         lines.extend(textwrap.indent(problem, "  ") for problem in report.problems)
@@ -45,13 +51,29 @@ def format_verification(report: PackReport, *, path: str) -> str:
     pack = report.pack
     assert pack is not None  # a pack without problems has a manifest
     manifest = pack.manifest
-    lines = [f"{manifest.name} {manifest.version}: valid, {_plural(len(pack.rules), 'rule')}"]
+    counts = _plural(len(pack.rules), "rule")
+    if report.rubrics:
+        counts += f", {_plural(len(report.rubrics), 'rubric')}"
+    lines = [f"{manifest.name} {manifest.version}: valid, {counts}"]
     width = max((len(rule.id) for rule in pack.rules), default=0)
     lines.extend(
         f"  {rule.id:<{width}}  {rule.severity.value:<5}  {rule.description}"
         for rule in pack.rules
     )
+    width = max((len(rubric.id) for rubric in report.rubrics), default=0)
+    for rubric in report.rubrics:
+        line = f"  rubric {rubric.id:<{width}}  {_describe(rubric)}"
+        lines.append(f"{line}  {rubric.rubric.description}" if rubric.rubric.description else line)
     return "\n".join(lines)
+
+
+def _describe(rubric: PackRubric) -> str:
+    """What a rubric asks, in a few words: its criteria, and the share of the weight that has to be met."""
+    count = len(rubric.rubric.criteria)
+    threshold = rubric.rubric.threshold
+    return (
+        f"{count} criterion" if count == 1 else f"{count} criteria"
+    ) + (f", threshold {threshold:g}" if threshold is not None else ", no threshold")
 
 
 def _plural(count: int, noun: str) -> str:

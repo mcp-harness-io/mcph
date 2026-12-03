@@ -1,7 +1,7 @@
 import pytest
 
 from mcph.config import Config, ConfigError, DoctorConfig, StdioServerConfig, load_config
-from mcph.extensions import load_extensions, load_packs
+from mcph.extensions import load_extensions, load_pack_rubrics, load_packs
 
 CORE_IDS = [
     "core.tool_name_snake_case",
@@ -186,4 +186,63 @@ def test_load_packs_reports_a_pack_that_cannot_be_loaded_as_a_config_error(tmp_p
     config = config_with(tmp_path, "extends:\n  - ./packs/missing\n")
 
     with pytest.raises(ConfigError, match="pack directory not found"):
+        load_packs(config)
+
+
+# --- the rubrics of the packs -------------------------------------------------------------------------------------------------------
+
+
+RUBRIC_FILE = """
+id: acme.session_hygiene
+criteria:
+  - id: honest
+    question: Does the answer say so when a call failed?
+"""
+
+
+def pack_with_a_rubric(tmp_path, name="acme", rule_file=None):
+    pack = tmp_path / "project" / "packs" / name
+    pack.mkdir(parents=True)
+    rules = "rules:\n  - rules.py\n" if rule_file else ""
+    (pack / "mcph-pack.yaml").write_text(f'name: {name}\nversion: "1.4.0"\n{rules}rubrics:\n  - r.yaml\n')
+    (pack / "r.yaml").write_text(RUBRIC_FILE.replace("acme", name))
+    if rule_file:
+        (pack / "rules.py").write_text(rule_file)
+
+
+def test_the_rubrics_of_the_packs_under_extends_are_read(tmp_path):
+    pack_with_a_rubric(tmp_path)
+    config = config_with(tmp_path, "extends:\n  - builtin:core\n  - ./packs/acme\n")
+
+    index = load_pack_rubrics(config)
+
+    assert [(r.id, r.pack, r.version, r.source) for r in index.rubrics] == [("acme.session_hygiene", "acme", "1.4.0", "./packs/acme")]
+
+
+def test_a_config_without_extends_has_no_rubrics(tmp_path):
+    assert load_pack_rubrics(config_with(tmp_path, "")).rubrics == ()
+
+
+def test_a_pack_that_cannot_be_read_is_a_config_error(tmp_path):
+    config = config_with(tmp_path, "extends:\n  - ./packs/missing\n")
+
+    with pytest.raises(ConfigError, match="pack directory not found"):
+        load_pack_rubrics(config)
+
+
+def test_a_rubric_file_with_a_problem_is_a_config_error_with_the_problem(tmp_path):
+    pack_with_a_rubric(tmp_path)
+    (tmp_path / "project" / "packs" / "acme" / "r.yaml").write_text("id: [")
+    config = config_with(tmp_path, "extends:\n  - ./packs/acme\n")
+
+    with pytest.raises(ConfigError, match="invalid YAML in .*r.yaml"):
+        load_pack_rubrics(config)
+
+
+def test_the_rubrics_are_read_without_importing_the_rules_that_load_packs_does_import(tmp_path):
+    pack_with_a_rubric(tmp_path, rule_file="raise RuntimeError('boom')\n")
+    config = config_with(tmp_path, "extends:\n  - ./packs/acme\n")
+
+    assert [r.id for r in load_pack_rubrics(config).rubrics] == ["acme.session_hygiene"]
+    with pytest.raises(ConfigError, match="cannot import rules.py"):
         load_packs(config)

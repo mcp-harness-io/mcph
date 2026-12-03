@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,9 @@ from mcph.eval.claude import ClaudeOutput, claude_command
 from mcph.eval.codex import CodexOutput, codex_command, toml_value
 from mcph.eval.config import GATEWAY, SuiteConfig
 from mcph.eval.outcome import Repetition
+from mcph.eval.packs import pack_rubrics
 from mcph.eval.record import RunRecord
+from mcph.eval.rubric import ResolvedRubric
 from mcph.eval.run import TraceResult, check_subject
 from mcph.eval.runner import PLACEHOLDERS, Runner
 from mcph.eval.suite import EvalError, Suite, SuiteFile, Task, load_suite
@@ -116,6 +118,8 @@ class Run:
     """The command with the placeholders still in it."""
     repetition: Repetition
     """Which of the runs of the task in the cell this is."""
+    rubrics: Mapping[str, ResolvedRubric] = field(default_factory=dict, hash=False)
+    """The rubrics that the task names, found: by the name the task gives each."""
 
 
 @dataclass(frozen=True)
@@ -162,11 +166,12 @@ def plan_run(
 
     ``runners``, ``models`` and ``targets`` replace the axes of the matrix of every suite, and ``repeat``
     the number of times that every task is run, whatever the task and its suite say (otherwise a task is
-    run as often as it says itself, or as its suite does). A task that names rubrics is refused, unless
-    ``no_judge`` leaves them off. Raises :class:`EvalError` when a suite file cannot be read, there is
-    nothing to run, a task has no prompt or needs a judge, a runner cannot work (its program is not on
-    this machine, or it wants a model that nothing gives it), or a target cannot be had. Nothing has been
-    started then.
+    run as often as it says itself, or as its suite does). The rubrics that a task names are found (those
+    of a pack in the packs under ``extends``, which are read only when a task names one), and then a task
+    that names rubrics is refused, unless ``no_judge`` leaves them off. Raises :class:`EvalError` when a
+    suite file cannot be read, there is nothing to run, a task has no prompt, names a rubric that is not
+    to be found or needs a judge, a runner cannot work (its program is not on this machine, or it wants a
+    model that nothing gives it), or a target cannot be had. Nothing has been started then.
     """
     servers = [server.name for server in config.servers]
     planned: list[tuple[SuiteFile, list[Cell], SuiteConfig]] = []
@@ -184,6 +189,10 @@ def plan_run(
         raise EvalError(f"{names} {has} no tasks to run")
     if without := [f"{name}:{task.id}" for name, tasks in tasks_of.items() for task in tasks if task.prompt is None]:
         raise EvalError(f"there is nothing to ask the agent: the task {', '.join(without)} has no `prompt`")
+    packs = pack_rubrics(config, (task for tasks in tasks_of.values() for task in tasks))
+    rubrics_of = {
+        (suite.name, task.id): suite.suite.rubrics_of(task, packs) for suite, _, _ in planned for task in tasks_of[suite.name]
+    }
     if not no_judge:
         require_judge((name, task) for name, tasks in tasks_of.items() for task in tasks)
     cells_to_run = [cell for suite, cells, _ in planned if tasks_of[suite.name] for cell in cells]
@@ -195,7 +204,10 @@ def plan_run(
             for task in tasks_of[suite.name]:
                 times = repeat or task.repeat or entry.repeat
                 required = entry.pass_rate if task.pass_rate is None else task.pass_rate
-                runs += [Run(cell, suite, task, commands[cell], Repetition(index, times, required)) for index in range(1, times + 1)]
+                runs += [
+                    Run(cell, suite, task, commands[cell], Repetition(index, times, required), rubrics_of[(suite.name, task.id)])
+                    for index in range(1, times + 1)
+                ]
     return Plan(tuple(runs), needed, no_judge)
 
 
@@ -345,6 +357,7 @@ async def _run_task(config: Config, run: Run, target: Target, trace: Path, no_ju
         cell=run.cell,
         repetition=run.repetition,
         no_judge=no_judge,
+        rubrics=run.rubrics,
     )
 
 

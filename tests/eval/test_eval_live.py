@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pack_builders import HYGIENE, TONE, write_pack
 
 from mcph.config import Config, load_config
-from mcph.eval import EvalError, Suite, Task, Verdict
+from mcph.eval import EvalError, Suite, Task, Verdict, rubric_hash
 from mcph.eval import live
 from mcph.eval.agent import Finished, TextOutput
 from mcph.eval.claude import ClaudeOutput
@@ -886,6 +887,129 @@ def test_the_rubrics_of_a_run_are_listed_as_off_when_there_is_no_judge(tmp_path,
 
     last = result.checks[-1]
     assert (last.id, last.verdict, last.reason) == ("rubric.r", Verdict.OFF, "not judged: --no-judge")
+
+
+def extended(tmp_path, *sources: str, **suites: dict) -> Config:
+    """``config_of`` for a config that extends these packs too (a relative one is taken from the directory of mcph.yaml)."""
+    config = config_of(tmp_path, **suites)
+    data = yaml.safe_load(config.path.read_text())
+    data["extends"] = list(sources)
+    config.path.write_text(yaml.safe_dump(data))
+    return load_config(config.path)
+
+
+def hygiene_suite(**fields) -> dict:
+    """A suite with one task that names a rubric of the file and one of the pack ``acme``, and one that names none."""
+    return {
+        "runners": {"a": COMMAND},
+        "rubrics": {"r": RUBRIC},
+        "tasks": [task_with("scored", rubrics=["r", "acme.session_hygiene"]), task_with("plain")],
+        **fields,
+    }
+
+
+def test_the_rubrics_of_a_pack_that_a_task_names_are_found_when_the_plan_is_made(tmp_path, agent_on_path):
+    write_pack(tmp_path / "packs" / "acme", version="1.2.0", rubrics={"hygiene.yaml": HYGIENE, "tone.yaml": TONE})
+    config = extended(tmp_path, "./packs/acme", s=hygiene_suite())
+
+    plan = plan_of(config, no_judge=True)
+
+    scored, plain = plan.runs
+    assert list(scored.rubrics) == ["r", "acme.session_hygiene"]  # what the task names, and no more
+    assert scored.rubrics["r"].origin.pack is None and scored.rubrics["r"].origin.hash == rubric_hash(scored.rubrics["r"].rubric)
+    hygiene = scored.rubrics["acme.session_hygiene"]
+    assert (hygiene.origin.pack, hygiene.origin.pack_version) == ("acme", "1.2.0")
+    assert hygiene.rubric.threshold == 0.7 and hygiene.origin.hash == rubric_hash(hygiene.rubric)
+    assert plain.rubrics == {}
+
+
+def test_every_run_of_a_task_has_the_rubrics_of_the_task(tmp_path, agent_on_path):
+    write_pack(tmp_path / "packs" / "acme", rubrics={"hygiene.yaml": HYGIENE})
+    config = extended(tmp_path, "./packs/acme", s=hygiene_suite())
+
+    runs = [run for run in plan_of(config, no_judge=True, repeat=3, task_id="scored").runs]
+
+    assert len(runs) == 3
+    assert all(list(run.rubrics) == ["r", "acme.session_hygiene"] for run in runs)
+    assert runs[0].rubrics == runs[1].rubrics == runs[2].rubrics
+
+
+def test_each_suite_finds_the_rubrics_in_the_packs_of_the_config_and_its_own_file(tmp_path, agent_on_path):
+    write_pack(tmp_path / "packs" / "acme", rubrics={"hygiene.yaml": HYGIENE})
+    write_pack(tmp_path / "packs" / "other", name="other", rubrics={"tone.yaml": TONE.replace("acme.tone", "other.tone")})
+    config = extended(
+        tmp_path,
+        "./packs/acme",
+        "./packs/other",
+        one={"runners": {"a": COMMAND}, "tasks": [task_with("a", rubrics=["acme.session_hygiene"])]},
+        two={"runners": {"a": COMMAND}, "rubrics": {"r": RUBRIC}, "tasks": [task_with("b", rubrics=["other.tone", "r"])]},
+    )
+
+    one, two = plan_of(config, no_judge=True).runs
+
+    assert [list(run.rubrics) for run in (one, two)] == [["acme.session_hygiene"], ["other.tone", "r"]]
+    assert two.rubrics["other.tone"].origin.pack == "other" and two.rubrics["r"].origin.pack is None
+
+
+def test_a_rubric_of_a_pack_that_no_pack_provides_is_an_error_that_comes_before_the_runners_are_looked_at(tmp_path):
+    # no `agent` on the path: the plan stops at the rubric, before it asks for the program of the runner
+    write_pack(tmp_path / "packs" / "acme", rubrics={"tone.yaml": TONE})
+    config = extended(tmp_path, "./packs/acme", s=hygiene_suite())
+
+    with pytest.raises(EvalError) as caught:
+        plan_of(config, no_judge=True)
+
+    assert str(caught.value) == (
+        "the task 'scored' is scored by the rubric 'acme.session_hygiene', which no pack under `extends` provides "
+        "(the rubrics of the packs are: acme.tone). To use the rubric of another pack, add the pack to `extends` in mcph.yaml."
+    )
+
+
+def test_the_rubric_that_is_not_found_is_told_before_the_need_for_a_judge(tmp_path):
+    config = extended(tmp_path, s=hygiene_suite())  # no pack, and no --no-judge either
+
+    with pytest.raises(EvalError, match=r"which no pack under `extends` provides \(no pack has a rubric\)"):
+        plan_of(config)
+
+
+def test_a_rubric_of_a_pack_that_is_found_still_needs_a_judge(tmp_path):
+    write_pack(tmp_path / "packs" / "acme", rubrics={"hygiene.yaml": HYGIENE})
+    config = extended(tmp_path, "./packs/acme", s=hygiene_suite())
+
+    with pytest.raises(EvalError, match=r"there is none: s:scored \(r, acme.session_hygiene\)\. Run with --no-judge"):
+        plan_of(config)
+
+
+def test_the_packs_are_read_only_for_a_task_that_is_run(tmp_path, agent_on_path):
+    config = extended(tmp_path, "./packs/that-is-not-there", s=hygiene_suite())  # reading it would be an error
+
+    assert [run.task.id for run in plan_of(config, task_id="plain").runs] == ["plain"]
+    with pytest.raises(EvalError, match="pack directory not found"):
+        plan_of(config, task_id="scored", no_judge=True)
+
+
+def test_a_config_whose_packs_no_task_names_a_rubric_of_is_planned_as_before(tmp_path, agent_on_path):
+    config = extended(tmp_path, "./packs/that-is-not-there", s={"runners": {"a": COMMAND}, "tasks": tasks("x")})
+
+    (run,) = plan_of(config).runs
+
+    assert run.rubrics == {}
+
+
+def test_the_rubrics_of_a_pack_are_listed_as_off_with_the_pack_they_are_of_when_there_is_no_judge(tmp_path, monkeypatch):
+    Stub(monkeypatch)
+    write_pack(tmp_path / "packs" / "acme", version="1.2.0", rubrics={"hygiene.yaml": HYGIENE})
+    config = extended(tmp_path, "./packs/acme", s=hygiene_suite())
+    monkeypatch.setattr(live.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(live, "TRACE_PATIENCE", 0.2)
+    plan = plan_of(config, no_judge=True, task_id="scored")
+
+    (result,) = live.run_plan(config, plan)
+
+    of_the_file, of_a_pack = result.checks[-2:]
+    assert [(c.id, c.verdict) for c in (of_the_file, of_a_pack)] == [("rubric.r", Verdict.OFF), ("rubric.acme.session_hygiene", Verdict.OFF)]
+    assert of_the_file.rubric.pack is None and of_the_file.rubric.hash == rubric_hash(plan.runs[0].rubrics["r"].rubric)
+    assert (of_a_pack.rubric.pack, of_a_pack.rubric.pack_version) == ("acme", "1.2.0")
 
 
 # --- one run, with the agent stubbed ----------------------------------------------------------------------------------------------------

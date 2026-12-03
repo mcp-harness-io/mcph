@@ -3,7 +3,8 @@
 ``suite`` reads the YAML files that say which checks to apply and what a task expects, ``checks`` has the
 checks and runs them on what ``mcph.trace.analyze`` made of a trace, ``run`` does it for traces on disk,
 and ``report`` writes the result as text. A suite file may also have rubrics, weighted yes/no criteria for a
-judge to answer (``rubric``), which ``score`` turns into a score and a check.
+judge to answer (``rubric``), which ``score`` turns into a score and a check; a pack may provide rubrics too,
+which ``packs`` finds for the tasks that name them.
 
 How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.yaml``: ``config`` (the runners,
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
@@ -34,6 +35,7 @@ from mcph.eval.json_report import (
     CheckEntry,
     Counts,
     CriterionEntry,
+    RubricEntry,
     RunEntry,
     RunReport,
     Summary,
@@ -50,7 +52,7 @@ from mcph.eval.output import write_file
 from mcph.eval.record import RunRecord
 from mcph.eval.report import format_prompt_result, format_results
 from mcph.eval.run import TraceResult, check_traces
-from mcph.eval.rubric import Criterion, Need, Rubric
+from mcph.eval.rubric import Criterion, Need, ResolvedRubric, Rubric, RubricOrigin, rubric_hash
 from mcph.eval.runner import Runner
 from mcph.eval.score import Judgment, missing_material, score_rubric
 from mcph.eval.suite import (
@@ -90,7 +92,10 @@ __all__ = [
     "Outcome",
     "OutcomeDiff",
     "Repetition",
+    "ResolvedRubric",
     "Rubric",
+    "RubricEntry",
+    "RubricOrigin",
     "RunEntry",
     "RunRecord",
     "RunReport",
@@ -120,6 +125,7 @@ __all__ = [
     "read_run_report",
     "report_json_schema",
     "report_results",
+    "rubric_hash",
     "run_failed",
     "outcomes",
     "run_checks",

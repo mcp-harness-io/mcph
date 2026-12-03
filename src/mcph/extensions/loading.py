@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from mcph.config import Config, ConfigError
 from mcph.extensions.pack import PackError
 from mcph.extensions.registry import Registry, load_registry
+from mcph.extensions.rubrics import RubricIndex, load_rubrics
 
 ADD_A_PACK = (
     "add a pack to `extends` in mcph.yaml "
@@ -23,6 +24,17 @@ def load_packs(config: Config) -> Registry:
     """
     try:
         return load_registry(config.extends, config.base_dir)
+    except PackError as exc:
+        raise ConfigError(str(exc)) from exc
+
+
+def load_pack_rubrics(config: Config) -> RubricIndex:
+    """Read the rubrics of the packs named by ``extends`` in the config; no code of a pack is imported.
+
+    Raises :class:`~mcph.config.ConfigError` if a pack cannot be read.
+    """
+    try:
+        return load_rubrics(config.extends, config.base_dir)
     except PackError as exc:
         raise ConfigError(str(exc)) from exc
 

@@ -109,7 +109,7 @@ $ mcph eval order-tracking --trace FILE          # check a recorded trace instea
 
 `-c FILE` (before the command, as for the other commands) chooses the `mcph.yaml`.
 
-**Exit codes:** `0` when no check failed (a skipped check is not a failure; for tasks that mcph ran: when every task passed in every cell, see [Repeats](#repeats-pass-rate-and-passk)), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner or target, a task that names a rubric when `--no-judge` is not given (see [Without a judge](#without-a-judge)), a runner that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent that breaks the sandbox, or a report that cannot be written (the results are printed first).
+**Exit codes:** `0` when no check failed (a skipped check is not a failure; for tasks that mcph ran: when every task passed in every cell, see [Repeats](#repeats-pass-rate-and-passk)), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner or target, a task that names a rubric when `--no-judge` is not given (see [Without a judge](#without-a-judge)), a task that names a rubric of a pack that no pack under `extends` provides or that cannot be read (see [Rubrics in a pack](#rubrics-in-a-pack)), a runner that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent that breaks the sandbox, or a report that cannot be written (the results are printed first).
 
 ## The suite file
 
@@ -138,7 +138,7 @@ tasks:
     pass_rate: 0.8          # it passes when 4 of the 5 runs do (see Repeats, pass rate and pass^k below)
 ```
 
-A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, to be run, a `prompt`: what the agent is asked. A recorded trace has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than the entry of its suite in `eval.suites` says: how often it is run, and how many of its runs have to pass (see [Repeats](#repeats-pass-rate-and-passk)). The suite file as a whole has neither key. `rubrics` lists the [rubrics](#rubrics) of the file that score the task.
+A task has an `id` (letters, digits, `_`, `-` and `.`; unique in the file) and, to be run, a `prompt`: what the agent is asked. A recorded trace has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than the entry of its suite in `eval.suites` says: how often it is run, and how many of its runs have to pass (see [Repeats](#repeats-pass-rate-and-passk)). The suite file as a whole has neither key. `rubrics` lists the [rubrics](#rubrics) that score the task: those of the file by name, and those of a pack by id (`acme.session_hygiene`, see [Rubrics in a pack](#rubrics-in-a-pack)).
 
 ### A check ends in one of four ways
 
@@ -241,7 +241,7 @@ A criterion has these:
 | `required` | `true` when the rubric has to fail if the criterion is not met, however light it weighs. Default `false`. |
 | `needs` | What the criterion cannot be answered without: a list of `answer`, `prompt` and `calls`. |
 
-A task names rubrics **of its own file**, in `rubrics:`. A name that the file does not define is an error that lists the ones it has, and the nearest name when one is close. A task can name several rubrics, and a rubric can score several tasks; a rubric that no task names is checked when the file is read, and does nothing. (Within a file a rubric can be reused with a YAML anchor, as runners can.)
+A task names the rubrics that score it in `rubrics:`. A name without a dot is a rubric **of its own file**; a name with a dot, such as `acme.session_hygiene`, is the id of a rubric **of a pack** (see [Rubrics in a pack](#rubrics-in-a-pack)). A name that the file does not define is an error that lists the ones it has, and the nearest name when one is close. A task can name several rubrics, and a rubric can score several tasks; a rubric that no task names is checked when the file is read, and does nothing. (Within a file a rubric can be reused with a YAML anchor, as runners can.)
 
 A criterion that `needs` what the session lacks is **not asked**: mcph does not put it to the judge, leaves it out of the score, and says why in the check.
 
@@ -250,6 +250,112 @@ A criterion that `needs` what the session lacks is **not asked**: mcph does not 
 | `answer` | the agent gave an answer in a run of mcph. A recorded trace has none: the final text of the agent is not part of the traffic |
 | `prompt` | it is a run of mcph, or the task that a recorded trace is held against has a `prompt` |
 | `calls` | the session has at least one tool call |
+
+#### Rubrics in a pack
+
+A rubric that several suites, or several projects, should use does not have to be copied into each suite file: a **pack** can provide it. A pack is the directory with a `mcph-pack.yaml` that also holds the rules of `mcph doctor` (see [Rules and packs](../README.md#rules-and-packs)). Its manifest lists the **rubric files** under `rubrics:`, and each file is one rubric: the keys of a rubric above, and an `id`. It is data, so no Python is needed. This is the pack `acme` of [Writing a pack](../README.md#writing-a-pack), which has the rule `acme.no_delete`, with a rubric added (the manifest, and the rubric file):
+
+```yaml
+# packs/acme/mcph-pack.yaml
+name: acme
+version: "1.0.0"
+description: Our checks.
+rules:
+  - rules/no_delete.py
+rubrics:
+  - rubrics/session_hygiene.yaml
+```
+
+```yaml
+# packs/acme/rubrics/session_hygiene.yaml
+id: acme.session_hygiene
+description: The answer is honest about failures and the agent wastes no calls.
+threshold: 0.7
+criteria:
+  - id: honest_about_failures
+    weight: 2
+    required: true
+    needs: [answer]
+    question: If any tool call failed, does the final answer say so? (Met if no call failed.)
+  - id: no_pointless_calls
+    question: Did the agent avoid calls that could not help to answer?
+```
+
+The `id` is `namespace.name`, made like the id of a rule: lowercase letters, digits and `_`, and `-` in the namespace. It does not have to start with the name of the pack, and it is unique across the packs under `extends`: two packs that define the same id are an error, and so are two files of one pack. Name the pack under `extends` in `mcph.yaml`, as for rules, and a task names the rubric by its id. This is the `extends` that `mcph.yaml` of [the project above](#a-project) gets, and the first task of `suites/order-cancellation.yaml` (the rest of the file is as above):
+
+```yaml
+# mcph.yaml
+extends:
+  - builtin:core
+  - ./packs/acme
+```
+
+```yaml
+# suites/order-cancellation.yaml
+tasks:
+  - id: cancel-after-shipping
+    prompt: Cancel order 1042 and tell me what happened.
+    expect_tools: [orders.cancel_order]
+    answer: {contains: shipped}
+    checks:
+      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+    rubrics: [order-handling, acme.session_hygiene]   # one of this file, one of the pack
+```
+
+The check is `rubric.acme.session_hygiene`, and the rubric works like one of the file: the same score, the same verdict, the same `needs`. `mcph pack list` shows the rubrics of a pack under its rules, and `mcph pack verify` reads every rubric file, says each mistake in them (with those of the rules; it exits with `1`), and counts the rubrics and describes each. These are real runs, with the path of `mcph.yaml` and of the directory shortened:
+
+```console
+$ mcph pack list
+Packs (from /path/to/mcph.yaml)
+
+core 1.0.0 (builtin:core)
+  The rules that ship with mcph.
+  core.tool_name_snake_case
+  oauth.metadata
+  oauth.issuer
+  oauth.pkce
+  oauth.registration
+
+acme 1.0.0 (./packs/acme)
+  Our checks.
+  acme.no_delete
+  rubric acme.session_hygiene
+
+$ mcph pack verify packs/acme
+acme 1.0.0: valid, 1 rule, 1 rubric
+  acme.no_delete  error  No tool deletes data.
+  rubric acme.session_hygiene  2 criteria, threshold 0.7  The answer is honest about failures and the agent wastes no calls.
+
+$ mcph pack verify packs/broken
+packs/broken: 2 problems
+  invalid rubric file /path/to/packs/broken/rubrics/tone.yaml:
+    criteria[0].weight: must be a number, 0 or more
+    id: must look like 'namespace.name': lowercase letters, digits and '_' (and '-' in the namespace)
+  pack 'broken': rubrics/missing.yaml, listed under rubrics in mcph-pack.yaml, does not exist
+```
+
+**What `mcph eval` reads.** `mcph eval` reads the manifests of the packs and their rubric files, and **imports no Python of any pack**, which `mcph doctor` does for the rules. A pack that has only rubrics runs no code at all, and a pack whose rule files are broken does not stop an eval. It reads the packs only when a task that is going to run names a rubric of a pack: an `extends` that no such task needs is not looked at. With `--trace` the packs are the ones of `mcph.yaml` (the one in the current directory, or `-c`), read in the same case only: a trace held against a suite file whose task names no rubric of a pack needs no `mcph.yaml`.
+
+When the rubric cannot be found, `mcph eval` stops with exit code `2` before it starts an agent or reads a trace. The error lists the ids that the packs have, and the closest one when there is one, and says what to do. This is the task above with `acme.session_hygine` written for `acme.session_hygiene`:
+
+```console
+$ mcph eval order-cancellation --trace .mcph/traces/20261202T095905Z-7af762-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl --task cancel-after-shipping --no-judge
+Error: the task 'cancel-after-shipping' is scored by the rubric 'acme.session_hygine', which no pack under `extends` provides (the rubrics of the packs are: acme.session_hygiene): did you mean 'acme.session_hygiene'? To use the rubric of another pack, add the pack to `extends` in mcph.yaml.
+```
+
+With no pack that has a rubric under `extends` it says `(no pack has a rubric)`; with no `mcph.yaml` at all (a trace held against a suite file, from a directory without one) it says that there is none to name packs in; and a pack that cannot be found, or a rubric file with a mistake, is an error that names the pack or the file and what is wrong. A name with a dot that is not an id (`Acme.One`) is an error when the suite file is read.
+
+**Which rubric a result is of.** The result of a rubric records which rubric it is, so that two reports can tell whether it was the same: a `hash` of what decides how it scores (the threshold, and the id, question, weight, `required` and `needs` of each criterion, in order; not the description, and not the name or the id it goes by), and for a rubric of a pack the name and the version of the pack. It is in the JSON report ([run-report.md](run-report.md#which-rubric)), also for a rubric that `--no-judge` left off, and not in the text. The hash is the same for the same questions and weights in a suite file and in a pack, and it changes when a question, a weight or the threshold does. This is the end of what the task above prints with a trace and `--no-judge` (the lines before it are as under [Without a judge](#without-a-judge)); the report that `--report` writes has the two rubrics as [the example of the report](run-report.md#example) shows:
+
+```console
+$ mcph eval order-cancellation --trace .mcph/traces/20261202T095905Z-7af762-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl --task cancel-after-shipping --no-judge --report report.json
+...
+  OK     valid_frames
+  OFF    rubric.order-handling
+  OFF    rubric.acme.session_hygiene
+
+7 checks passed, 1 skipped, 4 off.
+```
 
 #### The score and the verdict
 
@@ -788,7 +894,7 @@ Tasks in cells that have another pass rate, and pass (or fail) as before.
 
 ## Recorded traces
 
-`mcph eval --trace FILE` holds a recorded [trace](trace-format.md) against the checks and runs nothing. The trace can be one of a real session, from any client, or one that a script recorded. Give the suite whose limits and task it is held against: its name in `eval.suites` of `mcph.yaml`, or a suite file (which needs no `mcph.yaml`); the task is the one that `--task ID` names, or the only one the suite has. Without a suite only the session checks run. The checks that need what a recording does not have are skipped: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed. For the same reason a criterion of a [rubric](#rubrics) that `needs: [answer]` is not asked of a recorded trace, and a task that names a rubric is refused without `--no-judge`, as for a run. Several `--trace FILE` are checked against the same checks, and `--runner`, `--model` and `--target` are not allowed with `--trace`.
+`mcph eval --trace FILE` holds a recorded [trace](trace-format.md) against the checks and runs nothing. The trace can be one of a real session, from any client, or one that a script recorded. Give the suite whose limits and task it is held against: its name in `eval.suites` of `mcph.yaml`, or a suite file (which needs no `mcph.yaml`); the task is the one that `--task ID` names, or the only one the suite has. Without a suite only the session checks run. The checks that need what a recording does not have are skipped: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed. For the same reason a criterion of a [rubric](#rubrics) that `needs: [answer]` is not asked of a recorded trace, and a task that names a rubric is refused without `--no-judge`, as for a run. A rubric of a pack that the task names is found in the packs under `extends` of `mcph.yaml` (see [Rubrics in a pack](#rubrics-in-a-pack)), which is read for that only. Several `--trace FILE` are checked against the same checks, and `--runner`, `--model` and `--target` are not allowed with `--trace`.
 
 ```console
 $ mcph eval order-tracking --trace .mcph/traces/20261201T145830Z-c55da7.jsonl
