@@ -1,6 +1,6 @@
 # docs-server
 
-An `http` (Streamable HTTP) server with one tool, `search_docs`, that answers `401` to a request without its bearer token. mcph does not start an `http` server, so run it first.
+An `http` (Streamable HTTP) server with one tool, `search_docs`, that answers `401` to a request without its bearer token. `mcph` does not start an `http` server, so run it first.
 
 ```bash
 pip install mcph "mcp>=2"
@@ -17,4 +17,4 @@ docs
   SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
 ```
 
-`mcph.yaml` has `token: ${DOCS_TOKEN}`: the token is never written into the file, it is read from the environment mcph runs in.
+`mcph.yaml` has `token: ${DOCS_TOKEN}`: the token is never written into the file, it is read from the environment `mcph` runs in.

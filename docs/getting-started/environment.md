@@ -1,6 +1,6 @@
 # Environment & Secrets
 
-A server often needs a secret: an API key, a database URL, a token. mcph never puts one in `mcph.yaml`. It takes it from your environment or from a dotenv file that you keep out of Git, and passes it on.
+A server often needs a secret: an API key, a database URL, a token. `mcph` never puts one in `mcph.yaml`. It takes it from your environment or from a dotenv file that you keep out of Git, and passes it on.
 
 ## A server only gets what you give it
 
@@ -58,9 +58,9 @@ orders
 
 When a server cannot start, `doctor` shows what it wrote to its standard error.
 
-mcph passes a variable on in two ways, and you can use both.
+`mcph` passes a variable on in two ways, and you can use both.
 
-## From the environment mcph runs in: `${NAME}`
+## From the environment `mcph` runs in: `${NAME}`
 
 Name the variable in an `env` value (the `mcph.yaml` of the example has the first two lines of `env`):
 
@@ -94,7 +94,7 @@ The rules of `${...}`:
 
 - It can sit in other text (`Bearer ${TOKEN}`, `${HOME}/data`).
 - `$$` is a literal `$`. A `${` that does not start a well-formed `${NAME}` is an error, caught when the file is read.
-- A variable that is set nowhere is an error that names it, and mcph does not start the server:
+- A variable that is set nowhere is an error that names it, and `mcph` does not start the server:
 
 ```console
 $ mcph doctor run
@@ -148,9 +148,9 @@ orders
 
 ## Which one wins
 
-mcph follows the rules of Docker Compose.
+`mcph` follows the rules of Docker Compose.
 
-**For `${NAME}`, the environment wins over the files.** mcph looks for the variable in the environment it runs in first, and only if that does not have it in the `env_file` files of the server. A key that you export beats the one in `.env`, so a stale `.env` cannot hide a new value.
+**For `${NAME}`, the environment wins over the files.** `mcph` looks for the variable in the environment it runs in first, and only if that does not have it in the `env_file` files of the server. A key that you export beats the one in `.env`, so a stale `.env` cannot hide a new value.
 
 With this `mcph.yaml`, and a `.env` that holds the wrong key, `API_KEY=wrong`:
 
@@ -182,7 +182,7 @@ orders
 ...
 ```
 
-When neither has the variable, the error says where mcph looked:
+When neither has the variable, the error says where `mcph` looked:
 
 ```console
 $ mcph doctor run
@@ -238,7 +238,7 @@ docs
   SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
 ```
 
-That is what you want for a client, such as an editor, that starts mcph without your shell's variables. `env_file` on an `http` server is only for this: without `auth: {type: bearer}` it is an error.
+That is what you want for a client, such as an editor, that starts `mcph` without your shell's variables. `env_file` on an `http` server is only for this: without `auth: {type: bearer}` it is an error.
 
 ## What does not use `mcph.yaml`
 

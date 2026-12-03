@@ -137,7 +137,7 @@ core (builtin:core)
 mcph server auth login [OPTIONS] SERVER
 ```
 
-Signs in to an OAuth server (`auth: {type: oauth}`) through the browser and stores its token in a file that only you can read. `mcph doctor run` uses it. If the server issues a refresh token, mcph keeps it too and renews the token with it when it expires; otherwise run this again then.
+Signs in to an OAuth server (`auth: {type: oauth}`) through the browser and stores its token in a file that only you can read. `mcph doctor run` uses it. If the server issues a refresh token, `mcph` keeps it too and renews the token with it when it expires; otherwise run this again then.
 
 | Argument or option | What it does |
 |---|---|
@@ -264,7 +264,7 @@ Runs one prompt with an agent against a server of `mcph.yaml`, or the gateway. I
 mcph eval [OPTIONS] [SUITE...]
 ```
 
-Runs the tasks of the suites that `eval.suites` of `mcph.yaml` names (all of them when none is named) with an agent, one after the other, in every cell of the matrix of runners, models and targets that each suite defines, as many times as the suite or the task says, and checks each session. With `--trace` it checks recorded traces instead of running anything. A task may name rubrics, which a judge answers and mcph scores. Says what failed.
+Runs the tasks of the suites that `eval.suites` of `mcph.yaml` names (all of them when none is named) with an agent, one after the other, in every cell of the matrix of runners, models and targets that each suite defines, as many times as the suite or the task says, and checks each session. With `--trace` it checks recorded traces instead of running anything. A task may name rubrics, which a judge answers and `mcph` scores. Says what failed.
 
 | Option | What it does |
 |---|---|
@@ -298,7 +298,7 @@ mcph report print FILE
 
 Prints a run report (the file of `mcph eval --report`) as `mcph eval` printed it: a block for each run, the grid of how each task did in each cell, and the count of the traces that failed. The same text, made by the same code. The progress that `mcph eval` writes to the standard error while it runs is not in a report, and is not printed.
 
-Exits with `0` when the report could be read, whatever it says (it shows the results, it does not judge them), and with `2` when it could not: a file that is not a run report, or is of a version this mcph does not read.
+Exits with `0` when the report could be read, whatever it says (it shows the results, it does not judge them), and with `2` when it could not: a file that is not a run report, or is of a version this `mcph` does not read.
 
 ### `mcph report diff`
 
@@ -322,4 +322,4 @@ Compares two run reports and says which tasks stopped passing. A **regression** 
 |---|---|
 | `0` | The reports could be compared (with `--fail-on-regression`: and there is no regression, nor a score drop). |
 | `1` | `--fail-on-regression` is given and there is a regression, or `--require-scores` is given and a rubric of `HEAD` has no score. |
-| `2` | They could not be compared: a file that is not a run report or is of a version this mcph does not read, a report without runs that mcph made, a `--cell` that neither report has, no task in a cell that both have, or a `--score-drop` that is not between `0` and `1` or has no mean score to compare. |
+| `2` | They could not be compared: a file that is not a run report or is of a version this `mcph` does not read, a report without runs that `mcph` made, a `--cell` that neither report has, no task in a cell that both have, or a `--score-drop` that is not between `0` and `1` or has no mean score to compare. |

@@ -1,16 +1,16 @@
 # Configuration & Auth
 
-Everything mcph knows about your project is in one file, `mcph.yaml`: the servers, the packs whose rules are used, and the settings of `doctor` and `eval`. It holds no secrets: a token or a key is always a reference to an [environment variable](environment.md).
+Everything `mcph` knows about your project is in one file, `mcph.yaml`: the servers, the packs whose rules are used, and the settings of `doctor` and `eval`. It holds no secrets: a token or a key is always a reference to an [environment variable](environment.md).
 
 ## The file
 
-mcph reads `./mcph.yaml`, in the directory you run it from. `-c` (`--config`) names another file. It goes **before** the command:
+`mcph` reads `./mcph.yaml`, in the directory you run it from. `-c` (`--config`) names another file. It goes **before** the command:
 
 ```console
 $ mcph -c other.yaml doctor run
 ```
 
-`stdio` servers run from the directory that holds the file, wherever you run mcph from. `mcph.yaml` is checked as a whole before anything runs, and a key that mcph does not know is an error, so a typo is reported instead of ignored:
+`stdio` servers run from the directory that holds the file, wherever you run `mcph` from. `mcph.yaml` is checked as a whole before anything runs, and a key that `mcph` does not know is an error, so a typo is reported instead of ignored:
 
 ```yaml title="mcph.yaml (invalid)"
 servers:
@@ -128,13 +128,13 @@ Every template starts with `extends: [builtin:core]`, and the file has comments 
 |---|---|---|
 | `version` | no | `"1"`, the only version. |
 | `servers` | **yes** | The list of servers, at least one. [Below](#servers). |
-| `extends` | no | The packs whose rules `doctor` uses, and whose rubrics a task of an eval suite may name: a directory, or `builtin:<name>`. Without a pack there is no rule; `builtin:core` has the rules and the rubric that ship with mcph. |
+| `extends` | no | The packs whose rules `doctor` uses, and whose rubrics a task of an eval suite may name: a directory, or `builtin:<name>`. Without a pack there is no rule; `builtin:core` has the rules and the rubric that ship with `mcph`. |
 | `doctor` | no | Settings of `mcph doctor`. `rules` sets how serious each rule is: `error`, `warn` or `off`, as in the [quick start](../index.md#quick-start). |
 | `eval` | no | Settings of `mcph eval`: the `suites` to run, and the `judges` that score them. [Below](#eval). |
 
 ## Servers
 
-`servers` is a list. Every server has a `transport`, which says how mcph reaches it, and a `name`:
+`servers` is a list. Every server has a `transport`, which says how `mcph` reaches it, and a `name`:
 
 | Key | What it is |
 |---|---|
@@ -145,7 +145,7 @@ Every template starts with `extends: [builtin:core]`, and the file has comments 
 
 Two servers with the same name, or two with `primary: true`, are an error.
 
-### A `stdio` server: mcph starts it
+### A `stdio` server: `mcph` starts it
 
 ```yaml
 servers:
@@ -162,7 +162,7 @@ servers:
 |---|---|
 | `command` | **Required.** The program that starts the server. |
 | `args` | Its arguments, as a list (default: none). |
-| `env` | The variables the server gets, as a mapping. A value may hold `${NAME}`, which takes a variable of the environment mcph runs in. |
+| `env` | The variables the server gets, as a mapping. A value may hold `${NAME}`, which takes a variable of the environment `mcph` runs in. |
 
 The server runs from the directory of `mcph.yaml` and gets a **minimal environment** (`HOME`, `PATH` and a few basics) plus what `env_file` and `env` give it. The rest of your environment is not passed on, so a run does not depend on whose shell it is. [Environment & Secrets](environment.md) has the rules.
 
@@ -180,7 +180,7 @@ servers:
 
 | Key | What it is |
 |---|---|
-| `url` | **Required.** The endpoint of a server you have already started, an `http://` or `https://` URL such as `http://localhost:8080/mcp`. mcph does not start it. |
+| `url` | **Required.** The endpoint of a server you have already started, an `http://` or `https://` URL such as `http://localhost:8080/mcp`. `mcph` does not start it. |
 | `auth` | How to authenticate, if the server needs it: `bearer` or `oauth`. Below. |
 
 `http` means **Streamable HTTP**. The old HTTP+SSE transport is not supported, and `transport: sse` is refused with a message that says so.
@@ -197,7 +197,7 @@ auth:
   token: ${DOCS_TOKEN}
 ```
 
-`token` is a reference to an environment variable, written as `${NAME}`. It can also sit in other text. mcph takes the value from the environment it runs in or, if that does not have the variable, from the `env_file` of the server. It sends it as `Authorization: Bearer ...` to the server's URL only, and never prints it.
+`token` is a reference to an environment variable, written as `${NAME}`. It can also sit in other text. `mcph` takes the value from the environment it runs in or, if that does not have the variable, from the `env_file` of the server. It sends it as `Authorization: Bearer ...` to the server's URL only, and never prints it.
 
 **The token cannot be written into the file.** A literal token is refused (see the error above): it would end up in Git. In YAML's `{...}` style, put the reference in quotes: `auth: {type: bearer, token: "${DOCS_TOKEN}"}`.
 
@@ -253,7 +253,7 @@ docs
 1 of 1 server failed.
 ```
 
-And when the variable is set nowhere, mcph does not even try:
+And when the variable is set nowhere, `mcph` does not even try:
 
 ```console
 $ mcph doctor run
@@ -280,7 +280,7 @@ An OAuth server asks you to sign in. You do it once, with `mcph server auth logi
 
 | Key | What it is |
 |---|---|
-| `scopes` | Optional list of scopes (words without spaces). With the MCP SDK that mcph uses today the scope of a sign-in is chosen from what the server announces, so this list does not change what is asked for; changing it only makes mcph forget the stored login. |
+| `scopes` | Optional list of scopes (words without spaces). With the MCP SDK that `mcph` uses today the scope of a sign-in is chosen from what the server announces, so this list does not change what is asked for; changing it only makes `mcph` forget the stored login. |
 | `ignore_issuer_trailing_slash` | Optional, `true` or `false` (default `false`). Accepts a server that announces its authorization server as `https://auth.example.com/` while that server describes itself as `https://auth.example.com`. The standard wants the two to be identical, so the right fix is on the server. Turn this on only if login stops with `Authorization server metadata issuer mismatch`. It tolerates that one difference and nothing else. |
 
 For CI, where nobody can sign in through a browser, use a `bearer` token from an environment variable instead.
@@ -307,13 +307,13 @@ eval:
       judge: sonnet                # the judge of the rubrics of this suite
 ```
 
-## Files that mcph writes
+## Files that `mcph` writes
 
 | Where | What | When |
 |---|---|---|
 | `.mcph/traces/<session>.jsonl`, next to `mcph.yaml` | A trace: everything a client and a server said to each other. Only you can read it. | `mcph proxy`, `mcph client-test`, `mcph eval` (when it runs tasks) |
 | `.mcph/evals/<run>-<suites>.json` | The report of a run of tasks. | `mcph eval` |
 | `.mcph/judge/` | What a judge answered, so that the same run is not judged twice. | `mcph eval` with rubrics |
-| mcph's state directory (set `MCPH_STATE_DIR` to put it elsewhere) | The tokens of the servers you signed in to, in files only you can read. | `mcph server auth login` |
+| The state directory of `mcph` (set `MCPH_STATE_DIR` to put it elsewhere) | The tokens of the servers you signed in to, in files only you can read. | `mcph server auth login` |
 
-When mcph creates a `.mcph` directory it puts a `.gitignore` in it that ignores everything, because a trace holds the arguments and results of tool calls.
+When `mcph` creates a `.mcph` directory it puts a `.gitignore` in it that ignores everything, because a trace holds the arguments and results of tool calls.

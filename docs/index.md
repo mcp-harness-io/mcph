@@ -21,7 +21,7 @@
 
 ## Install
 
-mcph needs Python 3.12 or newer.
+`mcph` needs Python 3.12 or newer.
 
 ```bash
 pip install mcph                # Python 3.12+
@@ -36,7 +36,7 @@ mcph 0.5.0
 
 ## Quick start
 
-mcph works with an MCP server written in any language. It either starts the server itself, from a command, or connects to one that is already running at a URL. `mcph.yaml` says which, for each server.
+`mcph` works with an MCP server written in any language. It either starts the server itself, from a command, or connects to one that is already running at a URL. `mcph.yaml` says which, for each server.
 
 ### 1. Describe your server
 
@@ -102,9 +102,9 @@ It writes one `stdio` server, named `my-server`. Give it a name of your choice (
 
     If it wants a token, [Configuration & Auth](getting-started/configuration.md#authentication) shows how to give it one.
 
-A `stdio` command runs from the directory that holds `mcph.yaml`. The entries above are what `mcph init --server-cmd` writes for these commands (the Node.js, Java and Rust ones were not run against a server of that language: mcph only starts the command).
+A `stdio` command runs from the directory that holds `mcph.yaml`. The entries above are what `mcph init --server-cmd` writes for these commands (the Node.js, Java and Rust ones were not run against a server of that language: `mcph` only starts the command).
 
-Add `extends: [builtin:core]` above `servers`, as `mcph init` does. It lists the packs whose rules `doctor` checks, and `builtin:core` is the one that ships with mcph. Without a pack there is no rule.
+Add `extends: [builtin:core]` above `servers`, as `mcph init` does. It lists the packs whose rules `doctor` checks, and `builtin:core` is the one that ships with `mcph`. Without a pack there is no rule.
 
 ### 2. Check it
 
@@ -157,7 +157,7 @@ cd mcph/examples/orders-server
 mcph doctor run
 ```
 
-??? example "The example server and its mcph.yaml"
+??? example "The example server and its `mcph.yaml`"
 
     ```python title="examples/orders-server/server.py"
     --8<-- "examples/orders-server/server.py"
@@ -170,7 +170,7 @@ mcph doctor run
 [`examples/`](https://github.com/mcp-harness-io/mcph/tree/main/examples) has two more, used by the pages on [Environment & Secrets](getting-started/environment.md) and [Configuration & Auth](getting-started/configuration.md).
 
 !!! note "About the examples"
-    The output on these pages was made by running mcph 0.5.0 against the servers of `examples/`. The start times differ from machine to machine, and a path is written as `/path/to/`.
+    The output on these pages was made by running `mcph` 0.5.0 against the servers of `examples/`. The start times differ from machine to machine, and a path is written as `/path/to/`.
 
 ## Where to go next
 
