@@ -72,7 +72,7 @@ Prints the installed version.
 
 ```console
 $ mcph version
-mcph 0.5.0
+mcph 0.6.0
 ```
 
 ### `mcph init`

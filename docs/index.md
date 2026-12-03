@@ -32,7 +32,7 @@ pip install 'mcph[gateway]'     # with the gateway (mcph proxy --gateway)
 
 ```console
 $ mcph version
-mcph 0.5.0
+mcph 0.6.0
 ```
 
 ## Quick start
@@ -157,7 +157,7 @@ mcph doctor run
 [`examples/`](https://github.com/mcp-harness-io/mcph/tree/main/examples) has two more, used by the pages on [Environment & Secrets](getting-started/environment.md) and [Configuration & Auth](getting-started/configuration.md).
 
 !!! note "About the examples"
-    The output on these pages was made by running `mcph` 0.5.0 against the servers of `examples/`. The start times differ from machine to machine, and a path is written as `/path/to/`.
+    The output on these pages was made by running `mcph` against the servers of `examples/`. The start times differ from machine to machine, and a path is written as `/path/to/`.
 
 ## Next steps
 
