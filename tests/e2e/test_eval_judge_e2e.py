@@ -7,6 +7,7 @@ given, what is made of its answers, and what is kept for the next time.
 """
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -308,6 +309,63 @@ def test_a_report_that_is_printed_again_has_the_lines_of_the_judges(project, fak
 
     assert printed.exit_code == 0, printed.output
     assert printed.output.rstrip().splitlines()[-1] == "Judge sonnet: 1 rubric judged, $0.0123, 40 tokens out."
+
+
+# --- the rubric of the core pack ----------------------------------------------------------------------------------------------
+
+CORE_CRITERIA = [
+    "fitting_tools",
+    "no_wasted_calls",
+    "arguments_grounded",
+    "recovers_from_errors",
+    "answer_matches_results",
+    "details_supported",
+    "task_addressed",
+]
+
+
+def ids_asked(prompt: str) -> list[str]:
+    """The ids of the criteria that a judge was asked, in the order of its prompt."""
+    return re.findall(r"^- id: (\S+)$", prompt, re.MULTILINE)
+
+
+def core_suite(project) -> str:
+    """The demo server, a judge, and a suite whose one task names the rubric of the core pack (``extends`` has it)."""
+    project.write_config(
+        project.demo_server("orders"),
+        suites=[entry({"agent": agent("--call", "get_order")})],
+        judges={"sonnet": SONNET},
+        judge="sonnet",
+    )
+    return write_suite(project, tasks=[task(rubrics=["core.mcp_session"])])
+
+
+def test_the_rubric_of_the_core_pack_is_judged_like_any_other_and_the_report_says_where_it_is_from(project, fake_claude, judge_log, core_pack):
+    suite = core_suite(project)
+
+    result, report = report_of(project, suite)
+
+    assert result.exit_code == 0, result.output
+    assert "  OK     rubric.core.mcp_session: 1.00" in result.output
+    (log,) = lines_of(judge_log)
+    assert ids_asked(log["prompt"]) == CORE_CRITERIA
+    (check,) = [c for c in report["results"][0]["checks"] if c["id"] == "rubric.core.mcp_session"]
+    assert check["rubric"]["pack"] == "core" and check["rubric"]["pack_version"] == core_pack.manifest.version
+
+
+def test_a_trace_that_was_recorded_is_judged_by_the_rubric_of_the_core_pack_on_what_needs_no_answer(project, fake_claude, judge_log):
+    suite = core_suite(project)
+    project.mcph("eval", suite, "--no-judge")
+    (trace,) = traces(project)
+
+    result = project.mcph("eval", "--trace", str(trace), suite, "--task", "lookup")
+
+    assert result.exit_code == 0, result.output
+    (log,) = lines_of(judge_log)
+    assert ids_asked(log["prompt"]) == ["fitting_tools", "no_wasted_calls", "arguments_grounded", "recovers_from_errors"]
+    assert "  OK     rubric.core.mcp_session: 1.00" in result.output
+    skipped = [line.split(":")[1].strip() for line in result.output.splitlines() if line.startswith("  SKIP   rubric.core.mcp_session:")]
+    assert skipped == ["answer_matches_results", "details_supported", "task_addressed"]
 
 
 # --- codex as the judge -------------------------------------------------------------------------------------------------------

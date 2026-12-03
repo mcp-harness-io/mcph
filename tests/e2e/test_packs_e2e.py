@@ -238,7 +238,7 @@ def test_an_author_verifies_a_pack_fixes_it_and_then_uses_it(project, write_pack
     assert "  WARN   acme.no_delete: delete_order deletes data" in used.output
 
 
-def test_the_pack_commands_work_from_the_installed_console_script(project, write_pack):
+def test_the_pack_commands_work_from_the_installed_console_script(project, write_pack, core_pack):
     script = Path(sys.executable).parent / "mcph"
     if not script.exists():
         pytest.skip("mcph console script is not installed next to the interpreter")
@@ -258,7 +258,8 @@ def test_the_pack_commands_work_from_the_installed_console_script(project, write
     assert verified.returncode == 0, verified.stdout + verified.stderr
     assert "acme 1.0.0: valid, 1 rule" in verified.stdout
     assert listed.returncode == 0, listed.stdout + listed.stderr
-    assert "core 1.0.0 (builtin:core)" in listed.stdout and "acme 1.0.0 (./packs/acme)" in listed.stdout
+    assert f"core {core_pack.manifest.version} (builtin:core)" in listed.stdout
+    assert "acme 1.0.0 (./packs/acme)" in listed.stdout
 
 
 # --- the rubrics of a pack ----------------------------------------------------------------------

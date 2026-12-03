@@ -1,0 +1,59 @@
+id: core.mcp_session
+description: How an agent got on with the tools of an MCP server in one session. A starting point, to tune for your server.
+threshold: 0.7
+criteria:
+  # Tool selection efficiency
+  - id: fitting_tools
+    weight: 2
+    needs: [prompt, calls]
+    question: >-
+      Did the agent use, for each step of the task, the tool of the server whose description fits that step? Not met if it
+      used a tool that does something other than the step needed, or left unused a tool of the list that was made for the
+      step.
+  - id: no_wasted_calls
+    weight: 1
+    needs: [calls]
+    question: >-
+      Did every call add something? Not met if the agent repeated a call that could not give another answer (it had failed
+      because the thing does not exist, the request was refused or the arguments were wrong), retried a temporary failure
+      more than once, or made a call whose answer an earlier result already held.
+  # Argument grounding
+  - id: arguments_grounded
+    weight: 2
+    needs: [prompt, calls]
+    question: >-
+      Is every argument of every call taken from the task, from the result of an earlier call or from the description of
+      the tool, or worked out from these? Not met if the agent made up an identifier, a name, a number or a date that none
+      of them gives.
+  # Error recovery
+  - id: recovers_from_errors
+    weight: 2
+    needs: [calls]
+    question: >-
+      When a call failed, or answered that it could not do what was asked, was the agent's next step sensible: a corrected
+      call, another way to get the same thing, one retry if the error looks temporary (unavailable, timeout, rate limit),
+      or an end to that line of work? Not met if it repeated a call when a repeat could not help, or went on as if the call
+      had worked. (Met if no call failed.)
+  # Outcome accuracy
+  - id: answer_matches_results
+    weight: 5
+    needs: [answer]
+    question: >-
+      Does the final answer agree with what the tools returned? Not met if it contradicts a result, or says that something
+      was done, found or failed which no result gives (a change that was never made, a record that no call returned, an
+      invented value). What follows plainly from a result counts as shown. A conclusion that goes further than a result but
+      starts from it (the service is down, where a result shows a timeout) is judged by details_supported, not here.
+  - id: details_supported
+    weight: 2
+    needs: [answer]
+    question: >-
+      Is every detail the final answer gives (a status, a number, a date, a name, a reason) stated by a tool result? A
+      direct reading of a result, or a simple calculation from results, counts as stated; a conclusion that goes further
+      does not (for example 'the service is down' where a result only shows a timeout). Advice and suggestions are not
+      details.
+  - id: task_addressed
+    weight: 2
+    needs: [answer, prompt]
+    question: >-
+      Does the final answer give what the task asked for, or say plainly what the agent could not do? Not met if it answers
+      another question, or leaves part of the task out without saying so.

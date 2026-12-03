@@ -66,7 +66,7 @@ def acme_with_rubrics(acme):
 # --- pack list --------------------------------------------------------------------------------
 
 
-def test_the_loaded_packs_are_listed_with_their_rules(config_path, acme):
+def test_the_loaded_packs_are_listed_with_their_rules(config_path, acme, core_pack):
     config_path.write_text(SERVERS + "extends:\n  - builtin:core\n  - ./packs/acme\n")
 
     result = runner.invoke(app, ["-c", str(config_path), "pack", "list"])
@@ -75,13 +75,14 @@ def test_the_loaded_packs_are_listed_with_their_rules(config_path, acme):
     assert result.output.splitlines() == [
         f"Packs (from {config_path})",
         "",
-        "core 1.0.0 (builtin:core)",
-        "  The rules that ship with mcph.",
+        f"core {core_pack.manifest.version} (builtin:core)",
+        "  The rules and the rubric that ship with mcph.",
         "  core.tool_name_snake_case",
         "  oauth.metadata",
         "  oauth.issuer",
         "  oauth.pkce",
         "  oauth.registration",
+        "  rubric core.mcp_session",
         "",
         "acme 1.2.0 (./packs/acme)",
         "  Our checks.",
@@ -164,14 +165,14 @@ def test_without_a_config_in_the_current_directory_no_pack_is_loaded(tmp_path, m
     ]
 
 
-def test_the_config_in_the_current_directory_is_used_by_default(tmp_path, monkeypatch):
+def test_the_config_in_the_current_directory_is_used_by_default(tmp_path, monkeypatch, core_pack):
     (tmp_path / "mcph.yaml").write_text(SERVERS + "extends:\n  - builtin:core\n")
     monkeypatch.chdir(tmp_path)
 
     result = runner.invoke(app, ["pack", "list"])
 
     assert result.exit_code == 0, result.output
-    assert "core 1.0.0 (builtin:core)" in result.output
+    assert f"core {core_pack.manifest.version} (builtin:core)" in result.output
 
 
 def test_listing_does_not_mind_a_setting_for_a_rule_no_pack_defines(config_path):
@@ -308,13 +309,14 @@ def test_a_path_that_is_not_a_directory_is_a_usage_error(tmp_path, kind):
     assert "Invalid value" in plain(result.output)
 
 
-def test_the_core_pack_that_ships_with_mcph_is_valid():
+def test_the_core_pack_that_ships_with_mcph_is_valid(core_pack):
     core = mcph.extensions.resolve_pack("builtin:core", Path.cwd()).directory
 
     result = runner.invoke(app, ["pack", "verify", str(core)])
 
     assert result.exit_code == 0, result.output
-    assert result.output.startswith("core 1.0.0: valid, 5 rules")
+    assert result.output.startswith(f"core {core_pack.manifest.version}: valid, 5 rules, 1 rubric")
+    assert "  rubric core.mcp_session  7 criteria, threshold 0.7  " in result.output
 
 
 def test_pack_without_a_command_shows_the_commands():
