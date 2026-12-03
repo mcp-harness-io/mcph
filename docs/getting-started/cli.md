@@ -5,7 +5,7 @@ Every command and option of `mcph`. `mcph --help`, and `--help` after any comman
 ```console
 $ mcph --help
  Usage: mcph [OPTIONS] COMMAND [ARGS]...
- MCP Harness — diagnostics, real-client proxy, and agent evals for MCP servers.
+ MCP Harness — diagnostics, real-client proxy, and scored agent evals for MCP servers.
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────╮
 │ --config              -c      <path>  Path to the mcph.yaml config file (default:            │
 │                                       ./mcph.yaml).                                          │
