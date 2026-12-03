@@ -1,8 +1,10 @@
 """Writing the files of ``mcph eval``."""
 
+from pathlib import Path
+
 import pytest
 
-from mcph.eval import EvalError, write_file
+from mcph.eval import EvalError, default_report_path, write_file
 
 
 def test_a_file_is_written(tmp_path):
@@ -79,3 +81,15 @@ def test_a_directory_that_cannot_be_made_is_an_error_that_names_the_file(tmp_pat
         write_file(path, "{}")
 
     assert str(caught.value).startswith(f"cannot write {path}: ")
+
+
+def test_the_default_report_is_in_mcph_evals_under_the_run_id_and_the_suites():
+    path = default_report_path(Path("/p"), "20261203T074744Z-0c14f6", ["order-tracking"])
+
+    assert path == Path("/p/.mcph/evals/20261203T074744Z-0c14f6-order-tracking.json")
+
+
+def test_the_name_of_the_default_report_has_each_suite_once_in_the_order_they_ran():
+    suites = ["b", "a", "b", "a"]  # a suite has a run for every task and cell
+
+    assert default_report_path(Path("/p"), "ID", suites).name == "ID-b-a.json"

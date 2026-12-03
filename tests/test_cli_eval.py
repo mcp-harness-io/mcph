@@ -64,7 +64,7 @@ def test_a_trace_with_a_check_that_fails_exits_with_1_and_says_what_is_wrong():
 
     assert result.exit_code == 1
     assert "  FAIL   no_unknown_tools: seq 11  unknown_tool {}: the client had not been offered this tool" in result.output
-    assert result.output.splitlines()[-1] == "3 of 6 checks failed, 2 off."
+    assert result.stdout.splitlines()[-1] == "3 of 6 checks failed, 2 off."
 
 
 def test_several_traces_are_checked_and_one_that_fails_fails_the_run():
@@ -72,7 +72,7 @@ def test_several_traces_are_checked_and_one_that_fails_fails_the_run():
 
     assert result.exit_code == 1
     assert f"Checks of {GATEWAY}" in result.output and f"Checks of {BASIC}" in result.output
-    assert result.output.splitlines()[-1] == "1 of 2 traces failed."
+    assert result.stdout.splitlines()[-1] == "1 of 2 traces failed."
 
 
 def test_the_settings_and_the_task_of_a_suite_apply(tmp_path):
@@ -439,7 +439,7 @@ def test_the_plan_and_the_progress_go_to_the_standard_error_and_the_results_to_t
     config = suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
     echoed: list[tuple[str, bool]] = []
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
-    monkeypatch.setattr(cli, "plan_run", lambda *args, **options: SimpleNamespace(describe=lambda: "2 runs: so many"))
+    monkeypatch.setattr(cli, "plan_run", lambda *args, **options: SimpleNamespace(describe=lambda: "2 runs: so many", runs=(), run_id="20261203T000000Z-abcdef"))
 
     def run_plan(config, plan, progress):
         progress("[1/2] a/orders s t: running agent")
@@ -465,7 +465,7 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
 
     def plan_run(config, suites, **options):
         planned.update(suites=[suite.name for suite in suites], **options)
-        return SimpleNamespace(describe=lambda: "no runs")
+        return SimpleNamespace(describe=lambda: "no runs", runs=(), run_id="20261203T000000Z-abcdef")
 
     monkeypatch.setattr(cli, "plan_run", plan_run)
     monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
@@ -510,7 +510,7 @@ def test_the_exit_code_is_1_when_a_task_does_not_reach_the_pass_rate_its_suite_a
 
     from mcph import cli
 
-    monkeypatch.setattr(cli, "plan_run", lambda *args, **options: SimpleNamespace(describe=lambda: "some runs"))
+    monkeypatch.setattr(cli, "plan_run", lambda *args, **options: SimpleNamespace(describe=lambda: "some runs", runs=(), run_id="20261203T000000Z-abcdef"))
     monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: results_of(passes, required))
 
     result = eval_(config=suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n"))
@@ -612,7 +612,7 @@ def test_the_flag_is_given_to_the_plan(tmp_path, monkeypatch):
 
     def plan_run(config, suites, **options):
         planned.update(options)
-        return SimpleNamespace(describe=lambda: "no runs")
+        return SimpleNamespace(describe=lambda: "no runs", runs=(), run_id="20261203T000000Z-abcdef")
 
     monkeypatch.setattr(cli, "plan_run", plan_run)
     monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
@@ -658,7 +658,7 @@ def test_with_no_judge_the_rubric_of_a_pack_that_a_task_names_is_off_and_the_rep
     result = eval_("--trace", GATEWAY, str(tmp_path / "suite.yaml"), "--task", "both", "--no-judge", "--report", str(report), config=config)
 
     assert result.exit_code == 0, result.output
-    lines = result.output.splitlines()
+    lines = result.stdout.splitlines()
     assert "  OFF    rubric.order-handling" in lines and "  OFF    rubric.acme.session_hygiene" in lines
     assert lines[-1] == "6 checks passed, 4 off."
     of_the_file, of_a_pack = json.loads(report.read_text())["results"][0]["checks"][-2:]
@@ -856,7 +856,7 @@ def test_the_judge_and_the_cache_are_given_to_the_plan(tmp_path, monkeypatch):
 
     def plan_run(config, suites, **options):
         planned.update(options)
-        return SimpleNamespace(describe=lambda: "no runs")
+        return SimpleNamespace(describe=lambda: "no runs", runs=(), run_id="20261203T000000Z-abcdef")
 
     monkeypatch.setattr(cli, "plan_run", plan_run)
     monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
@@ -872,7 +872,7 @@ def test_a_trace_is_judged_by_the_default_judge_of_mcph_yaml_and_the_results_say
     assert "mcph eval: judging with mine: 1 judgment to ask" in result.output
     assert f"mcph eval: [1/1] mine: {GATEWAY}: answered" in result.output
     assert "  OK     rubric.order-handling: 1.00" in result.output
-    assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged."
+    assert result.stdout.splitlines()[-1] == "Judge mine: 1 rubric judged."
 
 
 def test_the_answers_are_kept_next_to_mcph_yaml_and_the_same_trace_is_not_judged_twice(tmp_path):
@@ -884,7 +884,7 @@ def test_the_answers_are_kept_next_to_mcph_yaml_and_the_same_trace_is_not_judged
 
     assert asked_in(counted) == 1
     assert "mcph eval: judging with mine: 1 judgment in the cache, none to ask" in again.output
-    assert again.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 from the cache)."
+    assert again.stdout.splitlines()[-1] == "Judge mine: 1 rubric judged (1 from the cache)."
     assert len(list((tmp_path / ".mcph" / "judge").rglob("*.json"))) == 1
     assert (tmp_path / ".mcph" / ".gitignore").read_text() == "*\n"
 
@@ -898,7 +898,7 @@ def test_no_cache_asks_the_judge_again_and_keeps_the_new_answer(tmp_path):
 
     assert asked_in(counted) == 2
     assert "judging with mine: 1 judgment to ask" in again.output and "in the cache" not in again.output
-    assert judged(tmp_path, judges=judges).output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 from the cache)."
+    assert judged(tmp_path, judges=judges).stdout.splitlines()[-1] == "Judge mine: 1 rubric judged (1 from the cache)."
     assert asked_in(counted) == 2
 
 
@@ -909,7 +909,7 @@ def test_the_judge_of_the_command_line_replaces_the_default(tmp_path):
 
     assert result.exit_code == 1
     assert "judging with strict:" in result.output and "  FAIL   rubric.order-handling: score 0.00, at least 0.70 asked" in result.output
-    assert result.output.splitlines()[-1] == "Judge strict: 1 rubric judged."
+    assert result.stdout.splitlines()[-1] == "Judge strict: 1 rubric judged."
 
 
 def test_a_suite_of_mcph_yaml_may_name_its_own_judge(tmp_path):
@@ -944,7 +944,7 @@ def test_a_judge_that_fails_leaves_the_rubric_skipped_with_the_reason_and_does_n
         "  SKIP   rubric.order-handling: the judge failed: the command exited with 1 (the end of its standard error: no key)"
         in result.output
     )
-    assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."
+    assert result.stdout.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."
 
 
 def test_with_require_scores_a_rubric_that_was_skipped_is_a_failure_in_the_text_the_report_and_the_junit_file(tmp_path):
@@ -957,7 +957,7 @@ def test_with_require_scores_a_rubric_that_was_skipped_is_a_failure_in_the_text_
     assert result.exit_code == 1
     assert f"  FAIL   rubric.order-handling: {reason}\n" in result.output
     assert "1 of 7 checks failed, 2 off." in result.output
-    assert result.output.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."  # that the judge failed is as true as it was
+    assert result.stdout.splitlines()[-1] == "Judge mine: 1 rubric judged (1 failed)."  # that the judge failed is as true as it was
     (check,) = [c for c in json.loads(report.read_text())["results"][0]["checks"] if c["id"] == "rubric.order-handling"]
     assert (check["verdict"], check["problems"]) == ("fail", [reason]) and "reason" not in check
     assert f'<failure message="{reason}" type="CheckFailed">' in junit.read_text()
