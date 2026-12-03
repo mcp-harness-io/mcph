@@ -92,6 +92,7 @@ $ mcph eval --target orders,gateway              # and the targets
 $ mcph eval --repeat 3                           # every task 3 times, whatever the suites and the tasks say
 $ mcph eval --judge gpt                          # judge the rubrics with this judge of eval.judges
 $ mcph eval --no-judge                           # leave the rubrics of the tasks off, and ask no judge
+$ mcph eval --require-scores                     # fail a rubric that was skipped, instead of leaving it out
 $ mcph eval --no-cache                           # ask the judge again, whatever it answered before
 $ mcph eval --report .mcph/runs/today.json --junit report.xml
 $ mcph eval order-tracking --trace FILE          # check a recorded trace instead of running anything
@@ -108,12 +109,13 @@ $ mcph eval order-tracking --trace FILE          # check a recorded trace instea
 | `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. See [Recorded traces](#recorded-traces). |
 | `--judge NAME` | Judge the rubrics with this judge of `eval: judges:`, instead of the one the suite names or the default `eval: judge:`. See [Judges](#judges). |
 | `--no-judge` | Leave the rubrics of the tasks off: their checks are listed as `OFF` and count for nothing, and no judge is asked. A rubric needs a judge to answer it, so without this a task that names a rubric is refused when no judge is chosen. See [Without a judge](#without-a-judge). |
+| `--require-scores` | Fail a rubric that was skipped (its judge failed, or nothing could be scored) instead of leaving it out. See [Requiring scores](#requiring-scores). Not with `--no-judge`. |
 | `--no-cache` | Ask the judge again, whatever it answered before, and keep the new answers. See [The cache](#the-cache). |
 | `--report FILE`, `--junit FILE` | Also write the results as a JSON report ([run-report.md](run-report.md)) and as JUnit XML. |
 
 `-c FILE` (before the command, as for the other commands) chooses the `mcph.yaml`.
 
-**Exit codes:** `0` when no check failed (a skipped check is not a failure; for tasks that mcph ran: when every task passed in every cell, see [Repeats](#repeats-pass-rate-and-passk)), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner, judge or target, a task that names a rubric when no judge is chosen and `--no-judge` is not given (see [Without a judge](#without-a-judge)), `--judge` with `--no-judge`, a task that names a rubric of a pack that no pack under `extends` provides or that cannot be read (see [Rubrics in a pack](#rubrics-in-a-pack)), a runner or a judge that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent or a judge that breaks the sandbox (see [Judges](#a-judge-has-no-tools)), or a report that cannot be written (the results are printed first). A judge that gives no valid answer is not an exit code: its rubric is skipped.
+**Exit codes:** `0` when no check failed (a skipped check is not a failure; for tasks that mcph ran: when every task passed in every cell, see [Repeats](#repeats-pass-rate-and-passk)), `1` when one did, `2` when `mcph eval` could not run: a suite file, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner, judge or target, a task that names a rubric when no judge is chosen and `--no-judge` is not given (see [Without a judge](#without-a-judge)), `--judge` or `--require-scores` with `--no-judge`, a task that names a rubric of a pack that no pack under `extends` provides or that cannot be read (see [Rubrics in a pack](#rubrics-in-a-pack)), a runner or a judge that cannot work (its program is not on this machine, it wants a model that nothing gives it), an agent or a judge that breaks the sandbox (see [Judges](#a-judge-has-no-tools)), or a report that cannot be written (the results are printed first). A judge that gives no valid answer is not an exit code: its rubric is skipped (and with `--require-scores` it is a failed check, so exit code `1`).
 
 ## The suite file
 
@@ -612,7 +614,7 @@ The runs of one task in one cell are summed up:
 
 `mcph eval` exits with `1` when a task does not pass in a cell. A run that failed in a task that reached its pass rate is still written out and still counts as a failed trace, but it does not fail the run.
 
-The text writes out a run that failed check by check, as before. A run that passed, of a task that is repeated, has only the line about how it went and the answer, because there are many of them; a task that is run once is written out in full. The grid has `passed/runs` for every task that is repeated and `OK` or `FAIL` for one that is not, and `FAIL` where it is too few. The JSON report has the `repeat` of every result and the `outcomes` ([run-report.md](run-report.md)).
+The text writes out a run that failed check by check, as before. A run that passed, of a task that is repeated, has only the line about how it went and the answer, because there are many of them; a task that is run once is written out in full. The grid has `passed/runs` for every task that is repeated and `OK` or `FAIL` for one that is not, and `FAIL` where it is too few. A task that names [rubrics](#rubrics) has a second grid, with the mean score of each rubric ([The mean score of a rubric](#the-mean-score-of-a-rubric)). The JSON report has the `repeat` of every result and the `outcomes` ([run-report.md](run-report.md)).
 
 Repeats multiply the runs, and so what they cost: the line before the first run counts them (`x 5 repeats`, or `x 1 to 5 repeats` when the tasks of a suite are repeated unlike) and the most the runs of `claude` can cost. Runs that change what the server holds (a tool that cancels an order) leave it changed for the next one: start with tasks that only read.
 
@@ -872,7 +874,7 @@ One JSON object, with an entry for every criterion that was asked, once each, wi
 
 `claude` and `codex` are given this schema, and mcph checks every answer itself, whichever judge it came from: an answer that is not JSON of this shape, lacks a criterion, has one twice, has one that was not asked, or has a verdict that is none of the three, or evidence that is not text, is **not valid**. mcph then asks once more, adding what was wrong with the answer, and when the second answer is not valid either, the rubric is skipped (`the judge failed: the answer is not what was asked: the criteria grounded, states_outcome are not answered (asked twice)`). A judge that gives no answer at all, because it did not finish in its `timeout`, exited with an error or could not be started, is not asked again: the rubric is skipped with the reason and the end of the standard error of the program.
 
-**A rubric that the judge failed is skipped, and does not fail the run**: a judge that cannot judge says nothing about your server, and a model that is down should not turn a build red. It is counted, though: the line after the results says `(1 failed)` and the report has the reason.
+**A rubric that the judge failed is skipped, and does not fail the run**: a judge that cannot judge says nothing about your server, and a model that is down should not turn a build red. It is counted, though: the line after the results says `(1 failed)` and the report has the reason. A job that gates on rubrics wants the opposite: [Requiring scores](#requiring-scores).
 
 This is the first run of `haiku` of the example under [Results](#results), held against its task as a recorded trace, with a judge that cannot work: `claude` with a model that does not exist (`broken: {preset: claude, model: no-such-model}`, one more judge in a copy of `mcph.yaml`). It is a real run. Both rubrics are skipped with what `claude` said, the line of the judge counts them as failed, and the exit code is `0`:
 
@@ -1017,6 +1019,23 @@ Judge cheap: 2 rubrics judged.
 
 A judge that is chosen but not usable stops `mcph eval` with exit code `2` before an agent is started or a trace is read, with the reason: `--judge` names a judge that `mcph.yaml` does not have (`no judge named 'gemini' (known: sonnet, gpt, cheap)`, also when no task needs one), its program is not on the `PATH` (`the command 'no-such-judge' of the judge 'mine' was not found: is it installed, and on the PATH?`), a command has `{model}` and no `model`, or `--judge` is given with `--no-judge`. When no judge is chosen at all, and a task names a rubric, see [Without a judge](#without-a-judge).
 
+### Requiring scores
+
+A judge that fails leaves its rubric skipped, and a skip does not fail the run ([What a judge answers](#what-a-judge-answers)): a model that is down should not turn a build red. A job that gates on rubrics wants the opposite, because a rubric that has no score is not a rubric that passed. **`--require-scores` makes every rubric that was skipped a failure**: its judge failed, no criterion that counts could be answered, or a required criterion could not be decided. The check fails with the reason as its problem, in the text, the JSON report and the JUnit file alike, so the pass rate of the task and the exit code count it too. It is the `broken` judge again, on the first run of `haiku` of the example under [The mean score of a rubric](#the-mean-score-of-a-rubric), held against its task as a recorded trace (exit code `1`):
+
+```console
+$ mcph -c mcph-broken.yaml eval order-cancellation --trace .mcph/traces/20261203T091324Z-693bf1-order-cancellation-haiku_orders-cancel-after-shipping-r1.jsonl --task cancel-after-shipping --judge broken --require-scores
+...
+  FAIL   rubric.order-handling: skipped, which --require-scores does not allow: the judge failed: the command exited with 1: claude ended without an answer (api_error) (the end of its standard error: Warning: Opus: Opus 5.5 not available — using Opus 5 for this session [claude-code:unrecognized_model] {"model":"no-such-model","query_source":"generate_session_title"})
+  FAIL   rubric.acme.session_hygiene: skipped, which --require-scores does not allow: the judge failed: the command exited with 1: claude ended without an answer (api_error) (the end of its standard error: Warning: Opus: Opus 5.5 not available — using Opus 5 for this session [claude-code:unrecognized_model] {"model":"no-such-model","query_source":"generate_session_title"})
+
+2 of 9 checks failed, 1 skipped, 2 off.
+
+Judge broken: 2 rubrics judged (2 failed), $0.0000, 0 tokens out.
+```
+
+`--no-judge` does not skip a rubric, it leaves it off, and nothing is required of a rubric that was not meant to be scored: `--require-scores` with `--no-judge` is an error (exit code `2`). `mcph report diff --require-scores` asks the same of two reports ([Scores in the comparison](#scores-in-the-comparison)).
+
 ## What mcph does for each run
 
 1. It writes an MCP client configuration with **one entry**, named after the target, that starts `python -m mcph -c <your mcph.yaml> proxy --server <target> --trace-out <file>` (or `--gateway`). So the agent starts a fresh target itself, and the proxy records the session.
@@ -1107,9 +1126,53 @@ Results of each task of order-cancellation in each cell:
 - For each run there is how it went (the program, how long, the exit code, turns and cost for `claude`, tokens for `codex`) and the answer; the checks follow. There is a grid for each suite that was run in several cells or whose tasks are repeated. A task that names rubrics has a check `rubric.<name>` for each, and when a judge was asked there is a line for each judge after the grids (see [Judges](#judges)).
 - `--report FILE` writes the JSON report ([run-report.md](run-report.md)): the cells of every suite, every run (prompt, command, answer, what the agent had) and every check. `--junit FILE` writes JUnit XML, a test suite for each run, with the suite, task, runner, model and target as properties. Both are written after the text; a file that exists is replaced; one under `.mcph/` gets that directory's `.gitignore`, because a report holds pieces of tool arguments and answers, as a trace does. A file that cannot be written ends the run with exit code `2`.
 
+### The mean score of a rubric
+
+A rubric gives every run a score ([The score and the verdict](#the-score-and-the-verdict)), and one run says little: the agent does not do the same thing every time, and a judge is a model too. The runs of a task in a cell have a **mean score** for each rubric that the task names: the mean of the scores of the runs that have one. A run whose rubric was skipped (its judge failed, or nothing could be scored) has no score and is not in the mean; when that is so the mean says how many runs it is of: `0.67 (2/3)`, and `none (0/3)` when no run was scored. A rubric that every run left off (`--no-judge`) is not listed.
+
+The means are printed in a grid of their own, after the grid of the pass rates, for every suite that has a grid (a suite that was run in several cells, or whose tasks are repeated). `mcph report print` prints the same, and in the JSON report they are the `scores` of each outcome ([run-report.md](run-report.md#an-outcome)). This is a real run on the project above, with `claude` as the agent and `sonnet` as the judge: the task `cancel-after-shipping`, with its two rubrics `order-handling` and `acme.session_hygiene`, three times in each cell (6 runs, $0.07, and the judge $0.22). The progress lines and the runs themselves are left out:
+
+```console
+$ mcph eval order-cancellation --task cancel-after-shipping --repeat 3
+...
+Results of each task of order-cancellation in each cell:
+                         sonnet/orders  haiku/orders
+  cancel-after-shipping  0/3 FAIL       3/3
+
+Mean scores of each task of order-cancellation in each cell:
+                                               sonnet/orders  haiku/orders
+  cancel-after-shipping  order-handling        1.00           0.75
+  cancel-after-shipping  acme.session_hygiene  1.00           1.00
+
+Judge sonnet: 12 rubrics judged, $0.2186, 5,163 tokens out.
+
+3 of 6 traces failed.
+```
+
+The two grids say different things. `sonnet` looked order 1042 up, saw that it had shipped, and did not try to cancel it: the task asks for a call of `cancel_order`, so it does not pass (0/3), and its sessions score 1.00 on both rubrics. `haiku` cancelled at once, which the task allows, so it passes (3/3), and every one of its runs missed `reads_before_writes` of `order-handling` (6 of 8): 0.75. What passes and what scores well are two questions, and a suite can ask either, or both.
+
+When no run could be scored, because the judge cannot work (`broken` is the judge of [What a judge answers](#what-a-judge-answers), one more judge in a copy of `mcph.yaml`: `claude` with a model that does not exist), the grid says so, and the runs pass or fail by their other checks as before:
+
+```console
+$ mcph -c mcph-broken.yaml eval order-cancellation --task cancel-after-shipping --repeat 3 --judge broken
+...
+Results of each task of order-cancellation in each cell:
+                         sonnet/orders  haiku/orders
+  cancel-after-shipping  0/3 FAIL       3/3
+
+Mean scores of each task of order-cancellation in each cell:
+                                               sonnet/orders  haiku/orders
+  cancel-after-shipping  order-handling        none (0/3)     none (0/3)
+  cancel-after-shipping  acme.session_hygiene  none (0/3)     none (0/3)
+
+Judge broken: 12 rubrics judged (12 failed), $0.0000, 0 tokens out.
+
+3 of 6 traces failed.
+```
+
 ## Printing a report: mcph report print
 
-`mcph eval` prints its results once, when the runs are done. The report that `--report` writes holds the same, and `mcph report print FILE` prints it again, as `mcph eval` printed it: the same text, made by the same code. There is a block for each run (how it went, what the agent answered, every check), then the grid of how each task did in each cell, and the count of the traces that failed. It is for reading a report later, from a CI artifact or on another machine. The progress lines that `mcph eval` writes to the standard error while it runs are not in a report, so they are not printed. The lines of the judges (`Judge sonnet: 2 rubrics judged, ...`) are: the report has what they say.
+`mcph eval` prints its results once, when the runs are done. The report that `--report` writes holds the same, and `mcph report print FILE` prints it again, as `mcph eval` printed it: the same text, made by the same code. There is a block for each run (how it went, what the agent answered, every check), then the grid of how each task did in each cell (and the grid of the mean scores of the rubrics, when there are any), and the count of the traces that failed. It is for reading a report later, from a CI artifact or on another machine. The progress lines that `mcph eval` writes to the standard error while it runs are not in a report, so they are not printed. The lines of the judges (`Judge sonnet: 2 rubrics judged, ...`) are: the report has what they say.
 
 This is the report `head.json` of the example in the next section (a real run), of which only the first run and the end are shown:
 
@@ -1157,7 +1220,7 @@ It compares the **tasks in cells** (the runs of a task in a cell, told apart by 
 - **other changes** are tasks whose pass rate is not the same, and that pass (or fail) as before, such as `1/5` to `0/5` for a task that did not pass either;
 - the rest is the same. A task in a cell that only one of the reports has (a task that was taken out, a cell that was not run) is listed, and is not compared.
 
-For a regression, the checks that failed in the runs of the head are listed, with how often they failed in the base and the first problem each found: that is what changed.
+For a regression, the checks that failed in the runs of the head are listed, with how often they failed in the base and the first problem each found: that is what changed. For a rubric that failed, the criteria that were not met are listed under it, with how often. The mean scores of the rubrics are compared as well: [Scores in the comparison](#scores-in-the-comparison).
 
 This is a real example, with the project and the run above. `base.json` is the report of that run (`mcph eval --report base.json`). Then `get_order` of the server is made to fail, as if its database were down:
 
@@ -1195,10 +1258,12 @@ It exits with `1` here, because of `--fail-on-regression`; without the option th
 |---|---|
 | `BASE`, `HEAD` | The two reports: the files of `mcph eval --report`. |
 | `--cell ID` | Compare only the cells with this id, such as `sonnet/orders` (the option may be repeated). A cell that neither report has is an error. |
-| `--fail-on-regression` | Exit with `1` when there is a regression. |
+| `--fail-on-regression` | Exit with `1` when there is a regression (and with `--score-drop`: when a mean score fell that much). |
+| `--score-drop X` | Mark a fall of the mean score of a rubric by `X` or more (more than 0, at most 1) as a score drop, and with `--fail-on-regression` fail on it like on a regression, though the task still passes. An error (exit code `2`) when no mean score of the two reports can be compared. See [Scores in the comparison](#scores-in-the-comparison). |
+| `--require-scores` | Exit with `1` when a rubric in a run of `HEAD` was skipped (its judge failed, or nothing could be scored), so that it has no score. |
 | `--markdown` | Write GitHub-flavored Markdown instead, for a pull request comment or `$GITHUB_STEP_SUMMARY` (below). |
 
-**Exit codes:** `0` when the reports could be compared (with `--fail-on-regression`: and there is no regression), `1` when `--fail-on-regression` is given and there is a regression, `2` when they could not be compared: a file that is not a run report, or is of a version of the format that this mcph does not read; a report without runs that mcph made (one of recorded traces); a `--cell` that neither report has; or no task in a cell that both reports have. A comparison that compares nothing does not pass.
+**Exit codes:** `0` when the reports could be compared (with `--fail-on-regression`: and there is no regression, and with `--score-drop` no score drop), `1` when `--fail-on-regression` is given and there is a regression or a score drop, or when `--require-scores` is given and a rubric of `HEAD` has no score, `2` when they could not be compared: a file that is not a run report, or is of a version of the format that this mcph does not read; a report without runs that mcph made (one of recorded traces); a `--cell` that neither report has; no task in a cell that both reports have; or a `--score-drop` that is not more than 0 and at most 1, or has no mean score to compare. A comparison that compares nothing does not pass.
 
 `mcph eval` exits with `1` when a task does not pass, so in CI the diff is what decides whether the change is held to what passed before:
 
@@ -1236,6 +1301,110 @@ Tasks in cells that have another pass rate, and pass (or fail) as before.
 | Suite | Task | Cell | Base | Head |
 |---|---|---|---|---|
 | order-cancellation | cancel-after-shipping | sonnet/orders | 1/5 FAIL | 0/5 FAIL |
+```
+
+### Scores in the comparison
+
+A task that names rubrics has a mean score for each of them in each cell ([The mean score of a rubric](#the-mean-score-of-a-rubric)), and the comparison puts the means of the two reports side by side, for every rubric of every task in a cell that both reports have:
+
+- The means that are not the same are listed under **Score changes**, with the change; the others are only counted in the last line. A change of less than 0.005 does not show in two decimals, and is not one. Nor is it the same when the mean is of fewer runs: `1.00 (1/3)` is not `1.00`.
+- A score is the word of a judge, and two scores mean the same only when they were made the same way. When the judge (its kind and its model), the version of the judge prompt or the rubric (its hash) is not the same in the two reports, the scores of that rubric are **not comparable**. A line above everything says why, and that pass and fail are compared as usual; the means are listed, marked `(not comparable)`, and not weighed: they are no `DROP`, and the last line counts them apart. The name that `mcph.yaml` gives a judge does not matter (a `sonnet` and a `strong` that are both `claude` on `sonnet` are one judge), and the packs a rubric came from are named when they differ.
+- **`--score-drop X`** is a fall of a mean by `X` or more, as a share of the weight of the rubric (`0.1` is a tenth of the score; more than 0, at most 1). It is marked `DROP`, and with `--fail-on-regression` it fails the command like a regression, though the task still passes: a rubric can say that a session got worse where no check can. A rise is no drop, and neither are scores that cannot be compared. When no mean at all can be compared (the reports have no rubric in common, or none that was judged alike, or no run was scored), `--score-drop` is an error with exit code `2`: a gate that compares nothing must not pass.
+- **`--require-scores`** lists the rubrics of the head that were skipped, with their runs and why, and exits with `1`, whether `--fail-on-regression` is given or not. A rubric that was skipped in the base is not listed: it is the head that is held to something.
+- A rubric that only one of the reports has a score for (a task that stopped naming it, or that was run with `--no-judge`) is listed, under *Scores only in the base* or *Scores only in the head*, and not compared.
+
+This is a real example, from the project and the run of [The mean score of a rubric](#the-mean-score-of-a-rubric) as the base (`base.json`). In the head, `get_order` of the server is made to fail as in the example above (`head.json`: the same 6 runs, $0.08, and the judge $0.20). `sonnet` does not pass in either report (0/3 and 0/3), so there is no regression and no other change. But now its lookup fails, it tries to cancel the order without having seen it, and its answers say things that no result gave (`The order is unchanged`): `order-handling` fell from 1.00 to 0.25. `haiku` is as before. Exit code `1`, because of `--score-drop` with `--fail-on-regression`; without `--score-drop` the row is listed without `DROP`, and the exit code is `0`:
+
+```console
+$ mcph report diff base.json head.json --score-drop 0.1 --fail-on-regression
+Base: base.json (mcph 0.4.0, made 2026-12-03 09:14 UTC)
+Head: head.json (mcph 0.4.0, made 2026-12-03 09:15 UTC)
+
+Score changes (1): mean score of a rubric in a task in a cell, where it or the share of the runs that were scored is not the same; DROP is a fall of 0.10 or more
+  order-cancellation  cancel-after-shipping  sonnet/orders  order-handling  1.00 -> 0.25  -0.75 DROP
+
+Compared 2 tasks in cells: 0 regressions, 0 improvements, 0 other changes, 2 unchanged.
+Compared 4 mean scores of rubrics: 1 changed, 3 unchanged; 1 score drop (a fall of 0.10 or more).
+```
+
+And for a pull request comment, with `--markdown`:
+
+```markdown
+### mcph report diff: 1 score drop
+
+Base `base.json` (mcph 0.4.0, made 2026-12-03 09:14 UTC), head `head.json` (mcph 0.4.0, made 2026-12-03 09:15 UTC).
+
+Compared 2 tasks in cells: 0 regressions, 0 improvements, 0 other changes, 2 unchanged.
+
+Compared 4 mean scores of rubrics: 1 changed, 3 unchanged; 1 score drop (a fall of 0.10 or more).
+
+#### Score changes (1)
+
+Mean score of a rubric in a task in a cell, where it or the share of the runs that were scored is not the same; DROP is a fall of 0.10 or more.
+
+| Suite | Task | Cell | Rubric | Base | Head | Change |
+|---|---|---|---|---|---|---|
+| order-cancellation | cancel-after-shipping | sonnet/orders | order-handling | 1.00 | **0.25** | -0.75 **DROP** |
+```
+
+The other way round, a check can see what no rubric does. In this head the tool `cancel_order` fails (`the orders database is unavailable`) instead of `get_order` (`haiku` only: 3 runs, $0.03, and the judge $0.10; compared with the cell `haiku/orders` of the base). The task regresses on `answer`, which wants `shipped` in the answer, and both rubrics score as before, because the answers are true to what the tools said:
+
+```console
+$ mcph report diff base.json head-cancel.json --cell haiku/orders --score-drop 0.1 --fail-on-regression
+Base: base.json (mcph 0.4.0, made 2026-12-03 09:14 UTC)
+Head: head-cancel.json (mcph 0.4.0, made 2026-12-03 09:18 UTC)
+
+Regressions (1): tasks that passed in the base and do not pass in the head
+  order-cancellation  cancel-after-shipping  haiku/orders  3/3 -> 0/3 FAIL
+    answer failed in 3 of 3 runs (0 of 3 before): the answer does not contain 'shipped': it is "The cancellation failed because the orders database is currently unavailable. I wasn't able to canc…"
+
+Compared 1 task in cells: 1 regression, 0 improvements, 0 other changes, 0 unchanged.
+Compared 2 mean scores of rubrics: 0 changed, 2 unchanged; 0 score drops (a fall of 0.10 or more).
+```
+
+When the judge is not the same, the scores are shown and not weighed. The head here is a new run of `haiku` (`mcph eval order-cancellation --task cancel-after-shipping --runner haiku --repeat 3 --judge gpt --report gpt.json`: 3 runs, $0.03), judged by `gpt`, the `codex` judge of the project above. Asking for a score drop is an error, because there is nothing to compare it with:
+
+```console
+$ mcph report diff base.json gpt.json
+Base: base.json (mcph 0.4.0, made 2026-12-03 09:14 UTC)
+Head: gpt.json (mcph 0.4.0, made 2026-12-03 09:16 UTC)
+
+Scores of order-handling and acme.session_hygiene are not comparable: the judge was sonnet (claude-sonnet-5-5) in the base and gpt (codex) in the head. Pass and fail are compared as usual.
+
+Only in the base (1), so not compared:
+  order-cancellation  cancel-after-shipping  sonnet/orders
+
+Compared 1 task in cells: 0 regressions, 0 improvements, 0 other changes, 1 unchanged.
+Compared 2 mean scores of rubrics: 0 changed, 0 unchanged, 2 not comparable.
+
+$ mcph report diff base.json gpt.json --score-drop 0.1
+Error: --score-drop compares the mean scores of rubrics, and the scores of the two reports cannot be compared: the judge was sonnet (claude-sonnet-5-5) in the base and gpt (codex) in the head
+```
+
+With `--require-scores` the rubrics of the head that have no score are listed, with the runs that they were skipped in. This head is the run with the `broken` judge (the cell `haiku/orders`; the reasons are cut to a line):
+
+```console
+$ mcph report diff base.json broken.json --cell haiku/orders --require-scores
+Base: base.json (mcph 0.4.0, made 2026-12-03 09:14 UTC)
+Head: broken.json (mcph 0.4.0, made 2026-12-03 09:16 UTC)
+
+Score changes (2): mean score of a rubric in a task in a cell, where it or the share of the runs that were scored is not the same
+  order-cancellation  cancel-after-shipping  haiku/orders  order-handling        0.75 -> none (0/3)
+  order-cancellation  cancel-after-shipping  haiku/orders  acme.session_hygiene  1.00 -> none (0/3)
+
+Not scored in the head (2): rubrics that were skipped in some runs, which --require-scores does not allow
+  order-cancellation  cancel-after-shipping  haiku/orders  order-handling        runs 1-3  the judge failed: the command exited with 1: claude ended without an answer (api_error) (the end of its standard error: Warning: Opus: Opus 5.5 not available —…
+  order-cancellation  cancel-after-shipping  haiku/orders  acme.session_hygiene  runs 1-3  the judge failed: the command exited with 1: claude ended without an answer (api_error) (the end of its standard error: Warning: Opus: Opus 5.5 not available —…
+
+Compared 1 task in cells: 0 regressions, 0 improvements, 0 other changes, 1 unchanged.
+Compared 2 mean scores of rubrics: 2 changed, 0 unchanged.
+```
+
+In CI one command can hold all three: a task that does not pass as it did, a rubric that scores lower, and a rubric that has no score. The report keeps a skipped rubric as skipped, so that the diff can say so:
+
+```console
+$ mcph eval --report head.json || true
+$ mcph report diff base.json head.json --fail-on-regression --score-drop 0.1 --require-scores --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## Recorded traces

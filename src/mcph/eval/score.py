@@ -17,9 +17,9 @@ same verdict, whoever the judge is.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, JudgeRecord, Subject, Verdict, rubric_id
+from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, JudgeRecord, Subject, Verdict, rubric_id, rubric_name
 from mcph.eval.outcome import TOLERANCE
 from mcph.eval.rubric import Criterion, Need, Rubric, RubricOrigin
 from mcph.eval.suite import Task
@@ -108,6 +108,14 @@ def unjudged(name: str, reason: str, origin: RubricOrigin | None = None, judge: 
     return CheckResult(rubric_id(name), Verdict.SKIPPED, reason=reason, rubric=origin, judge=judge)
 
 
+def fail_if_skipped(check: CheckResult) -> CheckResult:
+    """A rubric that was skipped, as a failure: what ``--require-scores`` asks for, so that a judge that failed, or a session
+    with nothing to score, does not pass for a rubric that was fine. A check that is no rubric's, or was not skipped, is returned as it was."""
+    if rubric_name(check.id) is None or check.verdict is not Verdict.SKIPPED:
+        return check
+    return replace(check, verdict=Verdict.FAIL, problems=(f"skipped, which --require-scores does not allow: {check.reason}",), reason="")
+
+
 def _criteria(rubric: Rubric, judgments: Mapping[str, Judgment], missing: Mapping[Need, str]) -> list[CriterionResult]:
     results = []
     for criterion in rubric.criteria:
@@ -164,6 +172,14 @@ def format_score(score: float, bar: float | None = None) -> str:
         if bar is None or score >= bar or text != f"{bar:.{places}f}":
             break
     return text
+
+
+def format_mean(mean: float | None, scored: int, runs: int) -> str:
+    """The mean score of the runs of a task that were scored, and how many were when it is not all of them: ``0.84``,
+    ``0.84 (4/5)``, and ``none (0/5)`` when no run was."""
+    if mean is None:
+        return f"none ({scored}/{runs})"
+    return format_score(mean) + ("" if scored == runs else f" ({scored}/{runs})")
 
 
 def format_threshold(threshold: float) -> str:

@@ -56,6 +56,7 @@ The runs of one task of a suite in one cell of it. A task is run `repeat` times 
 | `pass_k` | boolean | Pass^k: every one of the `runs` passed, which says that the agent does the task reliably and not only sometimes. |
 | `required` | number | The pass rate that the task asks for (its `pass_rate`, or that of its suite; by default 1, every run). |
 | `passed` | boolean | `pass_rate` reaches `required`. |
+| `scores` | list | For each rubric that the task names, in the order of the checks of its runs: `rubric` (the name the task gives it: `order-handling`, `acme.session_hygiene`), `scored` (how many of the `runs` have a score for it) and `mean` (the mean of those scores, 0 to 1; missing when no run was scored). A run whose rubric was skipped (its judge failed, or nothing could be scored) has no score and is not in the mean. A rubric that every run left off (`--no-judge`) is not listed. Missing when the task names no rubric. `mcph report diff` compares the means of two reports. |
 
 ### A cell
 
@@ -359,6 +360,17 @@ Runs that mcph made, of a suite with two cells and `repeat: 2`, shortened to wha
   "outcomes": [
     {"suite": "order-cancellation", "task": "cancel-after-shipping", "cell": "sonnet/orders", "runs": 2, "runs_passed": 0, "pass_rate": 0.0, "pass_k": false, "required": 1.0, "passed": false},
     {"suite": "order-cancellation", "task": "cancel-after-shipping", "cell": "haiku/orders", "runs": 2, "runs_passed": 2, "pass_rate": 1.0, "pass_k": true, "required": 1.0, "passed": true}
+  ]
+}
+```
+
+A task that names rubrics has the mean score of each in each cell. These are the `outcomes` of a real run (`claude` as the agent, `sonnet` as the judge, 3 runs of `cancel-after-shipping` in each cell, which names `order-handling` and `acme.session_hygiene`, see [Rubrics](eval-suites.md#rubrics)). `sonnet` looked the order up and did not try to cancel it, so it did not pass (`expect_tools`), and its sessions scored 1.00; `haiku` cancelled at once, which the task allows, and every one of its runs missed `reads_before_writes` of `order-handling`, which is 6 of 8, or 0.75:
+
+```json
+{
+  "outcomes": [
+    {"suite": "order-cancellation", "task": "cancel-after-shipping", "cell": "sonnet/orders", "runs": 3, "runs_passed": 0, "pass_rate": 0.0, "pass_k": false, "required": 1.0, "passed": false, "scores": [{"rubric": "order-handling", "scored": 3, "mean": 1.0}, {"rubric": "acme.session_hygiene", "scored": 3, "mean": 1.0}]},
+    {"suite": "order-cancellation", "task": "cancel-after-shipping", "cell": "haiku/orders", "runs": 3, "runs_passed": 3, "pass_rate": 1.0, "pass_k": true, "required": 1.0, "passed": true, "scores": [{"rubric": "order-handling", "scored": 3, "mean": 0.75}, {"rubric": "acme.session_hygiene", "scored": 3, "mean": 1.0}]}
   ]
 }
 ```

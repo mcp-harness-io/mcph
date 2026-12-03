@@ -411,6 +411,21 @@
         "passed": {
           "title": "Passed",
           "type": "boolean"
+        },
+        "scores": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ScoreEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scores"
         }
       },
       "required": [
@@ -556,6 +571,37 @@
         "duration_ms"
       ],
       "title": "RunEntry",
+      "type": "object"
+    },
+    "ScoreEntry": {
+      "description": "What one rubric came to over the runs of a task in a cell.",
+      "properties": {
+        "rubric": {
+          "title": "Rubric",
+          "type": "string"
+        },
+        "scored": {
+          "title": "Scored",
+          "type": "integer"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean"
+        }
+      },
+      "required": [
+        "rubric",
+        "scored"
+      ],
+      "title": "ScoreEntry",
       "type": "object"
     },
     "Summary": {

@@ -445,9 +445,17 @@ NO_JUDGE = "not judged: --no-judge"
 """Why a rubric that was left off is off."""
 
 
+RUBRIC_PREFIX = "rubric."
+
+
 def rubric_id(name: str) -> str:
     """The id of the check that stands for the rubric of that name: ``rubric.order-handling``."""
-    return f"rubric.{name}"
+    return f"{RUBRIC_PREFIX}{name}"
+
+
+def rubric_name(check_id: str) -> str | None:
+    """The name of the rubric that the check of that id stands for (``order-handling``), or ``None`` for a check that is no rubric's."""
+    return check_id.removeprefix(RUBRIC_PREFIX) if check_id.startswith(RUBRIC_PREFIX) else None
 
 
 _FEW_TASKS = 5

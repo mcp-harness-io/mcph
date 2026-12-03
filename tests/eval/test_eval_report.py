@@ -662,3 +662,140 @@ def test_the_lines_of_the_judges_come_after_the_grids():
 
 def test_results_without_a_judged_rubric_have_no_line_for_a_judge():
     assert "Judge" not in format_results([result(passed("a"), scored(), unjudged("tone"))])
+
+
+# --- the mean score of each rubric, in a grid of its own ---------------------------------------------------------------------------------
+
+
+NOT_MET = CriterionVerdict.NOT_MET
+
+
+def run_scored(runner: str, task: str, *rubrics, index: int = 1, of: int = 1, suite: str = "order-tracking"):
+    """One run of a task in a cell that has these rubrics, as checks, after one that passed."""
+    return run_in(runner, task, passed("a"), *rubrics, suite=suite, repetition=Repetition(index, of, 1.0))
+
+
+def grid_of(text: str, suite: str = "order-tracking") -> list[str]:
+    """The lines of the grid of mean scores of a suite."""
+    return text.split(f"Mean scores of each task of {suite} in each cell:\n")[1].split("\n\n")[0].splitlines()
+
+
+def test_a_suite_that_was_run_in_several_cells_has_a_grid_of_the_mean_score_of_each_rubric_of_each_task_after_the_one_of_the_results():
+    text = format_results(
+        [
+            run_scored("sonnet", "where-is-my-order", scored()),
+            run_scored("sonnet", "cancel-after-shipping", scored(grounded=NOT_MET)),
+            run_scored("haiku", "where-is-my-order", scored(reads_before_writes=NOT_MET)),
+            run_scored("haiku", "cancel-after-shipping", scored()),
+        ]
+    )
+
+    assert text.endswith(
+        "Results of each task of order-tracking in each cell:\n"
+        "                         sonnet/orders  haiku/orders\n"
+        "  where-is-my-order      OK             OK\n"
+        "  cancel-after-shipping  FAIL           OK\n"
+        "\n"
+        "Mean scores of each task of order-tracking in each cell:\n"
+        "                                         sonnet/orders  haiku/orders\n"
+        "  where-is-my-order      order-handling  1.00           0.75\n"
+        "  cancel-after-shipping  order-handling  0.50           1.00\n"
+        "\n"
+        "1 of 4 traces failed."
+    )
+
+
+def test_the_mean_over_the_runs_of_a_repeated_task_is_in_the_grid_and_says_how_many_were_scored_when_not_all_were():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: x")
+    runs = [
+        run_scored("sonnet", "t", scored(), index=1, of=3),
+        run_scored("sonnet", "t", scored(grounded=NOT_MET), index=2, of=3),
+        run_scored("sonnet", "t", judge_failed, index=3, of=3),
+        run_scored("haiku", "t", scored(), index=1, of=3),
+        run_scored("haiku", "t", scored(), index=2, of=3),
+        run_scored("haiku", "t", scored(), index=3, of=3),
+    ]
+
+    assert grid_of(format_results(runs)) == [
+        "                     sonnet/orders  haiku/orders",
+        "  t  order-handling  0.75 (2/3)     1.00",
+    ]
+
+
+def test_a_rubric_that_no_run_of_a_cell_scored_has_none_in_the_grid_and_how_many_runs_there_were():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: x")
+    runs = [run_scored("sonnet", "t", judge_failed, index=n, of=2) for n in (1, 2)] + [run_scored("haiku", "t", scored(), index=n, of=2) for n in (1, 2)]
+
+    assert grid_of(format_results(runs))[1].split() == ["t", "order-handling", "none", "(0/2)", "1.00"]
+
+
+def test_each_rubric_of_a_task_has_a_row_and_a_task_that_does_not_name_it_has_a_dash_and_one_without_rubrics_has_no_row():
+    notes = scored("notes", NOTES, polite=NOT_MET)
+    text = format_results(
+        [
+            run_scored("sonnet", "both", scored(), notes),
+            run_scored("haiku", "both", scored(), notes),
+            run_scored("sonnet", "one", notes),
+            run_scored("haiku", "one", notes),
+            run_scored("sonnet", "none"),
+            run_scored("haiku", "none"),
+        ]
+    )
+
+    rows = [line.split() for line in grid_of(text)[1:]]
+    assert rows == [["both", "order-handling", "1.00", "1.00"], ["both", "notes", "0.50", "0.50"], ["one", "notes", "0.50", "0.50"]]
+
+
+def test_a_task_that_names_a_rubric_in_one_cell_only_has_a_dash_in_the_other_cells():
+    text = format_results([run_scored("sonnet", "t", scored()), run_in("haiku", "t", passed("a"))])
+
+    assert grid_of(text)[1].split() == ["t", "order-handling", "1.00", "-"]
+
+
+def test_the_columns_of_the_grid_of_scores_line_up_whatever_the_names_and_there_is_no_space_at_the_end_of_a_line():
+    text = format_results(
+        [
+            run_scored("agent-with-a-long-name", "short", scored()),
+            run_scored("b", "a-much-longer-task-name", scored("notes", NOTES, polite=NOT_MET)),
+            run_scored("agent-with-a-long-name", "a-much-longer-task-name", scored("notes", NOTES, polite=NOT_MET)),
+            run_scored("b", "short", scored()),
+        ]
+    )
+
+    grid = grid_of(text)
+    first, second = grid[0].index("agent-with-a-long-name/orders"), grid[0].index("b/orders")
+    assert all(line == line.rstrip() for line in grid)
+    assert [(line[first : first + 4], line[second : second + 4]) for line in grid[1:]] == [("1.00", "1.00"), ("0.50", "0.50")]
+    assert grid[1].index("order-handling") == grid[2].index("notes") == len("  a-much-longer-task-name  ")  # the task and the rubric columns are as wide as their widest
+
+
+def test_runs_in_one_cell_have_no_grid_of_scores_and_the_score_of_a_run_is_on_its_own_line():
+    text = format_results([run_scored("sonnet", "t", scored())])
+
+    assert "Mean scores of each task" not in text
+    assert "  OK     rubric.order-handling: 1.00" in text
+
+
+def test_runs_that_left_their_rubrics_off_have_no_grid_of_scores():
+    text = format_results([run_scored("sonnet", "t", unjudged("order-handling")), run_scored("haiku", "t", unjudged("order-handling"))])
+
+    assert "Results of each task" in text and "Mean scores of each task" not in text
+
+
+def test_every_suite_that_is_shown_has_its_grid_of_scores_right_after_its_own_grid_of_results():
+    text = format_results(
+        [
+            run_scored("sonnet", "a", scored(), suite="order-tracking"),
+            run_scored("haiku", "a", scored(), suite="order-tracking"),
+            run_scored("sonnet", "b", scored(), suite="invoicing"),
+            run_scored("haiku", "b", scored(), suite="invoicing"),
+        ]
+    )
+
+    titles = [line for line in text.splitlines() if line.startswith(("Results of", "Mean scores of"))]
+    assert titles == [
+        "Results of each task of order-tracking in each cell:",
+        "Mean scores of each task of order-tracking in each cell:",
+        "Results of each task of invoicing in each cell:",
+        "Mean scores of each task of invoicing in each cell:",
+    ]

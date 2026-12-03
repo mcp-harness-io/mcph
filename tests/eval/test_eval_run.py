@@ -5,9 +5,24 @@ from pathlib import Path
 
 import pytest
 from judge_builders import command_judge
+from result_builders import passed as passed_check
+from result_builders import result as result_of
+from result_builders import scored
 from trace_builders import answered, listing, tool, write_trace
 
-from mcph.eval import CheckSettings, EvalError, ResolvedRubric, Rubric, Suite, Task, Verdict, check_traces, rubric_hash
+from mcph.eval import (
+    CheckResult,
+    CheckSettings,
+    EvalError,
+    ResolvedRubric,
+    Rubric,
+    Suite,
+    Task,
+    Verdict,
+    check_traces,
+    fail_unscored,
+    rubric_hash,
+)
 from mcph.eval.judging import Chosen
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
@@ -417,3 +432,29 @@ def test_a_recorded_trace_has_no_answer_so_the_criteria_that_need_one_are_skippe
     assert verdicts == {"grounded": "met", "states_outcome": "skipped"}
     assert "a recorded trace has no answer" in found.criteria[1].reason
     assert found.verdict is Verdict.PASS
+
+
+# --- --require-scores: a rubric that was skipped is a failure ---------------------------------------------------------------------
+
+
+def test_every_rubric_that_was_skipped_is_made_a_failure_and_everything_else_is_left_as_it_was():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: it did not answer in time")
+    fine = result_of(passed_check("a"), scored(), path="fine.jsonl")
+    unjudged = result_of(passed_check("a"), judge_failed, CheckResult("answer", Verdict.SKIPPED, reason="no answer"), path="unjudged.jsonl")
+
+    kept, made = fail_unscored([fine, unjudged])
+
+    assert kept == fine and kept.failed is False
+    assert made.failed is True and made.path == "unjudged.jsonl"
+    assert [(c.id, c.verdict) for c in made.checks] == [("a", Verdict.PASS), ("rubric.order-handling", Verdict.FAIL), ("answer", Verdict.SKIPPED)]
+    assert made.checks[1].problems == ("skipped, which --require-scores does not allow: the judge failed: it did not answer in time",)
+
+
+def test_results_with_nothing_skipped_come_back_the_same_and_the_results_given_are_not_changed():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="x")
+    given = [result_of(passed_check("a"), judge_failed)]
+
+    fail_unscored(given)
+
+    assert given[0].checks[1].verdict is Verdict.SKIPPED
+    assert fail_unscored([]) == []

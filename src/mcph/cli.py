@@ -27,6 +27,7 @@ from mcph.eval import (
     build_run_report,
     check_traces,
     diff_reports,
+    fail_unscored,
     format_diff,
     format_diff_markdown,
     format_junit,
@@ -844,6 +845,13 @@ def eval(
             help="Ask the judge again, whatever it answered before, and keep the new answers (in .mcph/judge/).",
         ),
     ] = False,
+    require_scores: Annotated[
+        bool,
+        typer.Option(
+            "--require-scores",
+            help="Fail a rubric that was skipped (the judge failed, or nothing could be scored) instead of leaving it out.",
+        ),
+    ] = False,
     report: Annotated[
         Path | None,
         typer.Option(
@@ -892,7 +900,11 @@ def eval(
     judged twice (--no-cache asks again). A task that names a rubric with
     no judge is refused before anything runs, unless --no-judge leaves the
     rubrics off (listed as OFF). With --trace the judge is read from
-    mcph.yaml in the same way.
+    mcph.yaml in the same way. A judge that fails leaves its rubric
+    skipped, and does not fail the run; --require-scores makes a skipped
+    rubric a failure. When tasks are repeated or run in several cells,
+    the mean score of each rubric of each task in each cell is printed
+    after the results of the runs.
 
     A check says OK, FAIL (with every problem), SKIP (the trace does not
     have what the check needs) or OFF (the suite switched it off). Exits
@@ -912,6 +924,8 @@ def eval(
     try:
         if judge is not None and no_judge:
             raise EvalError("--judge and --no-judge cannot be used together: --no-judge asks no judge")
+        if require_scores and no_judge:
+            raise EvalError("--require-scores and --no-judge cannot be used together: --no-judge leaves the rubrics off, so none is scored")
         if trace:
             if used := [flag for flag, values in chosen.items() if values]:
                 raise EvalError(f"{', '.join(used)}: only for running the tasks, not for checking a trace")
@@ -953,6 +967,8 @@ def eval(
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
+    if require_scores:
+        results = fail_unscored(results)
     typer.echo(format_results(results))
     try:
         if report is not None:
@@ -1115,7 +1131,26 @@ def report_diff(
     ] = None,
     fail_on_regression: Annotated[
         bool,
-        typer.Option("--fail-on-regression", help="Exit with 1 when a task that passed in a cell does not pass now."),
+        typer.Option(
+            "--fail-on-regression",
+            help="Exit with 1 when a task that passed in a cell does not pass now (and with --score-drop: when a mean score fell that much).",
+        ),
+    ] = False,
+    score_drop: Annotated[
+        float | None,
+        typer.Option(
+            "--score-drop",
+            help="Count a fall of the mean score of a rubric by this much or more (a share of its weight, such as 0.1) as a "
+            "regression, though the task still passes.",
+            show_default=False,
+        ),
+    ] = None,
+    require_scores: Annotated[
+        bool,
+        typer.Option(
+            "--require-scores",
+            help="Exit with 1 when a rubric in a run of HEAD was skipped (its judge failed, or nothing could be scored) and so has no score.",
+        ),
     ] = False,
     markdown: Annotated[
         bool,
@@ -1131,15 +1166,25 @@ def report_diff(
     is asked of it (its `pass_rate`, or that of its suite), so what a
     suite accepts is not a regression. Improvements, and changes of the
     pass rate that leave it as it was whether the task passes, are listed
-    too. For a regression, the checks that failed are.
+    too. For a regression, the checks that failed are, and for a rubric
+    the criteria that were not met.
+
+    A task that names rubrics has a mean score for each in each cell: the
+    means that are not the same are listed. They are not comparable when
+    the rubric was judged by another judge or model, with another version
+    of the judge prompt, or the rubric changed: that is said, and pass and
+    fail are compared all the same. --score-drop X makes a fall of a mean
+    by X or more a regression (and an error if no mean can be compared).
 
     Exits with 0 when the reports could be compared (with
-    --fail-on-regression: and there is no regression), with 1 when
-    --fail-on-regression is given and there is a regression, and with 2
-    when they could not be compared: a file that is not a run report or
-    is of a version this mcph does not read, a report without runs that
-    mcph made, a --cell that neither report has, or no task in a cell that
-    both have.
+    --fail-on-regression: and there is no regression, nor a score drop),
+    with 1 when --fail-on-regression is given and there is a regression,
+    or --require-scores is given and a rubric of HEAD has no score, and
+    with 2 when they could not be compared: a file that is not a run
+    report or is of a version this mcph does not read, a report without
+    runs that mcph made, a --cell that neither report has, no task in a
+    cell that both have, or a --score-drop that is not between 0 and 1 or
+    has no mean score to compare.
     """
     try:
         compared = diff_reports(
@@ -1148,12 +1193,15 @@ def report_diff(
             base_name=str(base),
             head_name=str(head),
             cells=cell or [],
+            score_drop=score_drop,
+            require_scores=require_scores,
         )
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
     typer.echo(format_diff_markdown(compared) if markdown else format_diff(compared))
-    raise typer.Exit(1 if fail_on_regression and compared.regressions else 0)
+    failed = bool(fail_on_regression and (compared.regressions or compared.score_drops)) or bool(compared.unscored)
+    raise typer.Exit(1 if failed else 0)
 
 
 def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str, SuiteConfig | None]:

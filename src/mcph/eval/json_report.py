@@ -20,7 +20,7 @@ from mcph import __version__
 from mcph.eval.cell import Cell
 from mcph.eval.checks import CheckResult, CriterionResult, CriterionVerdict, JudgeRecord, Verdict
 from mcph.eval.judge_totals import JudgeTotal, judge_totals
-from mcph.eval.outcome import Outcome, Repetition, outcomes, run_failed
+from mcph.eval.outcome import Outcome, Repetition, RubricScore, outcomes, run_failed
 from mcph.eval.record import RunRecord
 from mcph.eval.rubric import RubricOrigin
 from mcph.eval.run import TraceResult
@@ -165,6 +165,19 @@ class CellEntry(_Model):
     """The model the agent was asked to use, if one was."""
 
 
+class ScoreEntry(_Model):
+    """What one rubric came to over the runs of a task in a cell."""
+
+    rubric: str
+    """The name that the task gives the rubric: ``order-handling``, or ``core.mcp_session`` for a rubric of a pack. Its check
+    is ``rubric.<name>``."""
+    scored: int
+    """How many of the runs have a score for it. A run whose judge failed, or in which no criterion that counts was answered,
+    has none."""
+    mean: float | None = None
+    """The mean of the scores of those runs, from 0 to 1. Missing when no run was scored."""
+
+
 class OutcomeEntry(_Model):
     """What the runs of one task of a suite in one cell of it came to."""
 
@@ -184,6 +197,9 @@ class OutcomeEntry(_Model):
     """The pass rate that the task asks for (its ``pass_rate``, or that of its suite: by default 1, every run)."""
     passed: bool
     """``pass_rate`` reaches ``required``."""
+    scores: list[ScoreEntry] | None = None
+    """For each rubric that the task names: the mean of its scores over the runs that were scored, and how many were. Missing
+    when the task names none, and when ``--no-judge`` left them all off."""
 
 
 class TraceEntry(_Model):
@@ -322,7 +338,12 @@ def _outcome(outcome: Outcome) -> OutcomeEntry:
         pass_k=outcome.pass_k,
         required=outcome.required,
         passed=outcome.passed,
+        scores=[_score(score) for score in outcome.scores] or None,
     )
+
+
+def _score(score: RubricScore) -> ScoreEntry:
+    return ScoreEntry(rubric=score.rubric, scored=score.scored, mean=score.mean)
 
 
 def _cell(cell: Cell) -> CellEntry:

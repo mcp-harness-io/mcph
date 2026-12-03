@@ -1073,3 +1073,85 @@ def test_the_schema_has_the_judge_of_a_check_and_the_judges_of_the_summary():
     assert "judge" in schema["$defs"]["CheckEntry"]["properties"] and "judges" in schema["$defs"]["Summary"]["properties"]
     assert set(schema["$defs"]["JudgeEntry"]["required"]) == {"name", "kind", "prompt_version", "samples", "cached"}
     assert set(schema["$defs"]["JudgeSummaryEntry"]["required"]) == {"name", "rubrics", "cached", "failed"}
+
+
+# --- the mean score of a rubric in an outcome ----------------------------------------------------------------------------------------
+
+
+def scored_runs(*per_run: list[CheckResult], **cell_options):
+    """The runs of one task in one cell, each with these checks."""
+    return [
+        result(
+            passed("a"),
+            *checks,
+            suite="order-cancellation",
+            task="cancel-after-shipping",
+            run=record(),
+            cell=cell(suite="order-cancellation", **cell_options),
+            repetition=Repetition(number, len(per_run), 1.0),
+        )
+        for number, checks in enumerate(per_run, start=1)
+    ]
+
+
+def test_an_outcome_says_the_mean_score_of_each_rubric_and_how_many_runs_were_scored():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: x")
+    runs = scored_runs([scored(), scored("notes", NOTES)], [scored(grounded=NOT_MET), scored("notes", NOTES)], [judge_failed, scored("notes", NOTES)])
+
+    (outcome,) = written(*runs)["outcomes"]
+
+    assert outcome["scores"] == [
+        {"rubric": "order-handling", "scored": 2, "mean": 0.75},
+        {"rubric": "notes", "scored": 3, "mean": 1.0},
+    ]
+
+
+def test_the_mean_of_a_rubric_that_no_run_scored_is_left_out_and_the_count_says_why():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: x")
+
+    (outcome,) = written(*scored_runs([judge_failed], [judge_failed]))["outcomes"]
+
+    assert outcome["scores"] == [{"rubric": "order-handling", "scored": 0}]
+
+
+def test_an_outcome_of_a_task_without_rubrics_and_one_whose_rubrics_were_left_off_have_no_scores():
+    plain = written(*repeated([True, True]))
+    left_off = written(*scored_runs([unjudged("order-handling")], [unjudged("order-handling")]))
+
+    assert "scores" not in plain["outcomes"][0]
+    assert "scores" not in left_off["outcomes"][0]
+
+
+def test_the_mean_scores_read_back_into_what_they_were_and_the_text_of_the_grid_is_the_same():
+    results = scored_runs([scored()], [scored(grounded=NOT_MET)])
+    built = build_run_report(results, now=NOW)
+
+    read = RunReport.model_validate_json(format_run_report(built))
+
+    assert read == built
+    assert (read.outcomes[0].scores[0].rubric, read.outcomes[0].scores[0].scored, read.outcomes[0].scores[0].mean) == ("order-handling", 2, 0.75)
+    assert format_results(report_results(read)) == format_results(results)
+    assert "Mean scores of each task of order-cancellation in each cell:" in format_results(results)
+
+
+def test_a_reader_ignores_what_it_does_not_know_of_a_score():
+    data = written(*scored_runs([scored()]))
+    data["outcomes"][0]["scores"][0]["future"] = 1
+
+    assert RunReport.model_validate(data).outcomes[0].scores[0].mean == 1.0
+
+
+def test_a_report_of_an_older_mcph_that_has_no_scores_in_its_outcomes_reads_as_before():
+    data = written(*repeated([True]))
+
+    read = RunReport.model_validate(data)
+
+    assert read.outcomes[0].scores is None
+
+
+def test_the_schema_has_the_scores_of_an_outcome():
+    schema = report_json_schema()
+
+    assert "scores" in schema["$defs"]["OutcomeEntry"]["properties"]
+    assert set(schema["$defs"]["ScoreEntry"]["required"]) == {"rubric", "scored"}
+    assert "mean" in schema["$defs"]["ScoreEntry"]["properties"]

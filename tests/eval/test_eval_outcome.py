@@ -1,9 +1,9 @@
 """What the runs of a task in a cell come to: the pass rate, pass^k, and whether the suite's rate is reached."""
 
 import pytest
-from result_builders import cell, failed, passed, record, result
+from result_builders import NOTES, cell, failed, passed, record, result, scored, unjudged
 
-from mcph.eval import Outcome, Repetition, outcomes, run_failed
+from mcph.eval import CheckResult, CriterionVerdict, Outcome, Repetition, RubricScore, Verdict, outcomes, run_failed
 
 
 def run(ok: bool, index: int, of: int, *, required: float = 1.0, suite: str = "order-tracking", task: str = "t", **cell_options):
@@ -145,3 +145,85 @@ def test_a_recorded_trace_with_a_failed_check_fails_the_run_next_to_tasks_that_a
 
 def test_no_results_do_not_fail_the_run():
     assert run_failed([]) is False
+
+
+# --- the mean score of a rubric over the runs ----------------------------------------------------------------------------------------------------
+
+NOT_MET = CriterionVerdict.NOT_MET
+
+
+def run_of(index: int, of: int, *checks: CheckResult, task: str = "t", **cell_options):
+    """One run of a task in a cell, made by mcph, with these checks (a rubric, usually)."""
+    return result(
+        passed("a"),
+        *checks,
+        suite="order-tracking",
+        task=task,
+        run=record(),
+        cell=cell(suite="order-tracking", **cell_options),
+        repetition=Repetition(index, of, 1.0),
+    )
+
+
+def scores_of(*per_run: list[CheckResult], **options) -> tuple[RubricScore, ...]:
+    """The scores of the outcome of runs that have these checks, one list for each run."""
+    (outcome,) = outcomes([run_of(number, len(per_run), *checks, **options) for number, checks in enumerate(per_run, start=1)])
+    return outcome.scores
+
+
+def test_an_outcome_has_the_mean_score_of_a_rubric_over_its_runs_and_how_many_were_scored():
+    # the scores of the three runs: 1.0, 0.5 (a required criterion is not met: the run fails) and 0.75
+    runs = [[scored()], [scored(grounded=NOT_MET)], [scored(reads_before_writes=NOT_MET)]]
+
+    assert scores_of(*runs) == (RubricScore("order-handling", 3, pytest.approx(0.75)),)
+
+
+def test_a_run_that_has_no_score_is_not_in_the_mean_and_is_not_counted_as_scored():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: it did not answer in time")
+
+    (score,) = scores_of([scored()], [judge_failed], [scored(grounded=NOT_MET)])
+
+    assert (score.scored, score.mean) == (2, pytest.approx(0.75))  # 1.0 and 0.5, not 0 for the run that has none
+
+
+def test_a_rubric_that_no_run_scored_is_there_with_no_mean():
+    judge_failed = CheckResult("rubric.order-handling", Verdict.SKIPPED, reason="the judge failed: x")
+
+    assert scores_of([judge_failed], [judge_failed]) == (RubricScore("order-handling", 0, None),)
+
+
+def test_a_run_with_a_score_and_no_verdict_is_scored_all_the_same():
+    # a required criterion that could not be decided skips the rubric, but the criteria that were answered have a score
+    undecided = scored(grounded=CriterionVerdict.CANNOT_TELL)
+    assert undecided.verdict is Verdict.SKIPPED and undecided.score == 1.0
+
+    assert scores_of([undecided]) == (RubricScore("order-handling", 1, 1.0),)
+
+
+def test_a_rubric_that_every_run_left_off_is_not_listed():
+    assert scores_of([unjudged("order-handling")], [unjudged("order-handling")]) == ()
+
+
+def test_the_rubrics_of_a_task_come_in_the_order_the_runs_have_them_and_each_has_its_own_mean():
+    notes = scored("notes", NOTES, polite=NOT_MET)  # 0.5: only `polite` is not met, of two criteria of weight 1
+
+    first, second = scores_of([scored(), notes], [scored(grounded=NOT_MET), notes])
+
+    assert first == RubricScore("order-handling", 2, pytest.approx(0.75))
+    assert second == RubricScore("notes", 2, 0.5)
+
+
+def test_a_task_that_names_no_rubric_has_no_scores():
+    assert scores_of([passed("expect_tools")], [failed("expect_tools", "x")]) == ()
+
+
+def test_the_scores_of_a_task_in_one_cell_are_not_those_of_another():
+    results = [
+        run_of(1, 1, scored(), runner="sonnet"),
+        run_of(1, 1, scored(grounded=NOT_MET), runner="haiku"),
+    ]
+
+    sonnet, haiku = outcomes(results)
+
+    assert (sonnet.cell, sonnet.scores[0].mean) == ("sonnet/orders", 1.0)
+    assert (haiku.cell, haiku.scores[0].mean) == ("haiku/orders", 0.5)

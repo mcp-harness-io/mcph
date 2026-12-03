@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from mcph.eval.judging import Chosen, ToJudge, judge_runs
 from mcph.eval.outcome import Repetition
 from mcph.eval.record import RunRecord
 from mcph.eval.rubric import ResolvedRubric
+from mcph.eval.score import fail_if_skipped
 from mcph.eval.suite import CheckSettings, EvalError, Suite, Task
 from mcph.trace import TraceError, analyze, read_trace
 
@@ -49,6 +50,14 @@ class TraceResult:
     @property
     def failed(self) -> bool:
         return self.count(Verdict.FAIL) > 0
+
+
+def fail_unscored(results: Sequence[TraceResult]) -> list[TraceResult]:
+    """The results with every rubric that was skipped made a failure: ``mcph eval --require-scores``.
+
+    A rubric is skipped when its judge failed, when nothing that counts could be answered, or when a required criterion could
+    not be decided. By default that does not fail the run, so that a judge that is down does not look like a regression."""
+    return [replace(result, checks=tuple(fail_if_skipped(check) for check in result.checks)) for result in results]
 
 
 def check_traces(
