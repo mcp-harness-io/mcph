@@ -32,6 +32,9 @@ jobs:
 
   coverage:
     name: coverage
+    # Skipped for pull requests titled `docs: ...`. A skipped job counts as passed for a required
+    # check. The title is read when the run starts: after renaming a PR, re-run the workflow.
+    if: github.event_name != 'pull_request' || !startsWith(github.event.pull_request.title, 'docs:')
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write # post/update the coverage comment on PRs
