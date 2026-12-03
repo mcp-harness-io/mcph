@@ -1,0 +1,3 @@
+$ jq -c 'select(.method == "tools/call") | [.seq, .payload.params.name]' traces/orders.jsonl
+[5,"get_order"]
+[7,"cancelOrder"]

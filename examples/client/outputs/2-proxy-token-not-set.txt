@@ -1,0 +1,3 @@
+$ DOCS_TOKEN=s3cret python client.py --call search_docs '{"query": "mcph"}' -- mcph -c ../docs-server/mcph.yaml proxy --server docs
+Error: environment variable DOCS_TOKEN is not set (needed by auth.token)
+could not talk to the server: Connection closed

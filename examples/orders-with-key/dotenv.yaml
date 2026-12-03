@@ -1,0 +1,9 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["server.py"]
+    env_file: .env             # or a list of files: [base.env, local.env]

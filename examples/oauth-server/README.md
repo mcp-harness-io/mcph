@@ -28,3 +28,7 @@ mcph server auth login docs           # fails: Authorization server metadata iss
 ```
 
 Then add `ignore_issuer_trailing_slash: true` under `auth` in `mcph.yaml` and log in again.
+
+## Recorded outputs
+
+`outputs/` has what `mcph` printed for the pages about OAuth and about the proxy with a login, as `record.sh` recorded it. The script starts the server (and again with `ISSUER_WITHOUT_SLASH=1`), keeps the login in a scratch `MCPH_STATE_DIR`, and signs in with `approve.sh`, which stands in for the browser. `tamper.py expire` makes the stored token expire three minutes ago (`--no-refresh-token` forgets its refresh token too), to show what `mcph` does without waiting an hour. `slash.yaml` is `mcph.yaml` with `ignore_issuer_trailing_slash: true`. The URL of the sign-in page is shortened in the outputs: its client id and state are random.

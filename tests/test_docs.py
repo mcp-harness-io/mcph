@@ -225,20 +225,22 @@ def test_there_are_json_examples_to_check():
     assert len(JSON_EXAMPLES) >= 4
 
 
-RECORDED = {"client-test": ["testing"], "acme-pack": ["extending", "checks", "evals"], "eval": ["evals"]}
-"""The examples whose outputs are recorded in their ``outputs/``, and the folder of the pages that show them."""
+RECORDED = [
+    "acme-pack", "client", "client-test", "docs-server", "eval", "oauth-server", "orders-server", "orders-with-key",
+]  # fmt: skip
+"""The examples whose outputs are recorded in their ``outputs/`` by their ``record.sh``."""
 
 
-@pytest.mark.parametrize("example, pages_folders", RECORDED.items())
-def test_every_recorded_output_is_on_a_page(example: str, pages_folders: list[str]):
+@pytest.mark.parametrize("example", RECORDED)
+def test_every_recorded_output_is_on_a_page(example: str):
     folder = EXAMPLES_DIR / example
-    pages = "\n".join(page.read_text(encoding="utf-8") for name in pages_folders for page in (DOCS / name).glob("*.md"))
+    pages = "\n".join(page.read_text(encoding="utf-8") for page in SITE_PAGES)
     outputs = sorted((folder / "outputs").glob("*.txt"))
     assert outputs
     for output in outputs:
         assert f'--8<-- "examples/{example}/outputs/{output.name}"' in pages, f"{output.name} is not on a page"
         # The first line of a recorded output is the command that was run.
-        assert output.read_text(encoding="utf-8").startswith("$ mcph "), output.name
+        assert output.read_text(encoding="utf-8").startswith("$ "), output.name
     assert (folder / "record.sh").is_file()
 
 
@@ -294,9 +296,10 @@ def test_the_broken_project_of_the_eval_example_differs_from_the_good_one_only_i
     assert (good.extends, good.eval) == (broken.extends, broken.eval)  # the same suites, runners and judge
 
 
-def test_the_parts_of_the_eval_outputs_are_cut_from_the_whole():
+@pytest.mark.parametrize("example", ["client", "eval", "oauth-server"])
+def test_the_parts_of_the_outputs_are_cut_from_the_whole(example: str):
     # record.sh cuts the parts out of the recorded text of one run, so they must be lines of it, in order.
-    outputs = EXAMPLES_DIR / "eval" / "outputs"
+    outputs = EXAMPLES_DIR / example / "outputs"
     parts = [path for path in sorted(outputs.glob("*.txt")) if re.match(r"\d+[a-z]-", path.name)]
     assert parts
     for part in parts:
@@ -342,3 +345,52 @@ def test_the_recorded_runs_of_the_eval_example_say_how_the_reports_were_made():
     assert base["passed"] is True
     assert head["passed"] is False
     assert str(ROOT) not in json.dumps([base, head])  # nothing of this machine
+
+
+# More outputs that need no server, no agent and no clock: made again here, they must be the recorded ones.
+# (example, output, exit code)
+REPEATABLE_OUTPUTS = [
+    ("orders-server", "6-doctor-rules", 0),
+    ("orders-server", "7-doctor-rules-set", 0),
+    ("orders-server", "9-pack-list", 0),
+    ("orders-server", "10-config-typo", 2),
+    ("orders-server", "11-config-many", 2),
+    ("orders-server", "12-config-unknown-rule", 2),
+    ("orders-server", "13-config-bad-severity", 2),
+    ("orders-with-key", "3-env-not-set", 1),
+    ("orders-with-key", "4-dotenv-missing", 1),
+    ("docs-server", "4-doctor-token-not-set", 1),
+    ("client", "19-trace-print", 0),
+    ("client", "20-trace-print-errors", 0),
+    ("client", "21-trace-print-down", 0),
+    ("client", "22-trace-print-junk", 1),
+    ("client", "23-trace-print-gateway", 0),
+]
+
+
+@pytest.mark.parametrize(
+    "example, name, exit_code", REPEATABLE_OUTPUTS, ids=[f"{example}/{name}" for example, name, _ in REPEATABLE_OUTPUTS]
+)
+def test_the_recorded_outputs_are_what_mcph_says_now(example: str, name: str, exit_code: int, monkeypatch):
+    folder = EXAMPLES_DIR / example
+    monkeypatch.chdir(folder)
+    for variable in ("API_KEY", "DOCS_TOKEN"):
+        monkeypatch.delenv(variable, raising=False)
+    assert not (folder / ".env").exists()
+    recorded = (folder / "outputs" / f"{name}.txt").read_text(encoding="utf-8")
+    command, expected = recorded.split("\n", 1)
+    assert command.startswith("$ mcph ")
+
+    result = CliRunner().invoke(app, shlex.split(command.removeprefix("$ mcph ")))
+
+    assert result.exit_code == exit_code, result.output
+    assert result.output.replace(str(ROOT), "/path/to") == expected
+
+
+def test_the_recorded_traces_of_the_client_example_are_the_ones_the_pages_print():
+    traces = EXAMPLES_DIR / "client" / "traces"
+    assert sorted(path.name for path in traces.glob("*.jsonl")) == [
+        "down.jsonl", "errors.jsonl", "gateway.jsonl", "junk.jsonl", "orders.jsonl",
+    ]  # fmt: skip
+    for path in traces.glob("*.jsonl"):
+        assert str(ROOT) not in path.read_text(encoding="utf-8"), path.name  # nothing of this machine

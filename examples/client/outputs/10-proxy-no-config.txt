@@ -1,0 +1,6 @@
+$ python client.py --call get_order '{"order_id": "1042"}' --call cancelOrder '{"order_id": "1043"}' -- mcph proxy -- python ../orders-server/server.py
+mcph proxy: recording to /path/to/examples/client/.mcph/traces/20261203T184059Z-26cea3.jsonl
+connected to orders-server
+tools: get_order, list_orders, cancelOrder
+get_order({"order_id": "1042"}) -> Order 1042: shipped
+cancelOrder({"order_id": "1043"}) -> Order 1043: cancelled

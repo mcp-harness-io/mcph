@@ -18,3 +18,7 @@ docs
 ```
 
 `mcph.yaml` has `token: ${DOCS_TOKEN}`: the token is never written into the file, it is read from the environment `mcph` runs in.
+
+## Recorded outputs
+
+`outputs/` has what `mcph doctor run` said about this server for the pages of the documentation, as `record.sh` recorded it (the script starts the server with the token `s3cret`). Each other way to set it up is a file here, which a command names with `-c`: `without-auth.yaml` (no `auth`), `env-file.yaml` with `docs.env` (the token from a dotenv file), `rules-off.yaml` (two rules off), and for the proxy pages `down.yaml` (a port where nothing listens) and `wrong-token.yaml` with `wrong.env` (a token the server rejects).

@@ -1,0 +1,16 @@
+$ export API_KEY=abc123
+$ mcph -c no-env.yaml doctor run
+Checking 1 server from /path/to/examples/orders-with-key/no-env.yaml
+
+orders
+  ERROR  failed while starting the server: Connection closed
+         server stderr:
+           Traceback (most recent call last):
+             File "/path/to/examples/orders-with-key/server.py", line 5, in <module>
+               API_KEY = os.environ["API_KEY"]  # the server cannot start without it
+                         ~~~~~~~~~~^^^^^^^^^^^
+             File "<frozen os>", line 714, in __getitem__
+           KeyError: 'API_KEY'
+  SKIP   core.tool_name_snake_case: mcph could not connect to the server
+
+1 of 1 server failed.

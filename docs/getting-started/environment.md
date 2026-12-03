@@ -22,38 +22,16 @@ mcp = MCPServer("orders-server")
 # ... the three tools, as before
 ```
 
-Its `mcph.yaml` does not give the server any variable:
+This project gives the server no variable. It is `no-env.yaml` of the example (the example's own `mcph.yaml` passes the key on), and the commands on this page name the file they use with `-c`:
 
-```yaml title="mcph.yaml"
-extends:
-  - builtin:core
-
-servers:
-  - name: orders
-    transport: stdio
-    command: python
-    args: ["server.py"]
+```yaml title="examples/orders-with-key/no-env.yaml"
+--8<-- "examples/orders-with-key/no-env.yaml"
 ```
 
 Exporting the variable is not enough:
 
 ```console
-$ export API_KEY=abc123
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  ERROR  failed while starting the server: Connection closed
-         server stderr:
-           Traceback (most recent call last):
-             File "/path/to/server.py", line 5, in <module>
-               API_KEY = os.environ["API_KEY"]  # the server cannot start without it
-                         ~~~~~~~~~~^^^^^^^^^^^
-             File "<frozen os>", line 714, in __getitem__
-           KeyError: 'API_KEY'
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-
-1 of 1 server failed.
+--8<-- "examples/orders-with-key/outputs/1-exported-is-not-enough.txt"
 ```
 
 When a server cannot start, `doctor` shows what it wrote to its standard error.
@@ -62,32 +40,14 @@ When a server cannot start, `doctor` shows what it wrote to its standard error.
 
 ## Environment variables
 
-Name the variable in an `env` value (the `mcph.yaml` of the example has the first two lines of `env`):
+Name the variable in an `env` value (`env.yaml` of the example; its `mcph.yaml` has only the `API_KEY` line):
 
-```yaml title="mcph.yaml"
-extends:
-  - builtin:core
-
-servers:
-  - name: orders
-    transport: stdio
-    command: python
-    args: ["server.py"]
-    env:
-      LOG_LEVEL: WARNING       # a plain value
-      API_KEY: ${API_KEY}      # the variable API_KEY of the environment mcph runs in
-      DATA_DIR: ${HOME}/data   # a variable can sit in other text
+```yaml title="examples/orders-with-key/env.yaml"
+--8<-- "examples/orders-with-key/env.yaml"
 ```
 
 ```console
-$ API_KEY=abc123 mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  OK     started in 330 ms (orders-server, MCP 2026-07-28), 3 tools
-  WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
-
-All servers OK, 1 warning.
+--8<-- "examples/orders-with-key/outputs/2-env.txt"
 ```
 
 The rules of `${...}`:
@@ -97,14 +57,7 @@ The rules of `${...}`:
 - A variable that is set nowhere is an error that names it, and `mcph` does not start the server:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  ERROR  environment variable API_KEY is not set (needed by env.API_KEY)
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-
-1 of 1 server failed.
+--8<-- "examples/orders-with-key/outputs/3-env-not-set.txt"
 ```
 
 Values are never printed, only the names of variables and files. In YAML's `{...}` style, put the value in quotes: `env: {API_KEY: "${API_KEY}"}`.
@@ -113,13 +66,8 @@ Values are never printed, only the names of variables and files. In YAML's `{...
 
 For the variables you do not want in `mcph.yaml`, or in your shell, point the server at a dotenv file:
 
-```yaml title="mcph.yaml"
-servers:
-  - name: orders
-    transport: stdio
-    command: python
-    args: ["server.py"]
-    env_file: .env             # or a list of files: [base.env, local.env]
+```yaml title="examples/orders-with-key/dotenv.yaml"
+--8<-- "examples/orders-with-key/dotenv.yaml"
 ```
 
 ```ini title=".env"
@@ -127,7 +75,7 @@ API_KEY=abc123
 LOG_LEVEL=DEBUG
 ```
 
-(`examples/orders-with-key/.env.example` is this file: copy it to `.env`, which Git ignores.)
+(`examples/orders-with-key/.env.example` is this file: copy it to `.env`, which Git ignores. `record.sh` writes the `.env` that an output needs and removes it again.)
 
 Every variable of the file reaches the server as it is. Keep the file out of Git, because it usually holds secrets: add `.env` to `.gitignore`.
 
@@ -136,14 +84,7 @@ Every variable of the file reaches the server as it is. Keep the file out of Git
 - It is read when the server starts. A file that is missing is an error for that server:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  ERROR  env_file /path/to/.env does not exist
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-
-1 of 1 server failed.
+--8<-- "examples/orders-with-key/outputs/4-dotenv-missing.txt"
 ```
 
 ## Precedence
@@ -154,58 +95,30 @@ orders
 
 With this `mcph.yaml`, and a `.env` that holds the wrong key, `API_KEY=wrong`:
 
-```yaml title="mcph.yaml"
-servers:
-  - name: orders
-    transport: stdio
-    command: python
-    args: ["server.py"]
-    env_file: .env
-    env:
-      API_KEY: ${API_KEY}
+```yaml title="examples/orders-with-key/precedence.yaml"
+--8<-- "examples/orders-with-key/precedence.yaml"
 ```
 
 the file is used only when the environment does not have the variable:
 
 ```console
-$ mcph doctor run
-...
-orders
-  ERROR  failed while starting the server: Connection closed
-         server stderr:
-           API_KEY is 'wrong', expected 'abc123'
-...
-$ API_KEY=abc123 mcph doctor run
-...
-orders
-  OK     started in 333 ms (orders-server, MCP 2026-07-28), 3 tools
-...
+--8<-- "examples/orders-with-key/outputs/5-precedence.txt"
 ```
 
 When neither has the variable, the error says where `mcph` looked:
 
 ```console
-$ mcph doctor run
-...
-orders
-  ERROR  environment variable API_KEY is not set, nor in .env (needed by env.API_KEY)
-...
+--8<-- "examples/orders-with-key/outputs/6-precedence-neither.txt"
 ```
 
 **For a `stdio` server, the `env` entries win over the variables of the files**, as `environment:` wins over `env_file:` in Compose. A later file wins over an earlier one. A variable of a file that `env` does not name is passed on as it is. So with the same `.env` (`API_KEY=wrong`), a plain value in `env` settles it:
 
-```yaml title="mcph.yaml"
-    env_file: .env
-    env:
-      API_KEY: abc123
+```yaml title="examples/orders-with-key/precedence-env.yaml"
+--8<-- "examples/orders-with-key/precedence-env.yaml"
 ```
 
 ```console
-$ mcph doctor run
-...
-orders
-  OK     started in 303 ms (orders-server, MCP 2026-07-28), 3 tools
-...
+--8<-- "examples/orders-with-key/outputs/7-precedence-env.txt"
 ```
 
 From the lowest precedence to the highest, a `stdio` server gets: the minimal environment, the variables of the `env_file` files (a later file over an earlier one), then the `env` entries.
@@ -214,28 +127,16 @@ From the lowest precedence to the highest, a `stdio` server gets: the minimal en
 
 An `http` server has no process to give variables to. Its bearer token is a variable too, and `${DOCS_TOKEN}` in `token` is looked up the same way: in the environment first, then in the server's own `env_file`:
 
-```yaml title="mcph.yaml"
-servers:
-  - name: docs
-    transport: http
-    url: http://localhost:8080/mcp
-    env_file: docs.env         # the variables that ${...} in the token may use
-    auth:
-      type: bearer
-      token: ${DOCS_TOKEN}
+```yaml title="examples/docs-server/env-file.yaml"
+--8<-- "examples/docs-server/env-file.yaml"
 ```
 
-```ini title="docs.env"
-DOCS_TOKEN=s3cret
+```ini title="examples/docs-server/docs.env"
+--8<-- "examples/docs-server/docs.env"
 ```
 
 ```console
-$ mcph doctor run
-...
-docs
-  OK     connected in 25 ms (docs-server, MCP 2026-07-28), 1 tool
-  OK     core.tool_name_snake_case
-  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
+--8<-- "examples/docs-server/outputs/5-doctor-env-file.txt"
 ```
 
 That is what you want for a client, such as an editor, that starts `mcph` without your shell's variables. `env_file` on an `http` server is only for this: without `auth: {type: bearer}` it is an error.

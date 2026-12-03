@@ -9,15 +9,16 @@
 
 | You want to | Use | What happens |
 |---|---|---|
-| Find out whether a server starts, answers and follows the rules | `mcph doctor run` | Starts a `stdio` server, or connects to an `http` one, completes the handshake, lists its tools and checks them against rules. |
-| Sign in to a server that uses OAuth | `mcph server auth login` | Signs in through the browser and keeps the token, so that the other commands can use it. |
-| See what a client and a server say to each other | `mcph proxy` | Sits between the two and records every message to a trace. |
-| Give a client one endpoint for all your servers | `mcph proxy --gateway` | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
-| Read a recording | `mcph trace print` | Prints a trace in plain words: the tools offered, every call, what went wrong. |
-| See what an agent makes of a server | `mcph client-test` | Runs one prompt with an agent (`claude` or `codex`) against your server and shows the answer and the calls. |
+| Find out whether a server starts, answers and follows the rules | [`mcph doctor run`](checks/doctor.md) | Starts a `stdio` server, or connects to an `http` one, completes the handshake, lists its tools and checks them against rules. |
+| See which rules `doctor` applies, and how serious each one is | [`mcph doctor rules`](checks/rules.md#choosing-the-rules) | Lists the rules of the packs you use with the severity each has now. It starts no server. |
+| Sign in to a server that uses OAuth | [`mcph server auth login`](checks/auth.md#signing-in) | Signs in through the browser and keeps the token, so that the other commands can use it. |
+| See what a client and a server say to each other | [`mcph proxy`](proxy/proxy.md) | Sits between the two and records every message to a trace. |
+| Give a client one endpoint for all your servers | [`mcph proxy --gateway`](proxy/gateway.md) | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
+| Read a recording | [`mcph trace print`](proxy/traces.md#reading-a-trace) | Prints a trace in plain words: the tools offered, every call, what went wrong. |
+| See what an agent makes of a server | [`mcph client-test`](testing/client-test.md) | Runs one prompt with an agent (`claude` or `codex`) against your server and shows the answer and the calls. |
 | Know whether an agent still does the job after a change | [`mcph eval`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
 | Compare two runs | [`mcph report diff`](evals/report-diff.md) | Says which tasks stopped passing, and which scores fell. |
-| Add your own checks | `mcph pack` | Packs hold rules for `doctor` and rubrics for `eval`. |
+| Add your own checks | [`mcph pack`](extending/packs.md) | Packs hold rules for `doctor` and rubrics for `eval`. |
 
 ## Install
 
@@ -43,9 +44,7 @@ mcph 0.5.0
 `mcph init` writes a starter `mcph.yaml`. Tell it how your server starts, whatever it is written in:
 
 ```console
-$ mcph init --server-cmd "node dist/server.js"
-Created /path/to/mcph.yaml
-Edit the server entries, then run `mcph doctor run`.
+--8<-- "examples/orders-server/outputs/1-init-node.txt"
 ```
 
 It writes one `stdio` server, named `my-server`. Give it a name of your choice (`orders` below). The entry depends on how your server starts:
@@ -115,14 +114,7 @@ $ mcph doctor run
 `doctor` starts each `stdio` server (or connects to each `http` one), completes the MCP handshake, lists the tools and checks them against the rules. This is what it says about the example server, which has three tools:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  OK     started in 339 ms (orders-server, MCP 2026-07-28), 3 tools
-  WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
-
-All servers OK, 1 warning.
+--8<-- "examples/orders-server/outputs/3-doctor-run.txt"
 ```
 
 The server started and listed 3 tools (`OK`). The rule `core.tool_name_snake_case` found a tool name that is not `snake_case` (`WARN`). A warning does not fail the run: the exit code is `0`. To make the rule fail the run, set it to `error` in a `doctor` section:
@@ -133,15 +125,10 @@ doctor:
     core.tool_name_snake_case: error   # or warn, or off
 ```
 
+(`strict.yaml` of the example is its `mcph.yaml` with this section, so the next command names it with `-c`.)
+
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-orders
-  OK     started in 336 ms (orders-server, MCP 2026-07-28), 3 tools
-  ERROR  core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
-
-1 of 1 server failed.
+--8<-- "examples/orders-server/outputs/4-doctor-run-strict.txt"
 ```
 
 Now the exit code is `1`, which fails a CI job. `mcph doctor rules` lists every rule with its severity, without starting a server.

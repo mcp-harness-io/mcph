@@ -1,0 +1,8 @@
+$ mcph -c rules.yaml doctor run
+Checking 1 server from /path/to/examples/orders-server/rules.yaml
+
+orders
+  OK     started in 315 ms (orders-server, MCP 2026-07-28), 3 tools
+  ERROR  core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
+
+1 of 1 server failed.

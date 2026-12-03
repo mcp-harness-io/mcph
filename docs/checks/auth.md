@@ -59,21 +59,7 @@ They only send unauthenticated requests, and only for a server that needs authen
 This is the [`oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server) example before anyone signed in. The server refused, so the tools could not be listed, but the OAuth setup is fine:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  ERROR  not logged in (run `mcph server auth login docs`)
-         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"
-         authorization server: http://127.0.0.1:8080/
-         scopes: api.read, api.write
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-  OK     oauth.metadata
-  OK     oauth.issuer
-  OK     oauth.pkce
-  OK     oauth.registration
-
-1 of 1 server failed.
+--8<-- "examples/oauth-server/outputs/1-doctor-before-login.txt"
 ```
 
 When the setup is wrong, the rule says what and where. Here the authorization server's metadata cannot be found (again the test server, which has no such metadata):
@@ -110,82 +96,37 @@ export MCPH_STATE_DIR=/tmp/mcph-state   # keep the example's login apart from yo
 Then:
 
 ```console
-$ mcph server auth login docs
-Signing in to docs (http://127.0.0.1:8080/mcp)
-Opening your browser. If it does not open, visit:
-  http://127.0.0.1:8080/authorize?response_type=code&client_id=...&redirect_uri=...&scope=api.read+api.write
-Logged in to docs; the token expires in 60 min.
-mcph renews it with the refresh token that the server issued.
+--8<-- "examples/oauth-server/outputs/2-login.txt"
 ```
 
-(The URL is shortened here.) `login` opens your browser on the server's sign-in page. With a real server you sign in there, and the page sends the browser back to a small web server that `mcph` runs on your machine for the purpose, which hands over the code. If the browser does not open, the URL is printed to visit by hand. `--timeout SECONDS` is how long to wait for you (default 300). A server that is unknown, or does not use `auth: {type: oauth}`, exits with `2`, and a sign-in that fails exits with `1`.
+(`record.sh` shortens the URL: its client id, state and code challenge are random. It signs in with `approve.sh` in place of a browser, which approves at once.) `login` opens your browser on the server's sign-in page. With a real server you sign in there, and the page sends the browser back to a small web server that `mcph` runs on your machine for the purpose, which hands over the code. If the browser does not open, the URL is printed to visit by hand. `--timeout SECONDS` is how long to wait for you (default 300). A server that is unknown, or does not use `auth: {type: oauth}`, exits with `2`, and a sign-in that fails exits with `1`.
 
 From then on every command uses the token:
 
 ```console
-$ mcph server auth status
-docs  logged in; the token expires in 60 min; refresh token stored
-
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  OK     connected in 20 ms (docs-server 4.2.6, MCP 2026-07-28), 2 tools
-  OK     core.tool_name_snake_case
-  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
-
-All servers OK.
+--8<-- "examples/oauth-server/outputs/3-status-doctor.txt"
 ```
 
 `mcph server auth status` lists every OAuth server of the file (or the one you name), with when its token expires and whether a refresh token is kept. `mcph server auth logout docs` deletes the stored token:
 
 ```console
-$ mcph server auth logout docs
-Logged out of docs.
-$ mcph server auth logout docs
-docs was not logged in.
-$ mcph server auth status
-docs  not logged in
+--8<-- "examples/oauth-server/outputs/4-logout.txt"
 ```
 
 ### Access and refresh tokens
 
 An access token usually expires after a few minutes or an hour. When the server issued a **refresh token** too, `mcph` uses it to get a new access token as soon as the old one has expired, or is about to, so `doctor` and the other commands keep working without another sign-in for as long as the authorization server accepts the refresh token.
 
-To see it without waiting an hour, the stored token of the example was made to expire (by changing its expiry in the stored file):
+To see it without waiting an hour, `tamper.py` of the example changes the expiry of the stored token to three minutes ago (and, in the second case below, deletes the refresh token):
 
 ```console
-$ mcph server auth status
-docs  logged in; the token expired 3 min ago; refresh token stored
-
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  OK     connected in 3 ms (docs-server 4.2.6, MCP 2026-07-28), 2 tools
-  OK     core.tool_name_snake_case
-...
-$ mcph server auth status
-docs  logged in; the token expires in 60 min; refresh token stored
+--8<-- "examples/oauth-server/outputs/5-refresh.txt"
 ```
 
 `doctor` renewed the token on its own. When the server issued no refresh token, or the authorization server no longer accepts it (it expired or was revoked), `doctor` says so and asks you to sign in again:
 
 ```console
-$ mcph server auth status
-docs  logged in; the token expired 3 min ago; no refresh token
-
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  ERROR  the stored token expired 3 min ago (run `mcph server auth login docs`)
-         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"
-         authorization server: http://127.0.0.1:8080/
-         scopes: api.read, api.write
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-  OK     oauth.metadata
-...
+--8<-- "examples/oauth-server/outputs/6-no-refresh.txt"
 ```
 
 `login` tells you which case you are in right after signing in: either `mcph renews it with the refresh token that the server issued.`, or `The server issued no refresh token, so you will have to log in again then.`
@@ -217,50 +158,23 @@ An authorization server is announced twice: by the resource (in its protected re
 The `oauth-server` example does it on request: start it with `ISSUER_WITHOUT_SLASH=1`. `doctor` sees it before anyone signs in, as a warning that says what to set:
 
 ```console
-$ mcph doctor run
-Checking 1 server from /path/to/mcph.yaml
-
-docs
-  ERROR  not logged in (run `mcph server auth login docs`)
-         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"
-         authorization server: http://127.0.0.1:8080/
-         scopes: api.read, api.write
-  SKIP   core.tool_name_snake_case: mcph could not connect to the server
-  OK     oauth.metadata
-  WARN   oauth.issuer: the resource announces its authorization server as http://127.0.0.1:8080/ but that server's metadata says http://127.0.0.1:8080; they differ only by a trailing slash, which strict clients refuse (RFC 8414); set `ignore_issuer_trailing_slash: true` under `auth` to have mcph accept it
-  OK     oauth.pkce
-  OK     oauth.registration
-
-1 of 1 server failed, 1 warning.
+--8<-- "examples/oauth-server/outputs/7-issuer-doctor.txt"
 ```
 
 and the sign-in stops:
 
 ```console
-$ mcph server auth login docs
-Signing in to docs (http://127.0.0.1:8080/mcp)
-Error: Authorization server metadata issuer mismatch: http://127.0.0.1:8080 != http://127.0.0.1:8080/ (if the two differ only by a trailing slash, set `ignore_issuer_trailing_slash: true` under `auth`)
+--8<-- "examples/oauth-server/outputs/8-issuer-login-fails.txt"
 ```
 
 The right fix is on the server. Until it is fixed, you can have `mcph` accept the difference, and only that difference:
 
-```yaml title="mcph.yaml"
-servers:
-  - name: docs
-    transport: http
-    url: http://127.0.0.1:8080/mcp
-    auth:
-      type: oauth
-      ignore_issuer_trailing_slash: true
+```yaml title="examples/oauth-server/slash.yaml"
+--8<-- "examples/oauth-server/slash.yaml"
 ```
 
 ```console
-$ mcph server auth login docs
-Signing in to docs (http://127.0.0.1:8080/mcp)
-Opening your browser. If it does not open, visit:
-  http://127.0.0.1:8080/authorize?response_type=code&client_id=...
-Logged in to docs; the token expires in 60 min.
-mcph renews it with the refresh token that the server issued.
+--8<-- "examples/oauth-server/outputs/9-issuer-login-ok.txt"
 ```
 
 An issuer that differs in any other way is still refused.

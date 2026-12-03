@@ -1,0 +1,8 @@
+$ mcph doctor run
+Checking 1 server from /path/to/examples/docs-server/mcph.yaml
+
+docs
+  ERROR  environment variable DOCS_TOKEN is not set (needed by auth.token)
+  SKIP   core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: mcph could not connect to the server
+
+1 of 1 server failed.

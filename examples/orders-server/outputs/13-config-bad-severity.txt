@@ -1,0 +1,3 @@
+$ mcph -c invalid-severity.yaml doctor run
+Error: Invalid config invalid-severity.yaml:
+  doctor.rules.core.tool_name_snake_case: Input should be 'error', 'warn' or 'off'

@@ -1,0 +1,3 @@
+$ mcph init --server-cmd "node dist/server.js"
+Created /path/to/mcph.yaml
+Edit the server entries, then run `mcph doctor run`.

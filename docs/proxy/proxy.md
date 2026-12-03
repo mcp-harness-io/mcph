@@ -43,13 +43,7 @@ This is how most clients start a server: a process, with the protocol on its sta
     With the demo client, and the `orders` server (run from `examples/client`):
 
     ```console
-    $ python client.py --call get_order '{"order_id": "1042"}' \
-        -- mcph -c ../orders-server/mcph.yaml proxy --server orders
-    mcph proxy: recording to /path/to/examples/orders-server/.mcph/traces/20261203T153703Z-3a4041.jsonl
-    mcph proxy: proxying the server orders (stdio)
-    connected to orders-server
-    tools: get_order, list_orders, cancelOrder
-    get_order({"order_id": "1042"}) -> Order 1042: shipped
+    --8<-- "examples/client/outputs/1-proxy-stdio.txt"
     ```
 
     The first two lines are the proxy's, and the rest is the client's. The proxy says where the trace is on its standard error, which is also what a client shows in its server log. The trace is written next to the `mcph.yaml` you name, not where the client runs.
@@ -94,57 +88,35 @@ Towards an `http` server the proxy is a **relay**, not a pass-through:
 A client that starts `mcph` as a process gives it a minimal environment, so your shell's `DOCS_TOKEN` does not arrive. The proxy stops before it starts anything, and says which variable is missing:
 
 ```console
-$ DOCS_TOKEN=s3cret python client.py --call search_docs '{"query": "mcph"}' \
-    -- mcph -c ../docs-server/mcph.yaml proxy --server docs
-Error: environment variable DOCS_TOKEN is not set (needed by auth.token)
-could not talk to the server: Connection closed
+--8<-- "examples/client/outputs/2-proxy-token-not-set.txt"
 ```
 
 (The last line is the demo client's: its server closed the connection.) Give the entry an `env_file` with the variable, and the client needs nothing in its own `env` setting:
 
-```yaml title="mcph.yaml"
-servers:
-  - name: docs
-    transport: http
-    url: http://localhost:8080/mcp
-    env_file: .env
-    auth:
-      type: bearer
-      token: ${DOCS_TOKEN}
+```yaml title="examples/docs-server/env-file.yaml"
+--8<-- "examples/docs-server/env-file.yaml"
 ```
 
-```ini title=".env"
-DOCS_TOKEN=s3cret
+```ini title="examples/docs-server/docs.env"
+--8<-- "examples/docs-server/docs.env"
 ```
 
 ```console
-$ python client.py --call search_docs '{"query": "mcph"}' \
-    -- mcph -c ../docs-server/mcph.yaml proxy --server docs
-mcph proxy: recording to /path/to/examples/docs-server/.mcph/traces/20261203T145331Z-0cb100.jsonl
-mcph proxy: proxying the server docs (http)
-connected to docs-server
-tools: search_docs
-search_docs({"query": "mcph"}) -> 3 results for mcph
+--8<-- "examples/client/outputs/3-proxy-env-file.txt"
 ```
 
 ### A server that is down, or refuses
 
-The proxy does not wait on a server of `mcph.yaml`. A server that is down, or that refuses a request, is **answered**: the client gets an error that says why and what to do, and the same text goes to the proxy's standard error. With the address of the entry changed to a port where nothing listens:
+The proxy does not wait on a server of `mcph.yaml`. A server that is down, or that refuses a request, is **answered**: the client gets an error that says why and what to do, and the same text goes to the proxy's standard error. With the address of the entry changed to a port where nothing listens (`down.yaml` of the example):
 
 ```console
-$ python client.py --call search_docs '{"query": "mcph"}' \
-    -- mcph -c ../docs-server/down.yaml proxy --server docs
-mcph proxy: recording to /path/to/examples/docs-server/.mcph/traces/20261203T145344Z-c8e83d.jsonl
-mcph proxy: proxying the server docs (http)
-mcph proxy: cannot reach http://localhost:8099: ConnectError: All connection attempts failed
-could not talk to the server: mcph proxy: cannot reach http://localhost:8099: ConnectError: All connection attempts failed
+--8<-- "examples/client/outputs/4-proxy-server-down.txt"
 ```
 
-and with a token that the server rejects:
+and with a token that the server rejects (`wrong-token.yaml`, whose `env_file` holds a token the server does not know):
 
 ```console
-mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)
-could not talk to the server: mcph proxy: the server rejected the token in $DOCS_TOKEN (HTTP 401)
+--8<-- "examples/client/outputs/5-proxy-token-rejected.txt"
 ```
 
 An OAuth server that you have not signed in to says `mcph proxy: not logged in (run `mcph server auth login docs`)` the same way. These answers are in the trace too, as frames that start with `mcph proxy:`.
@@ -154,10 +126,7 @@ An OAuth server that you have not signed in to says `mcph proxy: not logged in (
 A client that connects by URL, instead of starting a process, needs `--transport http`. You start the proxy yourself, and it listens on a local address. The server it serves is a server of `mcph.yaml` that is an `http` one: `mcph.yaml` decides the server, as before, and only the side of the client changes.
 
 ```console
-$ mcph -c ../docs-server/mcph.yaml proxy --server docs --transport http --port 9000
-mcph proxy: recording to /path/to/examples/docs-server/.mcph/traces/20261203T145346Z-9ad50f.jsonl
-mcph proxy: proxying the server docs (http)
-mcph proxy: listening on http://127.0.0.1:9000/mcp
+--8<-- "examples/client/outputs/6-proxy-http-start.txt"
 ```
 
 Then give the client that URL:
@@ -167,10 +136,7 @@ Then give the client that URL:
     The demo client takes it with `--url`, from another terminal:
 
     ```console
-    $ python client.py --call search_docs '{"query": "mcph"}' --url http://127.0.0.1:9000/mcp
-    connected to docs-server
-    tools: search_docs
-    search_docs({"query": "mcph"}) -> 3 results for mcph
+    --8<-- "examples/client/outputs/7-proxy-http-client.txt"
     ```
 
 === "MCP Inspector"
@@ -215,17 +181,13 @@ Then give the client that URL:
 The proxy uses your login of the server, so anyone who can reach it can use it. It listens on a loopback address and refuses any other `--host` unless you give `--allow-remote`. On loopback, a request whose `Host` or `Origin` is not a loopback name, which is what a web page does that has pointed its own name at `127.0.0.1`, is refused:
 
 ```console
-$ curl -s -o /dev/null -w "%{http_code}\n" -H "Host: evil.example" -X POST http://127.0.0.1:9000/mcp
-421
-$ curl -s -o /dev/null -w "%{http_code}\n" -H "Origin: http://evil.example" -X POST http://127.0.0.1:9000/mcp
-403
+--8<-- "examples/client/outputs/8-proxy-http-refused.txt"
 ```
 
 and the proxy says so:
 
 ```console
-mcph proxy: refused a request for the host 'evil.example': only a loopback host name is answered
-mcph proxy: refused a request from the origin 'http://evil.example': only a loopback origin is answered
+--8<-- "examples/client/outputs/9-proxy-http-log.txt"
 ```
 
 ### Ending it
@@ -243,13 +205,7 @@ To record a server that `mcph.yaml` does not describe, give the proxy its comman
 === "Shell"
 
     ```console
-    $ python client.py --call get_order '{"order_id": "1042"}' --call cancelOrder '{"order_id": "1043"}' \
-        -- mcph proxy -- python ../orders-server/server.py
-    mcph proxy: recording to /path/to/examples/client/.mcph/traces/20261203T145310Z-0c650d.jsonl
-    connected to orders-server
-    tools: get_order, list_orders, cancelOrder
-    get_order({"order_id": "1042"}) -> Order 1042: shipped
-    cancelOrder({"order_id": "1043"}) -> Order 1043: cancelled
+    --8<-- "examples/client/outputs/10-proxy-no-config.txt"
     ```
 
     The trace is in `.mcph/traces/` of the current directory.
@@ -270,11 +226,7 @@ To record a server that `mcph.yaml` does not describe, give the proxy its comman
 A command that cannot be run is answered with the exit code of a shell:
 
 ```console
-$ mcph proxy -- /nonexistent/cmd
-mcph proxy: recording to .mcph/traces/20261203T145306Z-1a2b3c.jsonl
-mcph proxy: cannot start '/nonexistent/cmd': No such file or directory
-$ echo $?
-127
+--8<-- "examples/client/outputs/11-proxy-no-command.txt"
 ```
 
 A trace is never overwritten. `--trace-out` onto a file that exists stops with `Error: ... already exists; a trace is never overwritten` (exit `1`), and `mcph proxy` with no server at all says what to give (exit `2`).

@@ -23,3 +23,7 @@ mcph trace print .mcph/traces/*.jsonl
 ```
 
 `--call` can be repeated. A tool that fails is printed with `ERROR`, and a server that cannot be reached with one line. Note that a client that starts `mcph` as a process gives it a minimal environment, like Claude Desktop or Cursor do: your shell's variables do not reach it.
+
+## Recorded outputs
+
+`outputs/` has what the pages "Recording & Relays", "Authentication Through the Proxy", "The Gateway" and "Inspecting Traces" show, as `record.sh` recorded it. The script starts the servers it needs ([`../docs-server`](../docs-server) on 8080, `billing.py` of [`../gateway`](../gateway) on 8081) and the proxies that listen, and calls no model. `traces/` keeps the traces that "Inspecting Traces" prints, so `mcph trace print traces/orders.jsonl` works without running anything: `orders.jsonl` (the demo client and `orders-server`, with no `mcph.yaml`), `errors.jsonl` (calls that fail), `down.jsonl` (a server that is down), `gateway.jsonl` (the [gateway](../gateway)) and `junk.jsonl` (not a trace at all).

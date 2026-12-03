@@ -1,0 +1,16 @@
+$ mcph server auth status
+docs  logged in; the token expires in 60 min; refresh token stored
+$ python tamper.py expire
+$ mcph server auth status
+docs  logged in; the token expired 3 min ago; refresh token stored
+$ mcph doctor run
+Checking 1 server from /path/to/examples/oauth-server/mcph.yaml
+
+docs
+  OK     connected in 3 ms (docs-server 4.2.6, MCP 2026-07-28), 2 tools
+  OK     core.tool_name_snake_case
+  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
+
+All servers OK.
+$ mcph server auth status
+docs  logged in; the token expires in 60 min; refresh token stored

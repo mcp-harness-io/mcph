@@ -1,0 +1,4 @@
+$ python client.py --call get_order '{"order_id": "1042", "api_key": "abc123"}' -- mcph proxy --trace-out traces/redacted.jsonl -- python ../orders-server/server.py > /dev/null
+mcph proxy: recording to traces/redacted.jsonl
+$ grep -o '"arguments":{[^}]*}' traces/redacted.jsonl
+"arguments":{"order_id":"1042","api_key":"***"}

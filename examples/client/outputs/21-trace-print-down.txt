@@ -1,0 +1,14 @@
+$ mcph trace print traces/down.jsonl
+Trace 20261203T184055Z-ee1cb6 (traces/down.jsonl)
+  recorded by mcph 0.5.0 (reserialized); complete: 4 messages in 11 ms
+  server: docs  http://localhost:8099/mcp (http)
+  client: demo-client 1.0, MCP 2026-07-28
+
+Tools offered to the client: none
+Requests of the client: server/discover 1, initialize 1
+
+Tool calls: none
+
+Problems:
+  - server/discover was answered with an error (seq 2): -32000 mcph proxy: cannot reach http://localhost:8099: ConnectError: All connection attempts failed
+  - initialize was answered with an error (seq 4): -32000 mcph proxy: cannot reach http://localhost:8099: ConnectError: All connection attempts failed

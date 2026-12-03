@@ -1,0 +1,8 @@
+$ mcph -c env.yaml doctor run
+Checking 1 server from /path/to/examples/orders-with-key/env.yaml
+
+orders
+  ERROR  environment variable API_KEY is not set (needed by env.API_KEY)
+  SKIP   core.tool_name_snake_case: mcph could not connect to the server
+
+1 of 1 server failed.

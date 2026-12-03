@@ -1,0 +1,7 @@
+$ python client.py --call get_order '{"order_id": "7"}' -- mcph -c ../gateway/mcph.yaml proxy --gateway
+mcph proxy: recording to /path/to/examples/gateway/.mcph/traces/20261203T184107Z-29c83a.jsonl
+mcph proxy: starting the gateway for orders (stdio), billing (http)
+mcph proxy: the gateway serves orders (2 tools), billing (2 tools)
+connected to mcph
+tools: orders_get_order, orders_list_orders, billing_get_order, billing_pay
+get_order({"order_id": "7"}) -> ERROR Unknown tool: 'get_order'

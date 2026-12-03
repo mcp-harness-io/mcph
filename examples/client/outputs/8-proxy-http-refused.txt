@@ -1,0 +1,4 @@
+$ curl -s -o /dev/null -w "%{http_code}\n" -H "Host: evil.example" -X POST http://127.0.0.1:9000/mcp
+421
+$ curl -s -o /dev/null -w "%{http_code}\n" -H "Origin: http://evil.example" -X POST http://127.0.0.1:9000/mcp
+403

@@ -1,0 +1,9 @@
+$ python tamper.py expire
+$ mcph server auth status
+docs  logged in; the token expired 3 min ago; refresh token stored
+$ python ../client/client.py --call search_docs '{"query": "mcph"}' --url http://127.0.0.1:9000/mcp
+connected to docs-server
+tools: search_docs, get_page
+search_docs({"query": "mcph"}) -> 3 results for mcph
+$ mcph server auth status
+docs  logged in; the token expires in 60 min; refresh token stored

@@ -1,0 +1,8 @@
+$ mcph doctor run --timeout 0.1
+Checking 1 server from /path/to/examples/orders-server/mcph.yaml
+
+orders
+  ERROR  timed out after 0.1 s while starting the server
+  SKIP   core.tool_name_snake_case: mcph could not connect to the server
+
+1 of 1 server failed.

@@ -1,0 +1,3 @@
+$ mcph proxy --server docs --transport http --port 9000
+mcph proxy: the stored token expired 3 min ago (run `mcph server auth login docs`)
+mcph proxy: the stored token expired 3 min ago (run `mcph server auth login docs`)

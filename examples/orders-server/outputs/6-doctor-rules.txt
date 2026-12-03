@@ -1,0 +1,9 @@
+$ mcph doctor rules
+Rules (settings from /path/to/examples/orders-server/mcph.yaml)
+
+core (builtin:core)
+  core.tool_name_snake_case  warn   Tool names are snake_case.
+  oauth.metadata             error  The authorization server's metadata can be found and has an authorization and a token endpoint.
+  oauth.issuer               error  The metadata's issuer is the authorization server the resource announced (a difference of only a trailing slash is a warning).
+  oauth.pkce                 error  PKCE with S256 is advertised.
+  oauth.registration         warn   Dynamic client registration is offered.

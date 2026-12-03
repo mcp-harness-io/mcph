@@ -1,0 +1,7 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: docs
+    transport: http
+    url: http://localhost:8080/mcp

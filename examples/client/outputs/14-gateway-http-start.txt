@@ -1,0 +1,5 @@
+$ mcph -c ../gateway/mcph.yaml proxy --gateway --transport http --port 9100
+mcph proxy: recording to /path/to/examples/gateway/.mcph/traces/20261203T184105Z-cb86a7.jsonl
+mcph proxy: starting the gateway for orders (stdio), billing (http)
+mcph proxy: the gateway serves orders (2 tools), billing (2 tools)
+mcph proxy: listening on http://127.0.0.1:9100/mcp
