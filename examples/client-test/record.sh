@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Records the outputs that the pages of "Single-Prompt Testing" show, into outputs/.
+# Records the outputs that the pages of "Client Testing" show, into outputs/.
 #
 # These are LIVE runs: each one is a real session of `claude` or `codex` with its model, which uses
 # your plan or your API credit (about a cent each with `--model haiku`). Run it from this folder, with

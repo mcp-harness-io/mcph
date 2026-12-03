@@ -52,7 +52,7 @@ from mcph.eval import (
 from mcph.eval.score import EVIDENCE
 
 GOLDEN = Path(__file__).parents[1] / "trace" / "golden"
-SCHEMA_FILE = Path(__file__).parents[2] / "docs" / "run-report.schema.json"
+SCHEMA_FILE = Path(__file__).parents[2] / "schemas" / "run-report.schema.json"
 NOW = datetime(2026, 12, 1, 15, 3, 31, 400000, tzinfo=UTC)
 
 
@@ -299,8 +299,8 @@ def test_the_command_that_regenerates_the_schema_prints_the_checked_in_file(caps
 
 def test_the_checked_in_json_schema_is_the_one_the_models_describe():
     assert json.loads(SCHEMA_FILE.read_text()) == report_json_schema(), (
-        "docs/run-report.schema.json is out of date: "
-        "run `uv run python -m mcph.eval > docs/run-report.schema.json`"
+        "schemas/run-report.schema.json is out of date: "
+        "run `uv run python -m mcph.eval > schemas/run-report.schema.json`"
     )
 
 

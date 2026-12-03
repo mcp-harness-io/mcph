@@ -1,8 +1,8 @@
 # Run report
 
-`mcph eval` writes the results of a run as one JSON file: to `.mcph/evals/<run>-<suites>.json` by default, or to `FILE` with `--report FILE`. It is meant to be read back, by a comparison of two runs (`mcph report diff`, see [Comparing two runs](eval-suites.md#comparing-two-runs-mcph-report-diff)), by `mcph report print`, which prints it as `mcph eval` did, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.
+`mcph eval` writes the results of a run as one JSON file: to `.mcph/evals/<run>-<suites>.json` by default, or to `FILE` with `--report FILE`. It is meant to be read back, by a comparison of two runs (`mcph report diff`, see [Comparing Reports](../evals/report-diff.md)), by `mcph report print`, which prints it as `mcph eval` did, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.
 
-The machine-readable form of this document is [run-report.schema.json](run-report.schema.json), the JSON Schema of the report. It is generated from the models in `mcph.eval.json_report` (`python -m mcph.eval`), and a test fails if the file and the models disagree.
+The machine-readable form of this document is [run-report.schema.json](https://github.com/mcp-harness-io/mcph/blob/main/schemas/run-report.schema.json), the JSON Schema of the report. It is generated from the models in `mcph.eval.json_report` (`python -m mcph.eval`, written to `schemas/run-report.schema.json` of the repository), and a test fails if the file and the models disagree.
 
 ## File
 
@@ -43,7 +43,7 @@ The machine-readable form of this document is [run-report.schema.json](run-repor
 
 ### An outcome
 
-The runs of one task of a suite in one cell of it. A task is run `repeat` times (its own, or its suite's: the tasks of a suite may be run a different number of times), because an agent does not do the same thing every time (see [Evaluating a server](eval-suites.md#repeats-pass-rate-and-passk)); a task that is run once has an outcome of one run.
+The runs of one task of a suite in one cell of it. A task is run `repeat` times (its own, or its suite's: the tasks of a suite may be run a different number of times), because an agent does not do the same thing every time (see [Repeats & Matrix](../evals/repeats.md#repeats-and-the-pass-rate)); a task that is run once has an outcome of one run.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -60,7 +60,7 @@ The runs of one task of a suite in one cell of it. A task is run `repeat` times 
 
 ### A cell
 
-A cell is one way of running a suite: a runner, a model and a target (see [Evaluating a server](eval-suites.md)). Every task of a suite is run once in each cell of its matrix. Every suite has runners and a matrix of its own, so two suites may have a cell with the same `id` that is not the same cell.
+A cell is one way of running a suite: a runner, a model and a target (see [Running Evals](../evals/running.md)). Every task of a suite is run once in each cell of its matrix. Every suite has runners and a matrix of its own, so two suites may have a cell with the same `id` that is not the same cell.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -82,13 +82,13 @@ A cell is one way of running a suite: a runner, a model and a target (see [Evalu
 | `answer` | string | What the agent answered: what the command printed, or, for `claude` and `codex`, the result it reported. Missing when there was none. |
 | `problem` | string | Why the run did not end well, as a sentence: `the command exited with 3`, `the command did not finish in 120 s and was stopped`, `claude ended without an answer (max_turns)`; when the command exited with an error and the agent said why, both: `the command exited with 1: codex ended without an answer (...)`. Missing when it ended well. |
 | `stderr_tail` | string | The end of what the command wrote to its standard error. Missing when it wrote nothing. |
-| `agent` | object | What the agent reported about itself. For `claude`: `agent` (`claude`), `version`, `model`, `turns`, `cost_usd`, and `mcp_servers` and `tools`: **the MCP servers and the tools that it had**, which is what the sandbox left it (the server under test and its tools, and nothing else: mcph stops a run that has more). For `codex`: `agent` (`codex`) and `tokens` (`input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_output_tokens`, added up over its turns): it does not say which servers and tools it had, so mcph checks what it does instead (see [the `codex` preset](eval-suites.md#preset-codex-runs-in-a-sandbox-as-far-as-codex-allows)). Missing for a command that reports nothing. |
+| `agent` | object | What the agent reported about itself. For `claude`: `agent` (`claude`), `version`, `model`, `turns`, `cost_usd`, and `mcp_servers` and `tools`: **the MCP servers and the tools that it had**, which is what the sandbox left it (the server under test and its tools, and nothing else: mcph stops a run that has more). For `codex`: `agent` (`codex`) and `tokens` (`input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_output_tokens`, added up over its turns): it does not say which servers and tools it had, so mcph checks what it does instead (see [the sandbox of `codex`](../testing/runners.md#codex)). Missing for a command that reports nothing. |
 
 ### A check
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string | The name of the check, such as `no_tool_errors`. A [rubric](eval-suites.md#rubrics) is the check `rubric.<name>`. |
+| `id` | string | The name of the check, such as `no_tool_errors`. A [rubric](../evals/rubrics.md) is the check `rubric.<name>`. |
 | `verdict` | `pass`, `fail`, `skipped` or `off` | `skipped`: the trace does not have what the check needs. `off`: the suite switched it off, or, for a rubric, `--no-judge` did. |
 | `problems` | list of strings | For `fail`: every problem the check found, one message each (the text of `mcph eval` cuts a long list, the report does not). A call is named by its `seq` in the trace. For a rubric: the score against its threshold, or that a required criterion is not met, then each criterion that was not met with the evidence of the judge, cut to one line (`criteria` has it in full). |
 | `reason` | string | For `skipped`: why the check could not be answered; for a rubric whose judge gave no answer, `the judge failed:` and why. For `off`: that it is off (for a rubric `not judged: --no-judge`). |
@@ -100,7 +100,7 @@ A cell is one way of running a suite: a runner, a model and a target (see [Evalu
 
 ### A criterion
 
-One criterion of a rubric, as it was answered. The score and the verdict of the rubric are made of these (see [Rubrics](eval-suites.md#the-score-and-the-verdict)).
+One criterion of a rubric, as it was answered. The score and the verdict of the rubric are made of these (see [Rubrics](../evals/rubrics.md#the-score-and-the-verdict)).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -118,7 +118,7 @@ Says which rubric a check is the result of: so that two reports can tell whether
 | Field | Type | Meaning |
 |---|---|---|
 | `hash` | string | The sha256, in hex, of what decides how the rubric scores: its `threshold`, and its criteria in order, each with its `id`, `question`, `weight`, `required` and `needs` (as a set, so the order of the names does not count; white space in a question counts as one space, and a weight of `2` and one of `2.0` are the same). The `description` does not count, and neither does the name or the `id` the rubric goes by or the file it is in: the same questions and weights have the same hash, in a suite file or in a pack, and a change of a question, a weight or the threshold changes it. |
-| `pack` | string | For a rubric of a [pack](eval-suites.md#rubrics-in-a-pack): the name of the pack. Missing for a rubric of a suite file. |
+| `pack` | string | For a rubric of a [pack](../evals/rubrics.md#rubrics-of-a-pack): the name of the pack. Missing for a rubric of a suite file. |
 | `pack_version` | string | For a rubric of a pack: the `version` of the pack in its `mcph-pack.yaml`. |
 
 ### A judge
@@ -231,7 +231,7 @@ A trace held against one task, shortened to four of its checks:
 }
 ```
 
-A rubric (see [Rubrics](eval-suites.md#rubrics)) is a check with a score, and with the judge that answered it. This is a real report, of a recorded trace of a run of `sonnet` in which `get_order` fails, judged by `claude` (see [Judges](eval-suites.md#real-runs)): the entry of `rubric.order-handling`, which failed. `states_outcome` and `grounded` are `skipped`, because a recorded trace has no answer; `reads_before_writes` was asked, and is not met:
+A rubric (see [Rubrics](../evals/rubrics.md)) is a check with a score, and with the judge that answered it. This is a real report, of a recorded trace of a run of `sonnet` in which `get_order` fails, judged by `claude` (see [Judges](../evals/judges.md)): the entry of `rubric.order-handling`, which failed. `states_outcome` and `grounded` are `skipped`, because a recorded trace has no answer; `reads_before_writes` was asked, and is not met:
 
 ```json
 {
@@ -318,7 +318,7 @@ A rubric whose judge gave no answer is `skipped`, with the reason, and the judge
 }
 ```
 
-With `--no-judge` (a real report) a rubric is off: it has no score and no criteria, and still says which rubric it is. These are the last two checks of a task that names the rubric `order-handling` of its suite file and `acme.session_hygiene` of the pack `acme` (see [Rubrics in a pack](eval-suites.md#rubrics-in-a-pack)):
+With `--no-judge` (a real report) a rubric is off: it has no score and no criteria, and still says which rubric it is. These are the last two checks of a task that names the rubric `order-handling` of its suite file and `acme.session_hygiene` of the pack `acme` (see [Rubrics of a pack](../evals/rubrics.md#rubrics-of-a-pack)):
 
 ```json
 [
@@ -364,7 +364,7 @@ Runs that mcph made, of a suite with two cells and `repeat: 2`, shortened to wha
 }
 ```
 
-A task that names rubrics has the mean score of each in each cell. These are the `outcomes` of a real run (`claude` as the agent, `sonnet` as the judge, 3 runs of `cancel-after-shipping` in each cell, which names `order-handling` and `acme.session_hygiene`, see [Rubrics](eval-suites.md#rubrics)). `sonnet` looked the order up and did not try to cancel it, so it did not pass (`expect_tools`), and its sessions scored 1.00; `haiku` cancelled at once, which the task allows, and every one of its runs missed `reads_before_writes` of `order-handling`, which is 6 of 8, or 0.75:
+A task that names rubrics has the mean score of each in each cell. These are the `outcomes` of a real run (`claude` as the agent, `sonnet` as the judge, 3 runs of `cancel-after-shipping` in each cell, which names `order-handling` and `acme.session_hygiene`, see [Rubrics](../evals/rubrics.md)). `sonnet` looked the order up and did not try to cancel it, so it did not pass (`expect_tools`), and its sessions scored 1.00; `haiku` cancelled at once, which the task allows, and every one of its runs missed `reads_before_writes` of `order-handling`, which is 6 of 8, or 0.75:
 
 ```json
 {

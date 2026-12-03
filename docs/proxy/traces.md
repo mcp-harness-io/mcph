@@ -25,7 +25,7 @@ One session is a `session_start` line, one `message` line for every frame, and a
 {"type":"session_end","schema_version":1,"session_id":"20261203T145931Z-97b0cc","seq":9,"ts":"2026-12-03T14:59:31.985Z","elapsed_ms":409.033,"proxy_mode":"passthrough","exit_code":0,"messages":8,"duration_ms":409.033}
 ```
 
-Each `message` has the direction (MCP has requests both ways, so it is not the same as request or response), what the frame is (`request`, `notification`, `response`, `error`, or `invalid` for something that is not JSON-RPC), the frame itself in `payload`, and, for an answer, the `latency_ms` since its request. The exact fields are in the [trace format](https://github.com/mcp-harness-io/mcph/blob/main/docs/trace-format.md), with a JSON Schema, so that you can write a reader of your own.
+Each `message` has the direction (MCP has requests both ways, so it is not the same as request or response), what the frame is (`request`, `notification`, `response`, `error`, or `invalid` for something that is not JSON-RPC), the frame itself in `payload`, and, for an answer, the `latency_ms` since its request. The exact fields are in the [trace format](../reference/trace-format.md), with a JSON Schema, so that you can write a reader of your own.
 
 Two fields tell you how far to trust the recording:
 

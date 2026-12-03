@@ -6,7 +6,7 @@ tool it was for. A checker (``mcph eval``) and a reader (``mcph trace print``) c
 calls instead of the JSON-RPC.
 
 The client's side of a trace is the frames without a ``server``: for a proxy of one server all of them,
-for a gateway the conversation between the client and the gateway (see ``docs/trace-format.md``). The
+for a gateway the conversation between the client and the gateway (see the Trace Format page of the documentation). The
 frames with a ``server`` are the gateway's conversation with that server; they say which tools a server
 has, which is how a name that the client used is traced back to its server.
 """

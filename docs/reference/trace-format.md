@@ -2,7 +2,7 @@
 
 A **trace** is a recording of the MCP traffic that a proxy saw during one session: every JSON-RPC frame between a client and a server, in order, with timing. `mcph proxy` writes traces, and everything that analyses recorded traffic reads them, so the format is written down here and versioned.
 
-The machine-readable form of this document is [trace-event.schema.json](trace-event.schema.json), the JSON Schema of one event. It is generated from the models in `mcph.trace.schema` (`python -m mcph.trace`), and a test fails if the file and the models disagree.
+The machine-readable form of this document is [trace-event.schema.json](https://github.com/mcp-harness-io/mcph/blob/main/schemas/trace-event.schema.json), the JSON Schema of one event. It is generated from the models in `mcph.trace.schema` (`python -m mcph.trace`, written to `schemas/trace-event.schema.json` of the repository), and a test fails if the file and the models disagree.
 
 ## File
 
@@ -123,7 +123,7 @@ A tool is written `server.tool`: the name of the server (as in `mcph.yaml`, lett
 
 ## Example
 
-```json
+```text title="a trace of four events, one JSON object per line"
 {"type":"session_start","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":0,"ts":"2026-11-30T10:15:03.412Z","elapsed_ms":0.0,"proxy_mode":"passthrough","mcph_version":"0.3.0","upstream":{"transport":"stdio","command":["uv","run","python","src/server.py"]},"redaction":true}
 {"type":"message","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":1,"ts":"2026-11-30T10:15:03.640Z","elapsed_ms":228.1,"proxy_mode":"passthrough","direction":"client_to_server","kind":"request","method":"tools/list","request_id":2,"payload":{"jsonrpc":"2.0","id":2,"method":"tools/list"},"size_bytes":46,"redacted":0}
 {"type":"message","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":2,"ts":"2026-11-30T10:15:03.652Z","elapsed_ms":240.4,"proxy_mode":"passthrough","direction":"server_to_client","kind":"response","request_id":2,"payload":{"jsonrpc":"2.0","id":2,"result":{"tools":[]}},"size_bytes":46,"latency_ms":12.3,"redacted":0}

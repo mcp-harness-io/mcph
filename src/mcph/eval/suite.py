@@ -46,6 +46,7 @@ from pydantic import (
     model_validator,
 )
 
+from mcph import DOCS_URL
 from mcph.eval.rubric import NAME as RUBRIC_NAME
 from mcph.eval.rubric import PACK_RUBRIC_ID, ResolvedRubric, Rubric, is_pack_rubric
 
@@ -208,12 +209,13 @@ class Suite(_Strict):
             if misplaced := [key for key in ("runner", "runners", "target", "matrix") if key in data]:
                 raise ValueError(
                     f"{', '.join(misplaced)}: not part of a suite, which says what to check: how the tasks "
-                    "are run is in the entry of the suite in `eval: suites:` of mcph.yaml (see docs/eval-suites.md)"
+                    f"are run is in the entry of the suite in `eval: suites:` of mcph.yaml (see {DOCS_URL}/evals/repeats/)"
                 )
             if misplaced := [key for key in ("repeat", "pass_rate") if key in data]:
                 raise ValueError(
                     f"{', '.join(misplaced)}: not a key of the suite as a whole: a task has it for itself, and the "
-                    "entry of the suite in `eval: suites:` of mcph.yaml has it for every task (see docs/eval-suites.md)"
+                    "entry of the suite in `eval: suites:` of mcph.yaml "
+                    f"has it for every task (see {DOCS_URL}/evals/repeats/#repeats-and-the-pass-rate)"
                 )
         return data
 

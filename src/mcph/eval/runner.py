@@ -25,6 +25,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from mcph import DOCS_URL
+
 PLACEHOLDERS = ("prompt", "mcp_config", "server", "task", "workdir", "model")
 """What a ``command`` may have in its arguments, in braces, to be filled in for each task."""
 
@@ -88,14 +90,15 @@ class Runner(BaseModel):
             raise ValueError(
                 "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
                 "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
-                "with the server under test only, or add --strict-mcp-config (and see docs/eval-suites.md "
-                "for the other flags a sandbox needs)"
+                "with the server under test only, or add --strict-mcp-config (and see "
+                f"{DOCS_URL}/testing/runners/#the-sandbox for the other flags a sandbox needs)"
             )
         if runs_codex(words) and "--ignore-user-config" not in words:
             raise ValueError(
                 "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
                 "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
-                "test only, or add --ignore-user-config (and see docs/eval-suites.md for the other flags a sandbox needs)"
+                "test only, or add --ignore-user-config (and see "
+                f"{DOCS_URL}/testing/runners/#the-sandbox for the other flags a sandbox needs)"
             )
         return self
 

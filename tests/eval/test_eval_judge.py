@@ -143,5 +143,5 @@ def test_codex_with_ignore_user_config_is_allowed_as_a_command():
 
 
 def test_the_refusal_names_the_docs_where_the_other_flags_are():
-    assert "docs/eval-suites.md" in problem_with(command=["claude"])
-    assert "docs/eval-suites.md" in problem_with(command=["codex"])
+    assert "/evals/judges/#a-judge-has-no-tools" in problem_with(command=["claude"])
+    assert "/evals/judges/#a-judge-has-no-tools" in problem_with(command=["codex"])

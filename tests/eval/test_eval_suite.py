@@ -354,7 +354,7 @@ def test_how_to_run_is_not_part_of_a_suite_and_the_error_says_where_it_is(tmp_pa
     message = problem_with(tmp_path, f"{key}: {{}}\ntasks: []\n")
 
     assert f"{key}: not part of a suite, which says what to check" in message
-    assert "the entry of the suite in `eval: suites:` of mcph.yaml" in message and "docs/eval-suites.md" in message
+    assert "the entry of the suite in `eval: suites:` of mcph.yaml" in message and "/evals/repeats/" in message
 
 
 def test_every_key_that_is_misplaced_is_named(tmp_path):
@@ -403,7 +403,7 @@ def test_the_suite_as_a_whole_has_no_repeats_and_the_error_says_where_they_are(t
     message = problem_with(tmp_path, f"{key}: 1\ntasks: []\n")
 
     assert f"{key}: not a key of the suite as a whole: a task has it for itself" in message
-    assert "the entry of the suite in `eval: suites:` of mcph.yaml has it for every task" in message and "docs/eval-suites.md" in message
+    assert "the entry of the suite in `eval: suites:` of mcph.yaml has it for every task" in message and "/evals/repeats/" in message
 
 
 def test_both_keys_that_are_misplaced_in_the_suite_are_named(tmp_path):

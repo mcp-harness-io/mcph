@@ -1,7 +1,7 @@
 """The events of a trace: what ``mcph proxy`` writes and what ``replay`` and ``eval`` read.
 
-The format is described in ``docs/trace-format.md``; these models are its source of
-truth, and ``docs/trace-event.schema.json`` is generated from them.
+The format is described on the Trace Format page of the documentation; these models are its source of
+truth, and ``schemas/trace-event.schema.json`` is generated from them.
 """
 
 from __future__ import annotations
