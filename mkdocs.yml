@@ -60,6 +60,10 @@ markdown_extensions:
       check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
+      combine_header_slug: true    # the URL of a tab is #section-tab (#describe-your-server-nodejs), not #__tabbed_1_2
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
   - toc:
       permalink: true
 

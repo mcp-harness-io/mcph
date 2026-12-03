@@ -36,9 +36,9 @@ mcph 0.5.0
 
 ## Quick start
 
-`mcph` works with an MCP server written in any language. It either starts the server itself, from a command, or connects to one that is already running at a URL. `mcph.yaml` says which, for each server.
+`mcph` works with an MCP server written in any language. It either starts the server itself, from a command, or connects to one that is already running at a URL. `mcph.yaml` says which, for each server. There are two steps: describe your server, then check it.
 
-### 1. Describe your server
+### Describe your server
 
 `mcph init` writes a starter `mcph.yaml`. Tell it how your server starts, whatever it is written in:
 
@@ -106,7 +106,7 @@ A `stdio` command runs from the directory that holds `mcph.yaml`. The entries ab
 
 Add `extends: [builtin:core]` above `servers`, as `mcph init` does. It lists the packs whose rules `doctor` checks, and `builtin:core` is the one that ships with `mcph`. Without a pack there is no rule.
 
-### 2. Check it
+### Check it
 
 ```console
 $ mcph doctor run
