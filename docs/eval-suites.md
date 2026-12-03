@@ -1308,7 +1308,7 @@ Tasks in cells that have another pass rate, and pass (or fail) as before.
 A task that names rubrics has a mean score for each of them in each cell ([The mean score of a rubric](#the-mean-score-of-a-rubric)), and the comparison puts the means of the two reports side by side, for every rubric of every task in a cell that both reports have:
 
 - The means that are not the same are listed under **Score changes**, with the change; the others are only counted in the last line. A change of less than 0.005 does not show in two decimals, and is not one. Nor is it the same when the mean is of fewer runs: `1.00 (1/3)` is not `1.00`.
-- A score is the word of a judge, and two scores mean the same only when they were made the same way. When the judge (its kind and its model), the version of the judge prompt or the rubric (its hash) is not the same in the two reports, the scores of that rubric are **not comparable**. A line above everything says why, and that pass and fail are compared as usual; the means are listed, marked `(not comparable)`, and not weighed: they are no `DROP`, and the last line counts them apart. The name that `mcph.yaml` gives a judge does not matter (a `sonnet` and a `strong` that are both `claude` on `sonnet` are one judge), and the packs a rubric came from are named when they differ.
+- A score is the word of a judge, and two scores mean the same only when they were made the same way. When the judge (its kind and its model), the version of the judge prompt or the rubric (its hash) is not the same in the two reports, the scores of that rubric are **not comparable**. A line above everything says why, and that pass and fail are compared as usual; the means that differ are listed, marked `(not comparable)`, and not weighed: they are no `DROP`, and the last line counts all of them apart. The hash of a rubric covers its threshold and its criteria (what they ask, their weights, `required` and `needs`), and not its description. The name that `mcph.yaml` gives a judge does not matter (a `sonnet` and a `strong` that are both `claude` on `sonnet` are one judge), and the packs a rubric came from are named when they differ.
 - **`--score-drop X`** is a fall of a mean by `X` or more, as a share of the weight of the rubric (`0.1` is a tenth of the score; more than 0, at most 1). It is marked `DROP`, and with `--fail-on-regression` it fails the command like a regression, though the task still passes: a rubric can say that a session got worse where no check can. A rise is no drop, and neither are scores that cannot be compared. When no mean at all can be compared (the reports have no rubric in common, or none that was judged alike, or no run was scored), `--score-drop` is an error with exit code `2`: a gate that compares nothing must not pass.
 - **`--require-scores`** lists the rubrics of the head that were skipped, with their runs and why, and exits with `1`, whether `--fail-on-regression` is given or not. A rubric that was skipped in the base is not listed: it is the head that is held to something.
 - A rubric that only one of the reports has a score for (a task that stopped naming it, or that was run with `--no-judge`) is listed, under *Scores only in the base* or *Scores only in the head*, and not compared.
@@ -1360,6 +1360,24 @@ Regressions (1): tasks that passed in the base and do not pass in the head
 
 Compared 1 task in cells: 1 regression, 0 improvements, 0 other changes, 0 unchanged.
 Compared 2 mean scores of rubrics: 0 changed, 2 unchanged; 0 score drops (a fall of 0.10 or more).
+```
+
+A rubric can be what makes a task regress, and then the diff says which criteria were not met, in how many runs now and how many before. Here the head is a new run of `haiku` (3 runs, $0.03, and the judge $0.07) after one change in the suite file: the `threshold` of `order-handling` went from `0.7` to `0.8`. `haiku` scores 0.75 as before, because it cancels at once and does not look the order up (`reads_before_writes` is not met in all 3 runs, in the base as well), and 0.75 is not 0.80. The threshold is part of the rubric, so it is not the same rubric: its scores are marked as not comparable (they are the same here, so no row is listed, and the last line counts it), and the task regresses on it:
+
+```console
+$ mcph report diff base.json head-threshold.json --cell haiku/orders --score-drop 0.1 --fail-on-regression
+Base: base.json (mcph 0.4.0, made 2026-12-03 09:14 UTC)
+Head: head-threshold.json (mcph 0.4.0, made 2026-12-03 09:33 UTC)
+
+Scores of order-handling are not comparable: the rubric is not the same. Pass and fail are compared as usual.
+
+Regressions (1): tasks that passed in the base and do not pass in the head
+  order-cancellation  cancel-after-shipping  haiku/orders  3/3 -> 0/3 FAIL
+    rubric.order-handling failed in 3 of 3 runs (0 of 3 before): score 0.75, at least 0.80 asked
+      reads_before_writes not met in 3 of 3 runs (3 of 3 before)
+
+Compared 1 task in cells: 1 regression, 0 improvements, 0 other changes, 0 unchanged.
+Compared 2 mean scores of rubrics: 0 changed, 1 unchanged, 1 not comparable; 0 score drops (a fall of 0.10 or more).
 ```
 
 When the judge is not the same, the scores are shown and not weighed. The head here is a new run of `haiku` (`mcph eval order-cancellation --task cancel-after-shipping --runner haiku --repeat 3 --judge gpt --report gpt.json`: 3 runs, $0.03), judged by `gpt`, the `codex` judge of the project above. Asking for a score drop is an error, because there is nothing to compare it with:
