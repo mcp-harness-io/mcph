@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_dd32a9959ee37361___main___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-03 11:07 +0000
+            created at 2026-12-03 12:15 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -139,7 +139,7 @@
     <p class="run"><span class="n"><a id="t57" href="#t57">57</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">judge_totals</span> <span class="key">import</span> <span class="nam">JudgeTotal</span><span class="op">,</span> <span class="nam">judge_totals</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t58" href="#t58">58</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">junit</span> <span class="key">import</span> <span class="nam">format_junit</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t59" href="#t59">59</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">outcome</span> <span class="key">import</span> <span class="nam">Outcome</span><span class="op">,</span> <span class="nam">Repetition</span><span class="op">,</span> <span class="nam">RubricScore</span><span class="op">,</span> <span class="nam">outcomes</span><span class="op">,</span> <span class="nam">run_failed</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t60" href="#t60">60</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">output</span> <span class="key">import</span> <span class="nam">write_file</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t60" href="#t60">60</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">output</span> <span class="key">import</span> <span class="nam">default_report_path</span><span class="op">,</span> <span class="nam">write_file</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t61" href="#t61">61</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">record</span> <span class="key">import</span> <span class="nam">RunRecord</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t62" href="#t62">62</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">report</span> <span class="key">import</span> <span class="nam">format_prompt_result</span><span class="op">,</span> <span class="nam">format_results</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t63" href="#t63">63</a></span><span class="t"><span class="key">from</span> <span class="nam">mcph</span><span class="op">.</span><span class="nam">eval</span><span class="op">.</span><span class="nam">run</span> <span class="key">import</span> <span class="nam">TraceResult</span><span class="op">,</span> <span class="nam">check_traces</span><span class="op">,</span> <span class="nam">fail_unscored</span>&nbsp;</span><span class="r"></span></p>
@@ -230,8 +230,9 @@
     <p class="run run2"><span class="n"><a id="t148" href="#t148">148</a></span><span class="t">    <span class="str">&quot;outcomes&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t149" href="#t149">149</a></span><span class="t">    <span class="str">&quot;run_checks&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t150" href="#t150">150</a></span><span class="t">    <span class="str">&quot;score_rubric&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t151" href="#t151">151</a></span><span class="t">    <span class="str">&quot;write_file&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t"><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t151" href="#t151">151</a></span><span class="t">    <span class="str">&quot;default_report_path&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t152" href="#t152">152</a></span><span class="t">    <span class="str">&quot;write_file&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t153" href="#t153">153</a></span><span class="t"><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -241,7 +242,7 @@
             <a class="nav" href="z_dd32a9959ee37361___main___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-03 11:07 +0000
+            created at 2026-12-03 12:15 +0000
         </p>
     </div>
 </footer>

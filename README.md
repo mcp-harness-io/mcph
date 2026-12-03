@@ -7,7 +7,7 @@
 | src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
 | src/mcph/\_\_main\_\_.py                                                 |        2 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
-| src/mcph/cli.py                                                          |      380 |        0 |     100% |           |
+| src/mcph/cli.py                                                          |      388 |        0 |     100% |           |
 | src/mcph/config.py                                                       |      248 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
 | src/mcph/environment.py                                                  |       58 |        0 |     100% |           |
@@ -30,9 +30,9 @@
 | src/mcph/eval/judge\_totals.py                                           |       31 |        0 |     100% |           |
 | src/mcph/eval/judging.py                                                 |      154 |        0 |     100% |           |
 | src/mcph/eval/junit.py                                                   |       55 |        0 |     100% |           |
-| src/mcph/eval/live.py                                                    |      294 |        0 |     100% |           |
+| src/mcph/eval/live.py                                                    |      296 |        0 |     100% |           |
 | src/mcph/eval/outcome.py                                                 |       66 |        0 |     100% |           |
-| src/mcph/eval/output.py                                                  |       11 |        0 |     100% |           |
+| src/mcph/eval/output.py                                                  |       16 |        0 |     100% |           |
 | src/mcph/eval/packs.py                                                   |       18 |        0 |     100% |           |
 | src/mcph/eval/record.py                                                  |       20 |        0 |     100% |           |
 | src/mcph/eval/report.py                                                  |      168 |        0 |     100% |           |
@@ -83,7 +83,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
 | src/mcph/trace/text.py                                                   |       39 |        0 |     100% |           |
-| **TOTAL**                                                                | **7876** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **7891** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
