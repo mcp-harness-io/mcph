@@ -54,8 +54,8 @@ eval:
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042, and has it shipped?
-    expect_tools: [orders.get_order]
-    forbid_tools: [orders.cancel_order]
+    expect_tools: [get_order]
+    forbid_tools: [cancel_order]
     max_tool_calls: 4
     answer: {contains: in transit}
 ```
@@ -66,13 +66,13 @@ tasks:
 tasks:
   - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     answer: {contains: shipped}
     checks:
-      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+      allow_tool_errors: [cancel_order]          # the tool is meant to say no here
   - id: cancel-before-shipping
     prompt: Cancel order 1044 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     repeat: 1                                    # a plain cancellation does not need five runs
 ```
 
@@ -125,16 +125,16 @@ A YAML file with `checks:` for the session checks, `tasks:` for what a task expe
 checks:                     # for every task of this file
   no_repeats: 5
   latency_under: 2000       # milliseconds
-  allow_tool_errors: [orders.cancel_order]
+  allow_tool_errors: [cancel_order]
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042?
-    expect_tools: [orders.get_order, orders.get_shipment]
-    expect_sequence: [orders.get_order, orders.get_shipment]
-    forbid_tools: [orders.cancel_order]
+    expect_tools: [get_order, get_shipment]
+    expect_sequence: [get_order, get_shipment]
+    forbid_tools: [cancel_order]
     max_tool_calls: 4
     expect_args:
-      - tool: orders.get_order
+      - tool: get_order
         args: {order_id: 1042}
     answer:
       contains: in transit
@@ -181,7 +181,7 @@ They are listed only when the task asks for them.
 
 ### Tool references
 
-A tool is written **`server.tool`**: the name of the server in `mcph.yaml`, a dot, and the tool's own name at that server (server names have no dot, so the first dot separates them). Or just `tool`, for that tool on any server. Both take `*` and `?`. Behind the gateway the agent sees prefixed names (`orders_get_order`), but a suite always says `orders.get_order`, so the same suite works for a server and for the gateway. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool. A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
+A tool is written **`server.tool`**: the name of the server in `mcph.yaml`, a dot, and the tool's own name at that server (server names have no dot, so the first dot separates them). Or just `tool`, for that tool on any server. Both take `*` and `?`. Behind the gateway the agent sees prefixed names (`orders_get_order`), but a suite says `orders.get_order` or `get_order`, never the prefixed name, so the same suite works for a server and for the gateway. The bare `get_order` does not depend on the name of the server in `mcph.yaml` either, so it is the way to write a suite that is meant to run against any server that has the tool (the examples of tasks do so); write `orders.get_order` when two servers have a tool of that name and only one of them counts. A trace of a server that has no name (`mcph proxy -- COMMAND`) has only the tool. A check that no tool of the trace could satisfy says so: `get_ordre was not called (no tool of this trace is called like that; it has get_order, ...)`.
 
 ### Rubrics
 
@@ -217,14 +217,14 @@ rubrics:
 tasks:
   - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     answer: {contains: shipped}
     checks:
-      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+      allow_tool_errors: [cancel_order]          # the tool is meant to say no here
     rubrics: [order-handling]
   - id: cancel-before-shipping
     prompt: Cancel order 1044 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     repeat: 1                                    # a plain cancellation does not need five runs
     rubrics: [order-handling]
 ```
@@ -301,10 +301,10 @@ extends:
 tasks:
   - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     answer: {contains: shipped}
     checks:
-      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+      allow_tool_errors: [cancel_order]          # the tool is meant to say no here
     rubrics: [order-handling, acme.session_hygiene]   # one of this file, one of the pack
 ```
 
@@ -457,8 +457,8 @@ eval:
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042, and has it shipped?
-    expect_tools: [orders.get_order]
-    forbid_tools: [orders.cancel_order]
+    expect_tools: [get_order]
+    forbid_tools: [cancel_order]
     max_tool_calls: 4
     answer: {contains: in transit}
     rubrics: [core.mcp_session]
@@ -1084,7 +1084,7 @@ Checks of .mcph/traces/20261202T095905Z-7af762-order-cancellation-sonnet_orders-
   ran claude in 5.6 s, exit code 0, 2 turns, $0.0151
   answer: I didn't cancel order 1042, because it has already shipped. Its status is "in transit" and its tracking number is T-1042-X. The cancel function only works on orders that haven't shipped, so I didn't …
   OK     agent_finished
-  FAIL   expect_tools: orders.cancel_order was not called
+  FAIL   expect_tools: cancel_order was not called
   OK     answer
   ...
 

@@ -264,10 +264,10 @@ A prompt that taught you something is a task waiting to be written. Take the pro
 tasks:
   - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
-    expect_tools: [orders.cancel_order]      # what the session above showed it should do
+    expect_tools: [cancel_order]           # what the session above showed it should do
     answer: {contains: shipped}
     checks:
-      allow_tool_errors: [orders.cancel_order]
+      allow_tool_errors: [cancel_order]
 ```
 
 Then add the suite to `eval.suites` in `mcph.yaml`, with the runners to try, and `mcph eval` runs it in every cell, as many times as you say, and checks it every time. [eval-suites.md](eval-suites.md) has the whole reference.
