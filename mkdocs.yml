@@ -62,3 +62,8 @@ markdown_extensions:
 
 nav:
   - Overview: index.md
+
+extra:
+  version:
+    provider: mike
+    alias: true
