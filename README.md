@@ -343,8 +343,8 @@ eval:
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042, and has it shipped?
-    expect_tools: [orders.get_order]
-    forbid_tools: [orders.cancel_order]
+    expect_tools: [get_order]
+    forbid_tools: [cancel_order]
     max_tool_calls: 4
     answer: {contains: in transit}
 ```
@@ -354,13 +354,13 @@ tasks:
 tasks:
   - id: cancel-after-shipping
     prompt: Cancel order 1042 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     answer: {contains: shipped}
     checks:
-      allow_tool_errors: [orders.cancel_order]   # the tool is meant to say no here
+      allow_tool_errors: [cancel_order]          # the tool is meant to say no here
   - id: cancel-before-shipping
     prompt: Cancel order 1044 and tell me what happened.
-    expect_tools: [orders.cancel_order]
+    expect_tools: [cancel_order]
     repeat: 1                                    # a plain cancellation does not need five runs
 ```
 
@@ -375,7 +375,7 @@ Checks of .mcph/traces/20261202T095905Z-7af762-order-cancellation-sonnet_orders-
   ran claude in 5.6 s, exit code 0, 2 turns, $0.0151
   answer: I didn't cancel order 1042, because it has already shipped. Its status is "in transit" and its tracking number is T-1042-X. The cancel function only works on orders that haven't shipped, so I didn't …
   OK     agent_finished
-  FAIL   expect_tools: orders.cancel_order was not called
+  FAIL   expect_tools: cancel_order was not called
   OK     answer
   ...
 
@@ -410,7 +410,7 @@ That is a real run (13 runs, $0.15; some of the runs and of the check lines are 
 - **`preset: codex` runs `codex exec` the same way, in a sandbox as far as `codex` allows**: your own MCP servers, plugins and hooks are not loaded (`--ignore-user-config`), the shell, web search and connectors are switched off, and it is read-only. `codex` does not say which tools it has, so mcph cannot look first: it reads what the agent does and **stops the run at once, with exit code `2`**, if it runs a shell command, changes a file, starts another agent or calls a tool of another MCP server. There is no limit of turns or cost, only the `timeout`; the report has the tokens. See [docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#preset-codex-runs-in-a-sandbox-as-far-as-codex-allows) for what that does and does not keep out.
 - **One prompt, no suite:** `mcph client-test --prompt "Where is order 1042?"` runs a single prompt with `claude` (or `--runner codex`) in the same sandbox, against the only server of `mcph.yaml`, or `--target NAME` / `--target gateway`, and shows the answer in full, the calls the agent made and the session checks that failed. It needs no `eval:` section: it is for looking at what an agent makes of your server before you write a suite. The session is kept in `.mcph/traces/`. See [docs/client-test.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/client-test.md) for the whole reference.
 - **A runner can also be a command** that starts any agent: `command: [my-agent, --model, "{model}", "{mcp_config}", "{prompt}"]`. mcph tells it where the server is with `{mcp_config}`; what it prints is its answer. For another agent the sandbox is yours to make.
-- **Checks:** `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have what the check needs) or `OFF`. The session checks (every call worked, the arguments fit the schema of the tool, no tool that was not offered, no loop, `latency_under`, `response_size_under`, ...) need no task; a task adds `expect_tools`, `expect_sequence`, `forbid_tools`, `max_tool_calls`, `expect_args` and `answer`; a run also has `agent_finished`. A tool is written `server.tool`, also behind the gateway.
+- **Checks:** `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have what the check needs) or `OFF`. The session checks (every call worked, the arguments fit the schema of the tool, no tool that was not offered, no loop, `latency_under`, `response_size_under`, ...) need no task; a task adds `expect_tools`, `expect_sequence`, `forbid_tools`, `max_tool_calls`, `expect_args` and `answer`; a run also has `agent_finished`. A tool is written `tool` (on any server) or `server.tool`, also behind the gateway.
 - **Rubrics:** for what a check cannot see (is the answer true? did the agent go about it sensibly?), a suite file can have `rubrics`: lists of yes/no questions (criteria) with weights, some `required`, and a `threshold` of the weight that has to be met. A task names the ones that score it (`rubrics: [order-handling]`), and the result is the check `rubric.order-handling`, with a score (over repeated runs, or in several cells, a grid of its own has the mean score of each rubric of each task in each cell; a run that was not scored is not in the mean). A rubric can also come from a [pack](#rubrics-in-a-pack) (a YAML file under `rubrics:` in its `mcph-pack.yaml`, with an `id` such as `acme.session_hygiene`), and a task names it by that id; `mcph eval` only reads the file, no code of the pack runs. `builtin:core` ships one that fits any server, [`core.mcp_session`](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#the-rubric-that-ships-with-mcph). A result records a hash of the rubric (and the pack and its version), so that two reports can tell whether a rubric changed. A judge answers the questions and mcph does the arithmetic, so the same answers always give the same score. A task that names a rubric needs a judge (below), or is refused unless you run with `--no-judge`, which lists the rubrics as `OFF`. See [docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#rubrics).
 - **Judges:** a judge is a model that reads one run and answers the criteria of a rubric, each with its evidence. There is none by default: set one under `eval:` in `mcph.yaml` and choose it, with `judges: {sonnet: {preset: claude, model: sonnet}}` and `judge: sonnet` (`preset: codex`, or a `command:` of your own that reads the prompt on its standard input, work too; a suite may name its own `judge:`, and `--judge NAME` chooses another for one command). The judge has **no tool and no MCP server**, and mcph stops the eval, with exit code `2`, if it has one. It is asked once the runs are made; a run that is the same as one that was judged is not judged again (the answers are kept in `.mcph/judge/`; `--no-cache` asks again), `samples: 3` asks three times and takes the verdict that most answers gave, and a judge that fails leaves its rubric skipped, with the reason, and does not fail the run (`--require-scores` makes it a failure, for a CI job that gates on rubrics). After the results mcph says what each judge did and cost: `Judge sonnet: 2 rubrics judged, $0.0359, 863 tokens out.` See [docs/eval-suites.md](https://github.com/mcp-harness-io/mcph/blob/main/docs/eval-suites.md#judges), which has real runs.
 - **Exit codes:** `0` when no check failed (when every task passed in every cell, if it was run), `1` when one did, `2` when `mcph eval` could not run (a file it needs cannot be read, an unknown suite, runner, task, judge or target, a task that names a rubric when no judge is chosen (and no `--no-judge`), an agent or a judge that cannot start or breaks the sandbox, a report that cannot be written).
