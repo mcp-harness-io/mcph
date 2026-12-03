@@ -4,7 +4,7 @@
 
 | Name                                                                     |    Stmts |     Miss |    Cover |   Missing |
 |------------------------------------------------------------------------- | -------: | -------: | -------: | --------: |
-| src/mcph/\_\_init\_\_.py                                                 |        1 |        0 |     100% |           |
+| src/mcph/\_\_init\_\_.py                                                 |        3 |        0 |     100% |           |
 | src/mcph/\_\_main\_\_.py                                                 |        2 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
 | src/mcph/cli.py                                                          |      388 |        0 |     100% |           |
@@ -22,7 +22,7 @@
 | src/mcph/eval/diff.py                                                    |      267 |        0 |     100% |           |
 | src/mcph/eval/diff\_text.py                                              |      184 |        0 |     100% |           |
 | src/mcph/eval/json\_report.py                                            |      290 |        0 |     100% |           |
-| src/mcph/eval/judge.py                                                   |       48 |        0 |     100% |           |
+| src/mcph/eval/judge.py                                                   |       49 |        0 |     100% |           |
 | src/mcph/eval/judge\_answer.py                                           |       78 |        0 |     100% |           |
 | src/mcph/eval/judge\_backend.py                                          |       91 |        0 |     100% |           |
 | src/mcph/eval/judge\_cache.py                                            |       49 |        0 |     100% |           |
@@ -38,9 +38,9 @@
 | src/mcph/eval/report.py                                                  |      168 |        0 |     100% |           |
 | src/mcph/eval/rubric.py                                                  |       92 |        0 |     100% |           |
 | src/mcph/eval/run.py                                                     |       69 |        0 |     100% |           |
-| src/mcph/eval/runner.py                                                  |       54 |        0 |     100% |           |
+| src/mcph/eval/runner.py                                                  |       55 |        0 |     100% |           |
 | src/mcph/eval/score.py                                                   |       99 |        0 |     100% |           |
-| src/mcph/eval/suite.py                                                   |      245 |        0 |     100% |           |
+| src/mcph/eval/suite.py                                                   |      246 |        0 |     100% |           |
 | src/mcph/extensions/\_\_init\_\_.py                                      |        7 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/oauth.py                   |       53 |        0 |     100% |           |
 | src/mcph/extensions/builtin\_packs/core/rules/tool\_name\_snake\_case.py |       22 |        0 |     100% |           |
@@ -83,7 +83,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
 | src/mcph/trace/text.py                                                   |       39 |        0 |     100% |           |
-| **TOTAL**                                                                | **7891** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **7896** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
