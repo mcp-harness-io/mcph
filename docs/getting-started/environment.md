@@ -6,9 +6,9 @@ A server often needs a secret: an API key, a database URL, a token. mcph never p
 
 A `stdio` server starts with a **minimal environment**: `HOME`, `PATH` and a few other basics. Your shell's variables, API keys included, do not reach it by themselves. That is on purpose: a run does not depend on whose shell it is.
 
-To see it, take a server that cannot start without a key. Add these lines to the top of `src/server.py` (the file of the [quick start](../index.md#quick-start)):
+To see it, take a server that cannot start without a key. [`examples/orders-with-key`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-with-key) is the server of the [quick start](../index.md#quick-start) with these lines at the top (it works the same in any language: a server that reads its key from the environment):
 
-```python title="src/server.py"
+```python title="examples/orders-with-key/server.py (the top)"
 import os
 
 from mcp.server.mcpserver import MCPServer
@@ -22,6 +22,19 @@ mcp = MCPServer("orders-server")
 # ... the three tools, as before
 ```
 
+Its `mcph.yaml` does not give the server any variable:
+
+```yaml title="mcph.yaml"
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["server.py"]
+```
+
 Exporting the variable is not enough:
 
 ```console
@@ -33,7 +46,7 @@ orders
   ERROR  failed while starting the server: Connection closed
          server stderr:
            Traceback (most recent call last):
-             File "/path/to/src/server.py", line 5, in <module>
+             File "/path/to/server.py", line 5, in <module>
                API_KEY = os.environ["API_KEY"]  # the server cannot start without it
                          ~~~~~~~~~~^^^^^^^^^^^
              File "<frozen os>", line 714, in __getitem__
@@ -49,7 +62,7 @@ mcph passes a variable on in two ways, and you can use both.
 
 ## From the environment mcph runs in: `${NAME}`
 
-Name the variable in an `env` value:
+Name the variable in an `env` value (the `mcph.yaml` of the example has the first two lines of `env`):
 
 ```yaml title="mcph.yaml"
 extends:
@@ -59,7 +72,7 @@ servers:
   - name: orders
     transport: stdio
     command: python
-    args: ["src/server.py"]
+    args: ["server.py"]
     env:
       LOG_LEVEL: WARNING       # a plain value
       API_KEY: ${API_KEY}      # the variable API_KEY of the environment mcph runs in
@@ -105,7 +118,7 @@ servers:
   - name: orders
     transport: stdio
     command: python
-    args: ["src/server.py"]
+    args: ["server.py"]
     env_file: .env             # or a list of files: [base.env, local.env]
 ```
 
@@ -113,6 +126,8 @@ servers:
 API_KEY=abc123
 LOG_LEVEL=DEBUG
 ```
+
+(`examples/orders-with-key/.env.example` is this file: copy it to `.env`, which Git ignores.)
 
 Every variable of the file reaches the server as it is. Keep the file out of Git, because it usually holds secrets: add `.env` to `.gitignore`.
 
@@ -144,7 +159,7 @@ servers:
   - name: orders
     transport: stdio
     command: python
-    args: ["src/server.py"]
+    args: ["server.py"]
     env_file: .env
     env:
       API_KEY: ${API_KEY}

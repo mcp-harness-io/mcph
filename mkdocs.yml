@@ -55,6 +55,9 @@ markdown_extensions:
   - admonition
   - pymdownx.details
   - pymdownx.superfences
+  - pymdownx.snippets:           # --8<-- "examples/orders-server/server.py" pastes a file of examples/
+      base_path: [.]
+      check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
   - toc:

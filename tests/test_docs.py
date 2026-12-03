@@ -6,6 +6,7 @@ examples on the pages are real configurations: when a command or an option is ad
 """
 
 import re
+import textwrap
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,9 +16,11 @@ import typer.main
 import yaml
 
 from mcph.cli import app
-from mcph.config import Config
+from mcph.config import Config, load_config
 
-DOCS = Path(__file__).resolve().parent.parent / "docs"
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+EXAMPLES_DIR = ROOT / "examples"
 CLI_PAGE = DOCS / "getting-started" / "cli.md"
 
 # Pages of the site that are written for it, found by their directory or name. The reference pages
@@ -75,11 +78,20 @@ def test_the_cli_page_documents_the_global_option():
     assert "`-c`, `--config PATH`" in CLI_PAGE.read_text(encoding="utf-8")
 
 
+SNIPPET = re.compile(r'^--8<-- "(?P<path>[^"]+)"$', re.M)
+
+
+def expand_snippets(text: str) -> str:
+    """What the site makes of ``--8<-- "examples/..."``: the file, pasted in."""
+    return SNIPPET.sub(lambda match: (ROOT / match.group("path")).read_text(encoding="utf-8"), text)
+
+
 def yaml_blocks(page: Path) -> Iterator[tuple[str, str]]:
-    """The fenced ``yaml`` blocks of a page, with their title (``""`` without one)."""
+    """The fenced ``yaml`` blocks of a page (also those in a tab), with their title (``""`` without one)."""
     text = page.read_text(encoding="utf-8")
-    for match in re.finditer(r"^```yaml(?: title=\"(?P<title>[^\"]*)\")?\n(?P<body>.*?)^```", text, re.S | re.M):
-        yield match.group("title") or "", match.group("body")
+    fence = r"^(?P<indent> *)```yaml(?: title=\"(?P<title>[^\"]*)\")?\n(?P<body>.*?)^(?P=indent)```"
+    for match in re.finditer(fence, text, re.S | re.M):
+        yield match.group("title") or "", expand_snippets(textwrap.dedent(match.group("body")))
 
 
 CONFIG_KEYS = set(Config.model_fields)
@@ -106,3 +118,42 @@ def test_the_yaml_examples_are_valid(body: str):
 
 def test_there_are_yaml_examples_to_check():
     assert len(EXAMPLES) >= 10
+
+
+EXAMPLE_FOLDERS = sorted(path for path in EXAMPLES_DIR.iterdir() if path.is_dir())
+
+
+def test_there_are_examples():
+    assert [path.name for path in EXAMPLE_FOLDERS] == ["docs-server", "orders-server", "orders-with-key"]
+
+
+@pytest.mark.parametrize("folder", EXAMPLE_FOLDERS, ids=lambda folder: folder.name)
+def test_every_example_is_a_valid_project(folder: Path):
+    config = load_config(folder / "mcph.yaml")
+    assert config.extends == ["builtin:core"]
+    for server in config.servers:
+        if server.transport == "stdio":
+            # The server is in the folder of mcph.yaml, where mcph runs it from.
+            assert (folder / server.args[-1]).is_file()
+    assert (folder / "README.md").is_file()
+
+
+@pytest.mark.parametrize("folder", EXAMPLE_FOLDERS, ids=lambda folder: folder.name)
+def test_every_example_is_on_a_page_and_in_the_examples_readme(folder: Path):
+    pages = "\n".join(page.read_text(encoding="utf-8") for page in SITE_PAGES)
+    assert f"examples/{folder.name}" in pages, f"no page of the site mentions examples/{folder.name}"
+    assert f"[`{folder.name}/`]" in (EXAMPLES_DIR / "README.md").read_text(encoding="utf-8")
+
+
+def test_every_snippet_of_a_page_is_a_file_of_examples():
+    for page in SITE_PAGES:
+        for match in SNIPPET.finditer(page.read_text(encoding="utf-8")):
+            assert match.group("path").startswith("examples/"), f"{page.name}: {match.group('path')}"
+            assert (ROOT / match.group("path")).is_file(), f"{page.name}: {match.group('path')} is not a file"
+
+
+def test_the_excerpt_of_the_key_server_is_the_top_of_its_file():
+    page = (DOCS / "getting-started" / "environment.md").read_text(encoding="utf-8")
+    match = re.search(r'```python title="(?P<file>[^"]+) \(the top\)"\n(?P<code>.*?)\n# \.\.\.', page, re.S)
+    assert match, "environment.md has no excerpt of the top of the key server"
+    assert (ROOT / match.group("file")).read_text(encoding="utf-8").startswith(match.group("code"))

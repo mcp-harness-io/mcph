@@ -201,89 +201,70 @@ auth:
 
 **The token cannot be written into the file.** A literal token is refused (see the error above): it would end up in Git. In YAML's `{...}` style, put the reference in quotes: `auth: {type: bearer, token: "${DOCS_TOKEN}"}`.
 
-For this server, which answers `401` to a request without the token:
+[`examples/docs-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/docs-server) is a server that answers `401` to a request without the token:
 
-```python title="src/docs_server.py"
-import os
-
-import uvicorn
-from mcp.server.mcpserver import MCPServer
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
-
-TOKEN = os.environ["DOCS_TOKEN"]
-
-mcp = MCPServer("docs-server")
-
-
-@mcp.tool()
-def search_docs(query: str) -> str:
-    """Search the documentation."""
-    return f"3 results for {query}"
-
-
-class RequireToken(BaseHTTPMiddleware):
-    async def dispatch(self, request, call_next):
-        if request.headers.get("authorization") != f"Bearer {TOKEN}":
-            return Response("unauthorized", status_code=401, headers={"WWW-Authenticate": "Bearer"})
-        return await call_next(request)
-
-
-app = mcp.streamable_http_app()
-app.add_middleware(RequireToken)
-
-if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8080, log_level="warning")
+```python title="examples/docs-server/server.py"
+--8<-- "examples/docs-server/server.py"
 ```
 
-started with `DOCS_TOKEN=s3cret python src/docs_server.py`, `mcph doctor run` says what is wrong with each way of getting it wrong. This is the server with the token:
+Started with `DOCS_TOKEN=s3cret python server.py`, and with the `mcph.yaml` of the example (`token: ${DOCS_TOKEN}`, as above), `mcph doctor run` says what is wrong with each way of getting the token wrong. This is the right token:
 
 ```console
-$ API_KEY=abc123 DOCS_TOKEN=s3cret mcph doctor run
-...
+$ DOCS_TOKEN=s3cret mcph doctor run
+Checking 1 server from /path/to/mcph.yaml
+
 docs
-  OK     connected in 64 ms (docs-server, MCP 2026-07-28), 1 tool
+  OK     connected in 41 ms (docs-server, MCP 2026-07-28), 1 tool
   OK     core.tool_name_snake_case
   SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection
+
+All servers OK.
 ```
 
-With a token the server rejects:
+A token the server rejects:
 
 ```console
-$ API_KEY=abc123 DOCS_TOKEN=nope mcph doctor run
-...
+$ DOCS_TOKEN=nope mcph doctor run
+Checking 1 server from /path/to/mcph.yaml
+
 docs
   ERROR  the server rejected the token in $DOCS_TOKEN (HTTP 401)
          challenge: Bearer
          no OAuth protected resource metadata found
   SKIP   core.tool_name_snake_case: mcph could not connect to the server
   SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: the server announced no authorization server
+
+1 of 1 server failed.
 ```
 
-With no `auth` for the server at all:
+No `auth` at all for the server (the same `mcph.yaml` without its `auth` lines):
 
 ```console
-$ API_KEY=abc123 mcph -c without-auth.yaml doctor run
-...
+$ mcph -c without-auth.yaml doctor run
+Checking 1 server from /path/to/without-auth.yaml
+
 docs
   ERROR  authentication required: the server answered 401 (add `auth` to this server in mcph.yaml)
          challenge: Bearer
          no OAuth protected resource metadata found
   SKIP   core.tool_name_snake_case: mcph could not connect to the server
   SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: the server announced no authorization server
+
+1 of 1 server failed.
 ```
 
 And when the variable is set nowhere, mcph does not even try:
 
 ```console
-$ API_KEY=abc123 mcph doctor run
-...
+$ mcph doctor run
+Checking 1 server from /path/to/mcph.yaml
+
 docs
   ERROR  environment variable DOCS_TOKEN is not set (needed by auth.token)
   SKIP   core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: mcph could not connect to the server
-```
 
-The dots stand for the lines about the `orders` server, which are left out.
+1 of 1 server failed.
+```
 
 !!! note
     Before 0.3.0 the token was written as `token_env: DOCS_TOKEN`. That is now an error that says what to write instead (`token: ${DOCS_TOKEN}`).

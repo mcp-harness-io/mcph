@@ -36,65 +36,90 @@ mcph 0.5.0
 
 ## Quick start
 
-The example needs a server. If you do not have one, this is a small one built with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk) (`pip install mcp`). Save it as `src/server.py`. Its last tool is named `cancelOrder` on purpose: the first rule of mcph will have something to say about it.
+mcph works with an MCP server written in any language. It either starts the server itself, from a command, or connects to one that is already running at a URL. `mcph.yaml` says which, for each server.
 
-```python title="src/server.py"
-from mcp.server.mcpserver import MCPServer
+### 1. Describe your server
 
-mcp = MCPServer("orders-server")
-
-
-@mcp.tool()
-def get_order(order_id: str) -> str:
-    """Look up an order by its id."""
-    return f"Order {order_id}: shipped"
-
-
-@mcp.tool()
-def list_orders(customer: str) -> list[str]:
-    """List the orders of a customer."""
-    return ["1042", "1043"]
-
-
-@mcp.tool()
-def cancelOrder(order_id: str) -> str:
-    """Cancel an order."""
-    return f"Order {order_id}: cancelled"
-
-
-if __name__ == "__main__":
-    mcp.run()
-```
-
-`mcph init` writes a starter `mcph.yaml` that says how to start it:
+`mcph init` writes a starter `mcph.yaml`. Tell it how your server starts, whatever it is written in:
 
 ```console
-$ mcph init --server-cmd "python src/server.py"
+$ mcph init --server-cmd "node dist/server.js"
 Created /path/to/mcph.yaml
 Edit the server entries, then run `mcph doctor run`.
 ```
 
-Open the file and give the server a name of your choice (`orders` here):
+It writes one `stdio` server, named `my-server`. Give it a name of your choice (`orders` below). The entry depends on how your server starts:
 
-```yaml title="mcph.yaml"
-extends:
-  - builtin:core
+=== "Python"
 
-servers:
-  - name: orders
-    transport: stdio
-    command: python
-    args: ["src/server.py"]
+    ```yaml
+    servers:
+      - name: orders
+        transport: stdio
+        command: python
+        args: ["src/server.py"]
+    ```
+
+=== "Node.js"
+
+    ```yaml
+    servers:
+      - name: orders
+        transport: stdio
+        command: node
+        args: ["dist/server.js"]
+    ```
+
+=== "Java"
+
+    ```yaml
+    servers:
+      - name: orders
+        transport: stdio
+        command: java
+        args: ["-jar", "target/orders-server.jar"]
+    ```
+
+=== "Rust"
+
+    ```yaml
+    servers:
+      - name: orders
+        transport: stdio
+        command: ./target/release/orders-server
+    ```
+
+=== "Running at a URL"
+
+    A server that is already running, on your machine or somewhere else, needs no command. Write its Streamable HTTP endpoint:
+
+    ```yaml
+    servers:
+      - name: orders
+        transport: http
+        url: https://orders.example.com/mcp
+    ```
+
+    If it wants a token, [Configuration & Auth](getting-started/configuration.md#authentication) shows how to give it one.
+
+A `stdio` command runs from the directory that holds `mcph.yaml`. The entries above are what `mcph init --server-cmd` writes for these commands (the Node.js, Java and Rust ones were not run against a server of that language: mcph only starts the command).
+
+Add `extends: [builtin:core]` above `servers`, as `mcph init` does. It lists the packs whose rules `doctor` checks, and `builtin:core` is the one that ships with mcph. Without a pack there is no rule.
+
+### 2. Check it
+
+```console
+$ mcph doctor run
 ```
 
-`extends` lists the packs whose rules `doctor` checks, and `builtin:core` is the one that ships with mcph. Without a pack there is no rule. Now check the server:
+`doctor` starts each `stdio` server (or connects to each `http` one), completes the MCP handshake, lists the tools and checks them against the rules. This is what it says about the example server, which has three tools:
 
 ```console
 $ mcph doctor run
 Checking 1 server from /path/to/mcph.yaml
 
 orders
-  OK     started in 328 ms (orders-server, MCP 2026-07-28), 3 tools
+  OK     started in 339 ms (orders-server, MCP 2026-07-28), 3 tools
   WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
 
 All servers OK, 1 warning.
@@ -121,8 +146,31 @@ orders
 
 Now the exit code is `1`, which fails a CI job. `mcph doctor rules` lists every rule with its severity, without starting a server.
 
+### No server at hand?
+
+[`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server) is the server used on these pages, with its `mcph.yaml`. It is written in Python with the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk), because that is short to read. Its last tool is named `cancelOrder` on purpose.
+
+```bash
+pip install mcph "mcp>=2"
+git clone https://github.com/mcp-harness-io/mcph
+cd mcph/examples/orders-server
+mcph doctor run
+```
+
+??? example "The example server and its mcph.yaml"
+
+    ```python title="examples/orders-server/server.py"
+    --8<-- "examples/orders-server/server.py"
+    ```
+
+    ```yaml title="examples/orders-server/mcph.yaml"
+    --8<-- "examples/orders-server/mcph.yaml"
+    ```
+
+[`examples/`](https://github.com/mcp-harness-io/mcph/tree/main/examples) has two more, used by the pages on [Environment & Secrets](getting-started/environment.md) and [Configuration & Auth](getting-started/configuration.md).
+
 !!! note "About the examples"
-    The output on these pages was made by running mcph 0.5.0 against the servers shown. The start times differ from machine to machine, and a path is written as `/path/to/`.
+    The output on these pages was made by running mcph 0.5.0 against the servers of `examples/`. The start times differ from machine to machine, and a path is written as `/path/to/`.
 
 ## Where to go next
 

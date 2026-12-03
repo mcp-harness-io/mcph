@@ -1,0 +1,10 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["server.py"]
+    env:
+      API_KEY: ${API_KEY}      # the variable API_KEY of the environment mcph runs in
