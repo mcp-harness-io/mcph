@@ -79,6 +79,11 @@ nav:
   - Server Checks:
       - Running Doctor: checks/doctor.md
       - Authentication & OAuth: checks/auth.md
+  - Proxy & Gateway:
+      - Recording & Relays: proxy/proxy.md
+      - Authentication Through the Proxy: proxy/auth.md
+      - The Gateway: proxy/gateway.md
+      - Inspecting Traces: proxy/traces.md
 
 extra:
   version:

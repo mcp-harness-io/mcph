@@ -5,6 +5,7 @@ examples on the pages are real configurations: when a command or an option is ad
 ``mcph.yaml`` is renamed, these tests fail until the pages are brought up to date.
 """
 
+import json
 import re
 import textwrap
 from collections.abc import Iterator
@@ -25,7 +26,14 @@ CLI_PAGE = DOCS / "getting-started" / "cli.md"
 
 # Pages of the site that are written for it, found by their directory. The reference pages
 # that predate the site are not checked here.
-SITE_PAGES = sorted([DOCS / "index.md", *(DOCS / "getting-started").glob("*.md"), *(DOCS / "checks").glob("*.md")])
+SITE_PAGES = sorted(
+    [
+        DOCS / "index.md",
+        *(DOCS / "getting-started").glob("*.md"),
+        *(DOCS / "checks").glob("*.md"),
+        *(DOCS / "proxy").glob("*.md"),
+    ]
+)
 
 # Options that every command has, or that only the program as a whole has.
 GENERIC_OPTIONS = {"--help", "--install-completion", "--show-completion"}
@@ -124,10 +132,27 @@ EXAMPLE_FOLDERS = sorted(path for path in EXAMPLES_DIR.iterdir() if path.is_dir(
 
 
 def test_there_are_examples():
-    assert [path.name for path in EXAMPLE_FOLDERS] == ["docs-server", "oauth-server", "orders-server", "orders-with-key"]
+    assert [path.name for path in EXAMPLE_FOLDERS] == [
+        "client",
+        "docs-server",
+        "gateway",
+        "oauth-server",
+        "orders-server",
+        "orders-with-key",
+    ]
 
 
-@pytest.mark.parametrize("folder", EXAMPLE_FOLDERS, ids=lambda folder: folder.name)
+def test_the_client_example_is_a_program_and_has_no_project():
+    folder = EXAMPLES_DIR / "client"
+    assert (folder / "client.py").is_file()
+    assert (folder / "README.md").is_file()
+    assert not (folder / "mcph.yaml").exists()
+
+
+PROJECT_FOLDERS = [folder for folder in EXAMPLE_FOLDERS if folder.name != "client"]
+
+
+@pytest.mark.parametrize("folder", PROJECT_FOLDERS, ids=lambda folder: folder.name)
 def test_every_example_is_a_valid_project(folder: Path):
     config = load_config(folder / "mcph.yaml")
     assert config.extends == ["builtin:core"]
@@ -157,3 +182,28 @@ def test_the_excerpt_of_the_key_server_is_the_top_of_its_file():
     match = re.search(r'```python title="(?P<file>[^"]+) \(the top\)"\n(?P<code>.*?)\n# \.\.\.', page, re.S)
     assert match, "environment.md has no excerpt of the top of the key server"
     assert (ROOT / match.group("file")).read_text(encoding="utf-8").startswith(match.group("code"))
+
+
+def json_blocks(page: Path) -> Iterator[str]:
+    """The fenced ``json`` blocks of a page that are whole documents (a shortened one says so in its title)."""
+    text = page.read_text(encoding="utf-8")
+    fence = r"^(?P<indent> *)```json(?P<title> title=\"[^\"]*\")?\n(?P<body>.*?)^(?P=indent)```"
+    for match in re.finditer(fence, text, re.S | re.M):
+        if "shortened" not in (match.group("title") or ""):
+            yield textwrap.dedent(match.group("body"))
+
+
+JSON_EXAMPLES = [
+    pytest.param(body, id=f"{page.relative_to(DOCS)}#{number}")
+    for page in SITE_PAGES
+    for number, body in enumerate(json_blocks(page), start=1)
+]
+
+
+@pytest.mark.parametrize("body", JSON_EXAMPLES)
+def test_the_json_examples_are_valid(body: str):
+    json.loads(body)  # the configuration of a client, as it is pasted in
+
+
+def test_there_are_json_examples_to_check():
+    assert len(JSON_EXAMPLES) >= 4

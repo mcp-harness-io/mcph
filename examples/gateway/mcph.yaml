@@ -1,0 +1,11 @@
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["orders.py"]
+  - name: billing
+    transport: http
+    url: http://127.0.0.1:8081/mcp
