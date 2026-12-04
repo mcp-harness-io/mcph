@@ -69,7 +69,7 @@ def section(page: str, heading: str) -> str:
 
 
 def test_there_are_commands_to_check():
-    assert len(COMMANDS) >= 15
+    assert len(COMMANDS) >= 14
 
 
 @pytest.mark.parametrize("path, command", COMMANDS, ids=[" ".join(path) for path, _ in COMMANDS])
@@ -90,7 +90,10 @@ def test_the_cli_page_documents_every_option_of_every_command(path: tuple[str, .
 
 
 def test_the_cli_page_documents_the_global_option():
-    assert "`-c`, `--config PATH`" in CLI_PAGE.read_text(encoding="utf-8")
+    page = CLI_PAGE.read_text(encoding="utf-8")
+    assert "`-c`, `--config PATH`" in page
+    assert "`--version`" in page
+    assert "`-h`, `--help`" in page
 
 
 SNIPPET = re.compile(r'^--8<-- "(?P<path>[^"]+)"$', re.M)

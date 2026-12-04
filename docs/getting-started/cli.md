@@ -1,21 +1,21 @@
 # CLI Reference
 
-Every command and option of `mcph`. `mcph --help`, and `--help` after any command, print the same from the installed version.
+Every command and option of `mcph`. `mcph --help` (or `mcph -h`), and `--help` after any command, print the same from the installed version.
 
 ```console
 $ mcph --help
  Usage: mcph [OPTIONS] COMMAND [ARGS]...
- MCP Harness — diagnostics, real-client proxy, and scored agent evals for MCP servers.
+ MCP Harness (0.6.0) — diagnostics, real-client proxy, and scored agent evals for MCP servers.
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────╮
 │ --config              -c      <path>  Path to the mcph.yaml config file (default:            │
 │                                       ./mcph.yaml).                                          │
+│ --version                     <bool>  Show the version and exit.                             │
 │ --install-completion          <bool>  Install completion for the current shell.              │
 │ --show-completion             <bool>  Show completion for the current shell, to copy it or   │
 │                                       customize the installation.                            │
-│ --help                        <bool>  Show this message and exit.                            │
+│ --help                -h      <bool>  Show this message and exit.                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────╮
-│ version      Print the installed mcph version.                                               │
 │ init         Write a starter mcph.yaml into DIRECTORY.                                       │
 │ proxy        Record the traffic between an MCP client and a server.                          │
 │ eval         Check recorded traces, or run the suites of mcph.yaml with an agent, and say    │
@@ -33,7 +33,6 @@ $ mcph --help
 
 | Command | What it does |
 |---|---|
-| [`mcph version`](#mcph-version) | Prints the installed version. |
 | [`mcph init`](#mcph-init) | Writes a starter `mcph.yaml`. |
 | [`mcph doctor run`](#mcph-doctor-run) | Checks the servers of `mcph.yaml` against the rules. |
 | [`mcph doctor rules`](#mcph-doctor-rules) | Lists the rules and their severity. |
@@ -54,9 +53,10 @@ $ mcph --help
 | Option | What it does |
 |---|---|
 | `-c`, `--config PATH` | The config file (default: `./mcph.yaml`). It goes **before** the command: `mcph -c other.yaml doctor run`. `mcph init` writes `DIRECTORY/mcph.yaml` and ignores it. |
+| `--version` | Shows the version and exits. |
 | `--install-completion` | Installs completion for the current shell. |
 | `--show-completion` | Shows the completion script, to copy it or customize the installation. |
-| `--help` | Shows the help of the command and exits. |
+| `-h`, `--help` | Shows the help of the command and exits. |
 
 `doctor`, `pack`, `server`, `trace` and `report` are groups of commands. On their own they are an error, with exit code `2`, so a script that calls one by mistake fails instead of passing without checking anything.
 
@@ -65,15 +65,6 @@ $ mcph --help
 The same three numbers mean the same thing in most commands: `0` is success, `1` is a finding (a check failed, a server failed), `2` is that the command could not run (a bad config, a file that cannot be read, an unknown name, a bad option). Each command below says exactly when.
 
 ---
-
-### `mcph version`
-
-Prints the installed version.
-
-```console
-$ mcph version
-mcph 0.6.0
-```
 
 ### `mcph init`
 

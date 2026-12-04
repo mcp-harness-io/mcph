@@ -49,7 +49,7 @@ def test_everything_but_the_gateway_works_without_the_extra(project, tmp_path):
 
     doctor = mcph_without_the_extra(project, tmp_path, "doctor", "run")
     proxied = mcph_without_the_extra(project, tmp_path, "proxy", "--server", "demo", "--trace-out", str(tmp_path / "t.jsonl"))
-    version = mcph_without_the_extra(project, tmp_path, "version")
+    version = mcph_without_the_extra(project, tmp_path, "--version")
 
     assert doctor.returncode == 0, doctor.stderr.decode()
     assert "All servers OK." in doctor.stdout.decode() and ", 2 tools" in doctor.stdout.decode()

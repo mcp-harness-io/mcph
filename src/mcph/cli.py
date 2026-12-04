@@ -96,9 +96,16 @@ from mcph.trace.text import plural
 
 app = typer.Typer(
     name="mcph",
-    help="MCP Harness — diagnostics, real-client proxy, and scored agent evals for MCP servers.",
+    help=f"MCP Harness ({__version__}) — diagnostics, real-client proxy, and scored agent evals for MCP servers.",
     no_args_is_help=True,
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
+
+
+def version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"mcph {__version__}")
+        raise typer.Exit()
 
 
 @dataclass
@@ -119,14 +126,17 @@ def main(
             help="Path to the mcph.yaml config file (default: ./mcph.yaml).",
         ),
     ] = None,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=version_callback,
+            is_eager=True,
+            help="Show the version and exit.",
+        ),
+    ] = False,
 ) -> None:
     ctx.obj = AppState(config_path=config)
-
-
-@app.command()
-def version() -> None:
-    """Print the installed mcph version."""
-    typer.echo(f"mcph {__version__}")
 
 
 @app.command()

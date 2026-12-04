@@ -31,7 +31,7 @@ pip install 'mcph[gateway]'     # with the gateway (mcph proxy --gateway)
 ```
 
 ```console
-$ mcph version
+$ mcph --version
 mcph 0.6.0
 ```
 
