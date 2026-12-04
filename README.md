@@ -100,10 +100,29 @@ Problems: none
 *Docs:* [Testing with a Real Client](https://mcp-harness-io.github.io/mcph/latest/testing/client-test/) · [Client Runners & Sandboxes](https://mcp-harness-io.github.io/mcph/latest/testing/runners/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
 
 ### 4. Continuous evals in CI
-Run multi-turn test suites against your server across models and repeated trials, then gate CI on regressions:
+Run multi-turn test suites against your server across models and repeated trials:
+
+```console
+$ mcph eval
+mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats
+
+Results of each task of orders in each cell:
+                     haiku/orders
+  where-is-my-order  1/2
+  cancel-an-order    2/2
+
+Mean scores of each task of orders in each cell:
+                                     haiku/orders
+  where-is-my-order  order-handling  0.75
+  cancel-an-order    order-handling  0.75
+
+Judge haiku: 4 rubrics judged, $0.0356, 4,097 tokens out.
+1 of 4 traces failed.
+```
+
+Gate CI on regressions by comparing run reports:
 
 ```bash
-mcph eval
 mcph report diff .mcph/evals/base.json .mcph/evals/head.json --fail-on-regression
 ```
 
