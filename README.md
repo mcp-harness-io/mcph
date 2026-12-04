@@ -39,7 +39,7 @@ mcph doctor run
 Ask an agent to use your server in a safe sandbox — no suite configuration needed:
 
 ```bash
-mcph client-test --prompt "Where is order 1042?"
+mcph client-test --runner claude --prompt "Where is order 1042?"   # or --runner codex
 ```
 
 ### 4. Continuous evals in CI
