@@ -26,6 +26,7 @@ Generate a starter `mcph.yaml` for your server (written in any language):
 
 ```bash
 mcph init --server-cmd "uv run python src/server.py"
+mcph init --template multi-server   # or --template oauth
 ```
 
 ### 2. Diagnose
