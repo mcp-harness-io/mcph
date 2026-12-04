@@ -58,11 +58,17 @@ servers:
 *Docs:* [Configuration & Auth](https://mcp-harness-io.github.io/mcph/latest/getting-started/configuration/) · [Environment & Secrets](https://mcp-harness-io.github.io/mcph/latest/getting-started/environment/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/orders-with-key`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-with-key), [`examples/docs-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/docs-server)
 
 ### 2. Diagnose
-Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 2.1 metadata against configurable rules:
+Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 2.1 metadata:
 
-```bash
-mcph doctor run     # check servers against rules
-mcph doctor rules   # list active rules and their severity
+```console
+$ mcph doctor run
+Checking 1 server from /path/to/mcph.yaml
+
+orders
+  OK     started in 350 ms (orders-server, MCP 2026-07-28), 3 tools
+  WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
+
+All servers OK, 1 warning.
 ```
 
 *Docs:* [Running Doctor](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [Configuring Rules](https://mcp-harness-io.github.io/mcph/latest/checks/rules/) · [OAuth & Auth Checks](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
