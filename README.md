@@ -55,6 +55,8 @@ servers:
       token: ${DOCS_TOKEN}
 ```
 
+*Docs:* [Configuration & Auth](https://mcp-harness-io.github.io/mcph/latest/getting-started/configuration/) · [Environment & Secrets](https://mcp-harness-io.github.io/mcph/latest/getting-started/environment/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/orders-with-key`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-with-key), [`examples/docs-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/docs-server)
+
 ### 2. Diagnose
 Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 2.1 metadata against configurable rules:
 
@@ -62,6 +64,8 @@ Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 
 mcph doctor run     # check servers against rules
 mcph doctor rules   # list active rules and their severity
 ```
+
+*Docs:* [Running Doctor](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [Configuring Rules](https://mcp-harness-io.github.io/mcph/latest/checks/rules/) · [OAuth & Auth Checks](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
 
 ### 3. Test with a real agent
 Ask an agent to use your server in a safe sandbox — no suite configuration needed:
@@ -87,6 +91,8 @@ Problems: none
 
 *(You can also use `--runner codex`.)*
 
+*Docs:* [Testing with a Real Client](https://mcp-harness-io.github.io/mcph/latest/testing/client-test/) · [Client Runners & Sandboxes](https://mcp-harness-io.github.io/mcph/latest/testing/runners/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
+
 ### 4. Continuous evals in CI
 Run multi-turn test suites against your server across models and repeated trials, then gate CI on regressions:
 
@@ -95,30 +101,39 @@ mcph eval
 mcph report diff .mcph/evals/base.json .mcph/evals/head.json --fail-on-regression
 ```
 
+*Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Comparing Reports & CI](https://mcp-harness-io.github.io/mcph/latest/evals/report-diff/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
+
 ## Key features & documentation
 
 Full guides, architecture details, and verified examples are on the **[Documentation Site](https://mcp-harness-io.github.io/mcph/latest/)**.
 
 - **[Server Diagnostics (`mcph doctor`)](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/)**  
-  Pre-flight checks for `stdio` and Streamable HTTP servers. Validates handshake latency, tool schemas, RFC 9728 protected resource metadata, and OAuth 2.1 authorization servers.
+  Pre-flight checks for `stdio` and Streamable HTTP servers. Validates handshake latency, tool schemas, RFC 9728 protected resource metadata, and OAuth 2.1 authorization servers.  
+  *Docs:* [Server Checks](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [OAuth & Auth](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
 
 - **[Traffic Recorder & Gateway (`mcph proxy`)](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/)**  
-  Transparent proxy for debugging real client-server conversations. Records `.jsonl` session traces with automatic secret redaction. Combine multiple backend servers under a single endpoint with [`mcph proxy --gateway`](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/).
+  Transparent proxy for debugging real client-server conversations. Records `.jsonl` session traces with automatic secret redaction. Combine multiple backend servers under a single endpoint with [`mcph proxy --gateway`](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/).  
+  *Docs:* [Proxy & Relays](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/) · [The Gateway](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/) · [Trace Format](https://mcp-harness-io.github.io/mcph/latest/reference/trace-format/) · *Examples:* [`examples/client`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client), [`examples/gateway`](https://github.com/mcp-harness-io/mcph/tree/main/examples/gateway)
 
 - **[Single-Prompt & Matrix Evals (`mcph eval`, `mcph client-test`)](https://mcp-harness-io.github.io/mcph/latest/evals/running/)**  
-  Execute tasks with sandboxed Claude or Codex runners. Run matrix sweeps across models and targets, measure pass^k with repeats, and enforce session-level tool constraints.
+  Execute tasks with sandboxed Claude or Codex runners. Run matrix sweeps across models and targets, measure pass^k with repeats, and enforce session-level tool constraints.  
+  *Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Testing with a Real Client](https://mcp-harness-io.github.io/mcph/latest/testing/client-test/) · *Examples:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test), [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
 
 - **[Rubrics & LLM Judges](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/)**  
-  Score qualitative agent behavior with weighted binary criteria. Evaluate honesty, tool efficiency, and failure recovery with cached LLM judges.
+  Score qualitative agent behavior with weighted binary criteria. Evaluate honesty, tool efficiency, and failure recovery with cached LLM judges.  
+  *Docs:* [Rubrics](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/) · [Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
 
 - **[Harness Packs](https://mcp-harness-io.github.io/mcph/latest/extending/packs/)**  
-  Package and distribute custom diagnostic rules and evaluation rubrics across your team or organization using `extends`.
+  Package and distribute custom diagnostic rules and evaluation rubrics across your team or organization using `extends`.  
+  *Docs:* [Using Packs](https://mcp-harness-io.github.io/mcph/latest/extending/packs/) · [Authoring Packs](https://mcp-harness-io.github.io/mcph/latest/extending/authoring/) · *Example:* [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack)
 
 - **[CLI Reference](https://mcp-harness-io.github.io/mcph/latest/getting-started/cli/)**  
-  Complete reference for all CLI commands, options, and exit codes.
+  Complete reference for all CLI commands, options, and exit codes.  
+  *Docs:* [CLI Reference](https://mcp-harness-io.github.io/mcph/latest/getting-started/cli/)
 
 ## Links
 
 - **Documentation:** https://mcp-harness-io.github.io/mcph/latest/
+- **Examples:** https://github.com/mcp-harness-io/mcph/tree/main/examples
 - **Changelog & Releases:** https://github.com/mcp-harness-io/mcph/releases
 - **GitHub Repository:** https://github.com/mcp-harness-io/mcph
