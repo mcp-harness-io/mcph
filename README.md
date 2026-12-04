@@ -66,9 +66,26 @@ mcph doctor rules   # list active rules and their severity
 ### 3. Test with a real agent
 Ask an agent to use your server in a safe sandbox — no suite configuration needed:
 
-```bash
-mcph client-test --runner claude --prompt "Where is order 1042?"   # or --runner codex
+```console
+$ mcph client-test --runner claude --prompt "Where is order 1042?"
+mcph client-test: running claude against orders: at most 120 s, 10 turns, $1
+Ran claude in 3.8 s, exit code 0, 2 turns, $0.0068
+
+Answer:
+  Order 1042 has shipped.
+
+Tools offered to the client (3): get_order, list_orders, cancelOrder
+
+Tool calls (1: 1 ok):
+  seq 13  orders.get_order {"order_id":"1042"}
+          ok, 1.5 ms, 274 B: Order 1042: shipped
+
+Problems: none
+
+7 checks passed, 2 off.
 ```
+
+*(You can also use `--runner codex`.)*
 
 ### 4. Continuous evals in CI
 Run multi-turn test suites against your server across models and repeated trials, then gate CI on regressions:
