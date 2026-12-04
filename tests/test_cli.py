@@ -8,7 +8,7 @@ from mcph.cli import app
 
 runner = CliRunner()
 
-COMMANDS = ["version", "doctor", "proxy", "eval"]
+COMMANDS = ["init", "doctor", "proxy", "eval"]
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -19,9 +19,15 @@ def plain(text: str) -> str:
 
 
 def test_version_prints_installed_version():
-    result = runner.invoke(app, ["version"])
+    result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
     assert result.output.strip() == f"mcph {__version__}"
+
+
+def test_version_subcommand_is_removed():
+    result = runner.invoke(app, ["version"])
+    assert result.exit_code == 2
+    assert "No such command" in plain(result.output)
 
 
 def test_no_command_is_a_placeholder_any_more():
@@ -39,14 +45,29 @@ def test_no_args_shows_help():
         assert command in plain(result.output)
 
 
-def test_help_lists_all_commands():
+def test_help_lists_all_commands_and_version():
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "MCP Harness" in plain(result.output)
+    assert f"MCP Harness ({__version__})" in plain(result.output)
     assert "--config" in plain(result.output)
+    assert "--version" in plain(result.output)
+    assert "-h" in plain(result.output)
     assert "(default: ./mcph.yaml)" in plain(result.output)
     for command in COMMANDS:
         assert command in plain(result.output)
+
+
+def test_dash_h_shows_help():
+    result = runner.invoke(app, ["-h"])
+    assert result.exit_code == 0
+    assert f"MCP Harness ({__version__})" in plain(result.output)
+    assert "--version" in plain(result.output)
+
+
+def test_subcommand_dash_h_shows_help():
+    result = runner.invoke(app, ["doctor", "-h"])
+    assert result.exit_code == 0
+    assert "Check the MCP servers in mcph.yaml" in plain(result.output)
 
 
 def test_unknown_command_fails():
@@ -84,7 +105,7 @@ def test_python_dash_m_mcph_runs_the_command_line(monkeypatch, capsys):
     import runpy
     import sys
 
-    monkeypatch.setattr(sys, "argv", ["mcph", "version"])
+    monkeypatch.setattr(sys, "argv", ["mcph", "--version"])
 
     with pytest.raises(SystemExit) as caught:
         runpy.run_module("mcph", run_name="__main__")
