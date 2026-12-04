@@ -29,10 +29,11 @@ mcph init --server-cmd "uv run python src/server.py"
 ```
 
 ### 2. Diagnose
-Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 2.1 metadata:
+Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 2.1 metadata against configurable rules:
 
 ```bash
-mcph doctor run
+mcph doctor run     # check servers against rules
+mcph doctor rules   # list active rules and their severity
 ```
 
 ### 3. Test with a real agent
