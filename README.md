@@ -22,11 +22,37 @@ pip install 'mcph[gateway]'     # with multi-server gateway support
 ## Quick start
 
 ### 1. Initialize
-Generate a starter `mcph.yaml` for your server (written in any language):
+Generate a starter `mcph.yaml` for your server:
 
 ```bash
 mcph init --server-cmd "uv run python src/server.py"
 mcph init --template multi-server   # or --template oauth
+```
+
+`mcph.yaml` describes your `stdio` (Python, Node.js, Rust, Go, binary) and `http` servers:
+
+```yaml
+extends:
+  - builtin:core               # rules and default rubrics
+
+servers:
+  - name: orders
+    transport: stdio
+    command: uv
+    args: ["run", "python", "src/server.py"]
+    env_file: .env             # dotenv file for secrets
+    env:
+      API_KEY: ${API_KEY}      # passed from environment
+  - name: search
+    transport: stdio
+    command: node              # any custom command: Node.js, Rust, Go, binary
+    args: ["dist/server.js"]
+  - name: docs
+    transport: http            # running Streamable HTTP server
+    url: http://localhost:8080/mcp
+    auth:
+      type: bearer
+      token: ${DOCS_TOKEN}
 ```
 
 ### 2. Diagnose
