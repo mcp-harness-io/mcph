@@ -99,7 +99,39 @@ Problems: none
 
 *Docs:* [Testing with a Real Client](https://mcp-harness-io.github.io/mcph/latest/testing/client-test/) · [Client Runners & Sandboxes](https://mcp-harness-io.github.io/mcph/latest/testing/runners/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
 
-### 4. Continuous evals in CI
+### 4. Record traffic & gateway
+Place `mcph proxy` between your MCP client (Cursor, Claude Desktop, VS Code) and server to record `.jsonl` traces, or serve multiple servers behind one gateway:
+
+```bash
+# In client configuration (stdio proxy):
+mcph proxy -- uv run python src/server.py
+mcph proxy --gateway    # serve all servers in mcph.yaml behind one endpoint (needs mcph[gateway])
+```
+
+Inspect recorded traces and get session insights:
+
+```console
+$ mcph trace print .mcph/traces/orders.jsonl
+Trace 20261203T184059Z-26cea3 (.mcph/traces/orders.jsonl)
+  recorded by mcph 0.6.0; complete: 8 messages in 381 ms
+  server: python src/server.py (stdio, 3 tools)
+  client: demo-client 1.0, MCP 2026-07-28
+
+Tools offered to the client (3): get_order, list_orders, cancelOrder
+Requests of the client: server/discover 1, tools/list 1, tools/call 2
+
+Tool calls (2: 2 ok):
+  seq 5  orders.get_order {"order_id":"1042"}
+         ok, 0.9 ms, 270 B: Order 1042: shipped
+  seq 7  orders.cancelOrder {"order_id":"1043"}
+         ok, 0.8 ms, 274 B: Order 1043: cancelled
+
+Problems: none
+```
+
+*Docs:* [Proxy & Relays](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/) · [The Gateway](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/) · [Inspecting Traces](https://mcp-harness-io.github.io/mcph/latest/proxy/traces/) · [Trace Format](https://mcp-harness-io.github.io/mcph/latest/reference/trace-format/) · *Examples:* [`examples/client`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client), [`examples/gateway`](https://github.com/mcp-harness-io/mcph/tree/main/examples/gateway)
+
+### 5. Continuous evals in CI
 Run multi-turn test suites against your server across models and repeated trials:
 
 ```console
