@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+
 from mkdocs.structure.files import File, Files
 
 

@@ -142,6 +142,7 @@ def test_mcph_pack_schema_rejects_invalid_manifest(invalid_manifest: dict):
 
 def test_docs_hook_includes_all_schemas():
     import importlib.util
+    from mkdocs.structure.files import Files
 
     hook_file = ROOT / "docs" / "hooks" / "schemas.py"
     spec = importlib.util.spec_from_file_location("docs.hooks.schemas", hook_file)
@@ -149,10 +150,7 @@ def test_docs_hook_includes_all_schemas():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    class DummyFiles(list):
-        pass
-
-    files = DummyFiles()
+    files = Files([])
     config = {
         "config_file_path": str(ROOT / "mkdocs.yml"),
         "site_dir": str(ROOT / "site"),
