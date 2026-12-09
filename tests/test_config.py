@@ -986,11 +986,11 @@ def test_agent_validation_errors(tmp_path):
 
     # Neither preset nor command
     msg = error_for(tmp_path, base + "  bad: {}\n")
-    assert "give either a `preset` (claude or codex) or a `command`" in msg
+    assert "give either a `preset`" in msg and "or a `command`" in msg
 
     # Both preset and command
     msg = error_for(tmp_path, base + "  bad: {preset: claude, command: [x, '{mcp_config}']}\n")
-    assert "give either a `preset` (claude or codex) or a `command`" in msg
+    assert "give either a `preset`" in msg and "or a `command`" in msg
 
     # Codex with max_turns or max_budget_usd
     msg = error_for(tmp_path, base + "  bad: {preset: codex, max_turns: 5}\n")
@@ -1068,6 +1068,48 @@ def test_agent_as_runner_and_as_judge(tmp_path):
     judges_map = config.judges()
     assert "judge_cmd" in judges_map
     assert "runner_cmd" not in judges_map
+
+
+def test_agent_api_presets_as_judge_and_runner(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  gpt_batch:\n"
+        "    preset: openai\n"
+        "    model: gpt-4o\n"
+        "    url: https://api.openai.com/v1\n"
+        "    api_key: ${OPENAI_API_KEY}\n"
+        "    batch: true\n"
+        "  ant:\n"
+        "    preset: anthropic\n"
+        "    model: claude-3-5-sonnet\n"
+        "    api_key: ${ANTHROPIC_API_KEY}\n"
+        "  ollama_agent:\n"
+        "    preset: ollama\n"
+        "    model: llama3.2\n"
+    )
+    config = load(tmp_path, text)
+
+    # API presets cannot be runners
+    with pytest.raises(ValueError, match="preset: openai cannot be used as an eval runner"):
+        config.agents["gpt_batch"].as_runner()
+
+    with pytest.raises(ValueError, match="preset: anthropic cannot be used as an eval runner"):
+        config.agents["ant"].as_runner()
+
+    # as_judge works and retains attributes
+    gpt_judge = config.agents["gpt_batch"].as_judge()
+    assert gpt_judge.preset == "openai"
+    assert gpt_judge.model == "gpt-4o"
+    assert gpt_judge.url == "https://api.openai.com/v1"
+    assert gpt_judge.api_key == "${OPENAI_API_KEY}"
+    assert gpt_judge.batch is True
+
+    ollama_judge = config.agents["ollama_agent"].as_judge()
+    assert ollama_judge.preset == "ollama"
+    assert ollama_judge.model == "llama3.2"
+    assert ollama_judge.batch is False
 
 
 def test_agents_non_string_name_in_list(tmp_path):

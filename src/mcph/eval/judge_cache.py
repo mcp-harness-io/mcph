@@ -42,7 +42,7 @@ class Kept:
 
 def cache_key(digest: str, judge: Judge, sample: int) -> str:
     """The key of one answer: what was asked (``Request.digest``), who was asked and which sample it is."""
-    who = {"kind": judge.kind, "model": judge.model, "command": judge.command}
+    who = {"kind": judge.kind, "model": judge.model, "command": judge.command, "url": judge.url}
     content = {"digest": digest, "judge": who, "sample": sample}
     return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 

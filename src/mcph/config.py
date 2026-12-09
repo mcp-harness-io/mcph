@@ -369,14 +369,19 @@ def _normalize_setting(value: object) -> object:
 
 
 _CLAUDE_AGENT_OPTIONS = {"max_turns", "max_budget_usd"}
+_API_PRESETS = {"openai", "anthropic", "ollama"}
+_CLI_PRESETS = {"claude", "codex"}
 
 
 class AgentConfig(_StrictModel):
     """An agent definition that can be used as an eval runner, judge, or in client-test."""
 
-    preset: Literal["claude", "codex"] | None = None
+    preset: Literal["claude", "codex", "openai", "anthropic", "ollama"] | None = None
     command: list[str] | None = None
     model: str | None = Field(default=None, min_length=1)
+    url: str | None = None
+    api_key: str | None = None
+    batch: bool = False
     timeout: float = Field(default=120.0, gt=0)
     max_turns: int = Field(default=10, ge=1)
     max_budget_usd: float | None = Field(default=None, gt=0)
@@ -392,45 +397,79 @@ class AgentConfig(_StrictModel):
     @model_validator(mode="after")
     def _check_agent(self) -> AgentConfig:
         if (self.preset is None) == (self.command is None):
-            raise ValueError("give either a `preset` (claude or codex) or a `command`")
-        if self.preset == "codex":
-            if "max_turns" in self.model_fields_set or "max_budget_usd" in self.model_fields_set:
-                given = sorted(_CLAUDE_AGENT_OPTIONS & self.model_fields_set)
+            raise ValueError("give either a `preset` (claude, codex, openai, anthropic, or ollama) or a `command`")
+        if self.command is not None:
+            if self.url is not None or self.api_key is not None or self.batch:
+                raise ValueError("url, api_key, and batch: only for API presets (openai, anthropic, ollama), not for a command")
+            if "max_turns" in self.model_fields_set:
+                raise ValueError("max_turns: only for `preset: claude`, not for a `command`")
+            if "max_budget_usd" in self.model_fields_set:
+                raise ValueError("max_budget_usd: only for `preset: claude`, not for a `command`")
+            if not self.command or not self.command[0]:
+                raise ValueError("a `command` starts with the program to run")
+            if self.model is not None and not uses(self.command, "{model}"):
                 raise ValueError(
-                    f"{', '.join(given)}: only for `preset: claude`; `codex exec` has no limit of turns or cost to set "
-                    "(`timeout` is the limit of a run)"
+                    "model: the `command` never uses {model}, so the model could not reach the agent: "
+                    "put {model} where the agent wants its model"
+                )
+            words = words_of(self.command)
+            if runs_claude(words) and "--strict-mcp-config" not in words:
+                raise ValueError(
+                    "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
+                    "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
+                    "with the server under test only, or add --strict-mcp-config (and see "
+                    f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
+                )
+            if runs_codex(words) and "--ignore-user-config" not in words:
+                raise ValueError(
+                    "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
+                    "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
+                    "test only, or add --ignore-user-config (and see "
+                    f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
                 )
             return self
-        if self.command is None:
+
+        if self.preset in _CLI_PRESETS:
+            if self.url is not None or self.api_key is not None or self.batch:
+                raise ValueError(f"url, api_key, and batch: only for API presets (openai, anthropic, ollama), not for `preset: {self.preset}`")
+            if self.preset == "codex":
+                if "max_turns" in self.model_fields_set or "max_budget_usd" in self.model_fields_set:
+                    given = sorted(_CLAUDE_AGENT_OPTIONS & self.model_fields_set)
+                    raise ValueError(
+                        f"{', '.join(given)}: only for `preset: claude`; `codex exec` has no limit of turns or cost to set "
+                        "(`timeout` is the limit of a run)"
+                    )
             return self
-        if "max_turns" in self.model_fields_set:
-            raise ValueError("max_turns: only for `preset: claude`, not for a `command`")
-        if not self.command or not self.command[0]:
-            raise ValueError("a `command` starts with the program to run")
-        if self.model is not None and not uses(self.command, "{model}"):
-            raise ValueError(
-                "model: the `command` never uses {model}, so the model could not reach the agent: "
-                "put {model} where the agent wants its model"
-            )
-        words = words_of(self.command)
-        if runs_claude(words) and "--strict-mcp-config" not in words:
-            raise ValueError(
-                "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
-                "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
-                "with the server under test only, or add --strict-mcp-config (and see "
-                f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
-            )
-        if runs_codex(words) and "--ignore-user-config" not in words:
-            raise ValueError(
-                "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
-                "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
-                "test only, or add --ignore-user-config (and see "
-                f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
-            )
+
+        # API presets (openai, anthropic, ollama)
+        if "max_turns" in self.model_fields_set or "max_budget_usd" in self.model_fields_set:
+            given = sorted(_CLAUDE_AGENT_OPTIONS & self.model_fields_set)
+            raise ValueError(f"{', '.join(given)}: only for `preset: claude`, not for `preset: {self.preset}`")
+        if self.preset == "ollama" and self.batch:
+            raise ValueError("preset: ollama does not support batch APIs; use `batch: false` or `preset: openai` with a batch-compatible endpoint")
+        if self.url is not None:
+            parts = urlsplit(self.url)
+            if parts.scheme not in ("http", "https") or not parts.netloc:
+                raise ValueError("must be an http:// or https:// URL")
+        if self.api_key is not None:
+            try:
+                check_references(self.api_key, where="api_key")
+            except EnvError as exc:
+                raise ValueError(str(exc)) from None
+            if not variables(self.api_key):
+                raise ValueError(
+                    "the api_key must come from an environment variable, for example "
+                    "${OPENAI_API_KEY}; a secret written into mcph.yaml would end up in Git"
+                )
         return self
 
     def as_runner(self) -> Runner:
         """Convert this agent definition to a Runner for eval suites or client-test."""
+        if self.preset in _API_PRESETS:
+            raise ValueError(
+                f"preset: {self.preset} cannot be used as an eval runner: runners execute interactive tool loops "
+                "(use claude, codex, or a command)"
+            )
         if self.command is not None and not uses(self.command, "{mcp_config}"):
             raise ValueError(
                 "the `command` never uses {mcp_config}, so the agent could not reach the server: "
@@ -463,6 +502,12 @@ class AgentConfig(_StrictModel):
             "concurrency": self.concurrency,
             "max_result_chars": self.max_result_chars,
         }
+        if self.url is not None:
+            data["url"] = self.url
+        if self.api_key is not None:
+            data["api_key"] = self.api_key
+        if self.batch:
+            data["batch"] = self.batch
         if self.preset == "claude" and self.max_budget_usd is not None:
             data["max_budget_usd"] = self.max_budget_usd
         return Judge.model_validate(data)

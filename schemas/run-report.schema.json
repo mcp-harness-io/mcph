@@ -1,5 +1,88 @@
 {
   "$defs": {
+    "BatchEntry": {
+      "description": "A batch submitted to a provider API for rubric judging.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "judge": {
+          "title": "Judge",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "status": {
+          "default": "submitted",
+          "title": "Status",
+          "type": "string"
+        },
+        "submitted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Submitted At"
+        },
+        "asks_count": {
+          "default": 0,
+          "title": "Asks Count",
+          "type": "integer"
+        },
+        "output_file_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output File Id"
+        }
+      },
+      "required": [
+        "id",
+        "provider",
+        "judge"
+      ],
+      "title": "BatchEntry",
+      "type": "object"
+    },
     "CellEntry": {
       "description": "One way the tasks of a suite were run: a runner, a model and a target (a cell of its matrix).",
       "properties": {
@@ -815,6 +898,21 @@
       ],
       "default": null,
       "title": "Outcomes"
+    },
+    "batches": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/BatchEntry"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Batches"
     },
     "summary": {
       "$ref": "#/$defs/Summary"

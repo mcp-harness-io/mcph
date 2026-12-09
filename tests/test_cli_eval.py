@@ -483,6 +483,8 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
         "no_judge": False,
         "judge": None,
         "use_cache": True,
+        "batch": False,
+        "batch_submit": False,
     }
 
 
@@ -1106,3 +1108,70 @@ def test_the_samples_of_the_judge_are_asked_and_the_answers_that_differ_are_not_
     assert "judging with mine: 2 judgments to ask" in result.output
     assert "The answers differ: 1 met, 1 not met." in result.output
     assert result.exit_code == 0 and "  SKIP   rubric.order-handling:" in result.output  # a required criterion that cannot be decided
+
+
+# --- Provider Batch APIs CLI options ------------------------------------------------------------------------------------------
+
+
+def test_eval_batch_submit_and_no_judge_conflict(tmp_path):
+    config = suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    result = eval_("--batch-submit", "--no-judge", config=config)
+    assert result.exit_code == 2
+    assert "--batch-submit and --no-judge cannot be used together" in result.output
+
+
+def test_eval_batch_submit_and_trace_conflict(tmp_path):
+    config = suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    result = eval_("--batch-submit", "--trace", GATEWAY, config=config)
+    assert result.exit_code == 2
+    assert "--batch-submit: only for running the tasks" in result.output
+
+
+def test_eval_batch_submit_prints_message_and_exits_0(tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+    from mcph import cli
+    from mcph.eval.json_report import BatchEntry
+    from mcph.eval import TraceResult, CheckResult, Verdict
+    from mcph.eval.suite import CheckSettings
+
+    config = suites_file(tmp_path, "tasks: [{id: t, prompt: hi}]\n")
+    batch_entry = BatchEntry(
+        id="msgbatch_123",
+        provider="anthropic",
+        judge="sonnet-batch",
+        model="claude-3-5-sonnet",
+        status="submitted",
+        asks_count=5,
+    )
+    plan_obj = SimpleNamespace(
+        describe=lambda: "1 run planned",
+        runs=(),
+        run_id="20261209T000000Z-batch",
+        submitted_batches=[batch_entry],
+    )
+
+    monkeypatch.setattr(cli, "plan_run", lambda config, suites, **options: plan_obj)
+    monkeypatch.setattr(
+        cli,
+        "run_plan",
+        lambda config, plan, progress: [
+            TraceResult(
+                path="trace.jsonl",
+                session_id="s1",
+                started=datetime.now(UTC),
+                duration_ms=10.0,
+                task="t",
+                settings=CheckSettings(),
+                checks=(CheckResult("session_complete", Verdict.PASS),),
+            )
+        ],
+    )
+
+    report_path = tmp_path / "report.json"
+    result = eval_("--batch-submit", "--report", str(report_path), config=config)
+
+    assert result.exit_code == 0
+    assert "batch msgbatch_123 submitted (5 judgments via anthropic)" in result.output
+    assert "mcph report judge" in result.output
+

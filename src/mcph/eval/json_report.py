@@ -248,6 +248,22 @@ class JudgeSummaryEntry(_Model):
     """What it reported to have cost, over what was asked now. Missing when it reported none."""
 
 
+class BatchEntry(_Model):
+    """A batch submitted to a provider API for rubric judging."""
+
+    id: str
+    provider: str
+    """``anthropic`` or ``openai``."""
+    judge: str
+    """The name of the judge in ``mcph.yaml``."""
+    model: str | None = None
+    url: str | None = None
+    status: str = "submitted"
+    submitted_at: Timestamp | None = None
+    asks_count: int = 0
+    output_file_id: str | None = None
+
+
 class Summary(_Model):
     traces: int
     failed_traces: int
@@ -271,12 +287,19 @@ class RunReport(_Model):
     """The ways the tasks were run (the cells of the matrix), when mcph ran them."""
     outcomes: list[OutcomeEntry] | None = None
     """What the runs of each task in each cell came to, when mcph ran them."""
+    batches: list[BatchEntry] | None = None
+    """Pending or completed provider batches submitted for rubric judging."""
     summary: Summary
     results: list[TraceEntry]
     """One for each trace, in the order they were given."""
 
 
-def build_run_report(results: Sequence[TraceResult], *, now: datetime | None = None) -> RunReport:
+def build_run_report(
+    results: Sequence[TraceResult],
+    *,
+    now: datetime | None = None,
+    batches: Sequence[BatchEntry] | None = None,
+) -> RunReport:
     """The report of what ``check_traces`` made of the traces, or what the runs of ``mcph eval`` made."""
     failed = sum(1 for result in results if result.failed)
     cells = list(dict.fromkeys(result.cell for result in results if result.cell is not None))
@@ -295,6 +318,7 @@ def build_run_report(results: Sequence[TraceResult], *, now: datetime | None = N
         passed=not run_failed(results),
         cells=[_cell(cell) for cell in cells] or None,
         outcomes=[_outcome(outcome) for outcome in outcomes(results)] or None,
+        batches=list(batches) if batches else None,
         summary=Summary(traces=len(results), failed_traces=failed, checks=total, judges=[_judge_summary(t) for t in judge_totals(results)] or None),
         results=[_entry(result) for result in results],
     )

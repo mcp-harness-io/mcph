@@ -429,6 +429,93 @@ def test_a_claude_that_says_what_it_has_and_ends_without_a_result_gives_an_empty
     assert one(Judge(preset="claude")) == Reply("k", text="", model="claude-sonnet-5-5")
 
 
+# --- HTTP and Batch backend tests --------------------------------------------------------------------------------------------
+
+
+def test_backend_for_selects_expected_backend():
+    from mcph.eval.judge_backend import BatchBackend, HttpDirectBackend
+
+    assert isinstance(backend_for(Judge(preset="openai", model="gpt-4o")), HttpDirectBackend)
+    assert isinstance(backend_for(Judge(preset="openai", model="gpt-4o", batch=True)), BatchBackend)
+    assert isinstance(backend_for(Judge(preset="anthropic", model="sonnet")), HttpDirectBackend)
+    assert isinstance(backend_for(Judge(preset="anthropic", model="sonnet", batch=True)), BatchBackend)
+    assert isinstance(backend_for(Judge(preset="ollama", model="llama3.2")), HttpDirectBackend)
+    assert isinstance(backend_for(Judge(preset="claude")), CliBackend)
+
+
+def test_check_installed_for_http_presets(monkeypatch):
+    # Missing model
+    with pytest.raises(EvalError) as exc:
+        check_installed("my-openai", Judge(preset="openai"))
+    assert "has no model" in str(exc.value)
+
+    # Missing API key on remote URL
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(EvalError) as exc:
+        check_installed("my-openai", Judge(preset="openai", model="gpt-4o"))
+    assert "needs an API key: set OPENAI_API_KEY" in str(exc.value)
+
+    # Allowed for loopback URL without key
+    check_installed("local", Judge(preset="openai", model="llama", url="http://localhost:11434/v1"))
+    check_installed("ollama-judge", Judge(preset="ollama", model="llama3.2"))
+
+    # Allowed with API key
+    monkeypatch.setenv("OPENAI_KEY", "secret")
+    check_installed("openai-judge", Judge(preset="openai", model="gpt-4o", api_key="${OPENAI_KEY}"))
+
+
+@pytest.mark.anyio
+async def test_http_direct_backend_run(monkeypatch):
+    from mcph.eval.judge_backend import HttpDirectBackend
+
+    answer = json.dumps({"criteria": [{"id": "c1", "verdict": "met", "evidence": "ok"}]})
+    async def mock_ask(ask, model, url, api_key, timeout, transport=None):
+        return Reply(ask.key, text=answer, model=model, tokens_out=42, cost_usd=0.001)
+
+    monkeypatch.setattr("mcph.eval.http_judge.openai_direct_ask", mock_ask)
+
+    judge = Judge(preset="openai", model="gpt-4o", url="http://localhost:11434/v1")
+    backend = HttpDirectBackend(judge)
+
+    done_records = []
+    replies = await backend.run([Ask("a1", "prompt 1"), Ask("a2", "prompt 2")], lambda a, r: done_records.append((a, r)))
+
+    assert len(replies) == 2
+    assert len(done_records) == 2
+    assert replies[0].text == answer
+    assert replies[0].tokens_out == 42
+
+
+@pytest.mark.anyio
+async def test_batch_backend_run(monkeypatch):
+    from mcph.eval.judge_backend import BatchBackend
+    from mcph.eval.http_judge import BatchStatus
+
+    async def mock_submit(asks, model, url, api_key, timeout, transport=None):
+        return "batch-test-123"
+
+    async def mock_poll(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="completed", total=1, completed=1, output_file_id="file-out-123")
+
+    async def mock_results(output_file_id, model, url, api_key, timeout, transport=None):
+        return {"a1": Reply("a1", text='{"criteria": []}', model=model, tokens_out=20, cost_usd=0.0005)}
+
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_submit", mock_submit)
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll)
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_results", mock_results)
+
+    judge = Judge(preset="openai", model="gpt-4o-mini", batch=True)
+    backend = BatchBackend(judge)
+
+    done_records = []
+    replies = await backend.run([Ask("a1", "prompt 1")], lambda a, r: done_records.append((a, r)))
+
+    assert len(replies) == 1
+    assert replies[0].key == "a1"
+    assert replies[0].tokens_out == 20
+
+
+
 def test_a_claude_with_a_tool_or_a_server_breaks_its_sandbox_and_nothing_is_answered(claude):
     with pytest.raises(SandboxViolation) as caught:
         one(Judge(preset="claude"), "LEAK")

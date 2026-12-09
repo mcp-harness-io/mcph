@@ -63,9 +63,12 @@ Agent names must start with a letter or digit and contain only letters, digits, 
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `preset` | `claude` \| `codex` | `None` | Use a built-in sandboxed preset (see [The Sandbox & Presets](sandbox.md)). Required if `command` is not set. |
+| `preset` | `claude` \| `codex` \| `openai` \| `anthropic` \| `ollama` | `None` | Use a built-in runner/judge preset (see [The Sandbox & Presets](sandbox.md) and [Judges](../evals/judges.md)). Required if `command` is not set. |
 | `command` | `list[str]` | `None` | Custom agent command and arguments. Required if `preset` is not set. |
 | `model` | `string` | `None` | Model passed to `--model` for presets or filled into `{model}` in `command`. |
+| `url` | `string` | `None` | Custom endpoint base URL for API presets (`openai`, `anthropic`, `ollama`). |
+| `api_key` | `string` | `None` | Environment variable reference for API authentication (`${NAME}`). |
+| `batch` | `boolean` | `false` | When used as a judge with API presets: use provider Batch APIs for a 50% token cost discount. |
 | `timeout` | `float` | `120.0` | Maximum time in seconds for an execution or judgment. |
 | `max_turns` | `integer` | `10` | Only for `preset: claude`: maximum interaction turns (`--max-turns`). |
 | `max_budget_usd` | `float` | `None` | Only for `preset: claude`: maximum budget in dollars (`--max-budget-usd`). |

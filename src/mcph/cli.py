@@ -46,7 +46,8 @@ from mcph.eval.checks import require_judge
 from mcph.eval.config import SuiteConfig
 from mcph.eval.judge_backend import check_installed
 from mcph.eval.judge_cache import CACHE_DIR
-from mcph.eval.judging import Chosen, choose_judge
+from mcph.eval.judging import Chosen, choose_judge, collect_batch_report
+from mcph.eval.json_report import BatchEntry
 from mcph.eval.live import chosen_suites, plan_prompt, plan_run, run_plan
 from mcph.eval.packs import pack_rubrics
 from mcph.eval.rubric import ResolvedRubric
@@ -896,6 +897,20 @@ def eval(
             help="Fail a rubric that was skipped (the judge failed, or nothing could be scored) instead of leaving it out.",
         ),
     ] = False,
+    batch: Annotated[
+        bool,
+        typer.Option(
+            "--batch",
+            help="Use provider Batch APIs for rubric judging (50% token discount).",
+        ),
+    ] = False,
+    batch_submit: Annotated[
+        bool,
+        typer.Option(
+            "--batch-submit",
+            help="Submit uncached rubric judgments to provider Batch APIs, write a partial report, and exit.",
+        ),
+    ] = False,
     report: Annotated[
         Path | None,
         typer.Option(
@@ -978,9 +993,13 @@ def eval(
             raise EvalError("--judge and --no-judge cannot be used together: --no-judge asks no judge")
         if require_scores and no_judge:
             raise EvalError("--require-scores and --no-judge cannot be used together: --no-judge leaves the rubrics off, so none is scored")
+        if batch_submit and no_judge:
+            raise EvalError("--batch-submit and --no-judge cannot be used together: --no-judge leaves the rubrics off, so none is submitted")
         if trace:
             if used := [flag for flag, values in chosen.items() if values]:
                 raise EvalError(f"{', '.join(used)}: only for running the tasks, not for checking a trace")
+            if batch_submit:
+                raise EvalError("--batch-submit: only for running the tasks, not for checking a trace")
             if task is not None and not given:
                 raise EvalError("--task names a task of a suite: give the suite")
             if len(given) > 1:
@@ -1000,6 +1019,7 @@ def eval(
                 use_cache=not no_cache,
                 progress=say,
             )
+            submitted_batches = []
         else:
             config = _load_config_or_exit(ctx)
             plan = plan_run(
@@ -1013,9 +1033,12 @@ def eval(
                 no_judge=no_judge,
                 judge=judge,
                 use_cache=not no_cache,
+                batch=batch,
+                batch_submit=batch_submit,
             )
             say(plan.describe())
             results = run_plan(config, plan, progress=say)
+            submitted_batches = getattr(plan, "submitted_batches", [])
             if report is None:
                 report = default_report_path(config.base_dir, plan.run_id, (run.suite.name for run in plan.runs))
     except EvalError as exc:
@@ -1026,13 +1049,17 @@ def eval(
     typer.echo(format_results(results))
     try:
         if report is not None:
-            write_file(report, format_run_report(build_run_report(results)))
+            write_file(report, format_run_report(build_run_report(results, batches=submitted_batches or None)))
             say(f"the report is in {_shown(report)}")
         if junit is not None:
             write_file(junit, format_junit(results))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
+    if batch_submit and submitted_batches:
+        for b in submitted_batches:
+            say(f"batch {b.id} submitted ({b.asks_count} judgments via {b.provider}). To collect results: mcph report judge {_shown(report)}")
+        raise typer.Exit(0)
     raise typer.Exit(1 if run_failed(results) else 0)
 
 
@@ -1273,6 +1300,50 @@ def report_diff(
     typer.echo(format_diff_markdown(compared) if markdown else format_diff(compared))
     failed = bool(fail_on_regression and (compared.regressions or compared.score_drops)) or bool(compared.unscored)
     raise typer.Exit(1 if failed else 0)
+
+
+@report_app.command("judge")
+def report_judge(
+    ctx: typer.Context,
+    file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="A run report containing submitted batches (from `mcph eval --batch-submit`).",
+            show_default=False,
+        ),
+    ],
+    timeout: Annotated[
+        float,
+        typer.Option(
+            "--timeout",
+            help="How long to wait (in seconds) for pending batches to finish.",
+        ),
+    ] = 3600.0,
+) -> None:
+    """Collect pending batch rubric judgments and finalize the report.
+
+    Polls provider Batch APIs for batches recorded in the report, downloads completed
+    verdicts, populates the judge cache, scores the rubrics, and updates the report file.
+    """
+    def say(message: str) -> None:
+        typer.echo(f"mcph report judge: {message}", err=True)
+
+    try:
+        report = read_run_report(file)
+        if not report.batches:
+            raise EvalError(f"{file} has no submitted batches to judge")
+        cache_dir = Path.cwd() / CACHE_DIR
+        updated_report = asyncio.run(collect_batch_report(report, cache_dir, timeout=timeout, progress=say))
+        write_file(file, format_run_report(updated_report))
+        say(f"updated report written to {_shown(file)}")
+        results = report_results(updated_report)
+    except EvalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(format_results(results))
+    raise typer.Exit(1 if run_failed(results) else 0)
 
 
 def _suite_to_hold(ctx: typer.Context, argument: str) -> tuple[Suite, str, SuiteConfig | None]:

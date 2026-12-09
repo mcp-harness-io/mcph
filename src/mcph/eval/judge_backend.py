@@ -1,14 +1,11 @@
-"""The programs that judge: ``claude``, ``codex`` and a command of the user's, run for each judgment in an empty directory.
+"""The programs that judge: ``claude``, ``codex``, direct HTTP API, provider Batch APIs, and custom commands.
 
-A backend takes a batch of asks and gives a batch of replies, though the three of them here only loop (``concurrency``
-at a time): a backend that submits the asks to a service and collects the replies later fits the same shape.
+A backend takes a batch of asks and gives a batch of replies:
 
-* ``claude`` and ``codex`` are run in a sandbox, with no tool at all, as far as the program lets mcph make one, and the
-  first event (``claude``) or every item (``codex``) is read to see that it holds: a judge that has a tool is stopped at
-  once with :class:`~mcph.eval.agent.SandboxViolation`, as an agent that has too much is (``mcph.eval.claude``,
-  ``mcph.eval.codex``).
-* A ``command`` gets the prompt on its standard input and writes its answer, a JSON object, to its standard output. It is
-  the user's program, and mcph cannot look inside it.
+* ``claude`` and ``codex`` run in a subprocess sandbox with no tools.
+* ``openai``, ``anthropic``, and ``ollama`` communicate directly over HTTP using ``httpx2`` in direct mode
+  (concurrent requests) or provider Batch API mode (50% discount).
+* A ``command`` gets the prompt on standard input and writes JSON to standard output.
 """
 
 from __future__ import annotations
@@ -26,14 +23,6 @@ from typing import Protocol
 from mcph.eval.agent import Output, TextOutput, run_command
 from mcph.eval.claude import ClaudeJudgeOutput, claude_judge_command
 from mcph.eval.codex import CodexJudgeOutput, codex_judge_command
-from mcph.eval.judge import Judge
-from mcph.eval.judge_request import ANSWER_SCHEMA
-from mcph.eval.suite import EvalError
-
-STDERR_SHOWN = 200
-"""How many characters of the end of its standard error go into the reason a judgment failed."""
-
-
 @dataclass(frozen=True)
 class Ask:
     """One judgment to be had: what to ask, and the key that its reply is matched by."""
@@ -57,6 +46,15 @@ class Reply:
     cost_usd: float | None = None
 
 
+import mcph.eval.http_judge as http_judge
+from mcph.eval.judge import Judge
+from mcph.eval.judge_request import ANSWER_SCHEMA
+from mcph.eval.suite import EvalError
+
+STDERR_SHOWN = 200
+"""How many characters of the end of its standard error go into the reason a judgment failed."""
+
+
 class Backend(Protocol):
     """What gets the answers of a judge."""
 
@@ -74,6 +72,16 @@ def program_of(judge: Judge) -> str:
 
 def check_installed(name: str, judge: Judge) -> None:
     """Raise :class:`EvalError` when the program of the judge, or the model it needs, is missing: before anything is run."""
+    if judge.preset in ("openai", "anthropic", "ollama"):
+        if judge.model is None:
+            raise EvalError(f"the judge {name!r} ({judge.preset}) has no model: give the judge a `model:` in mcph.yaml")
+        url = http_judge.default_url_for(judge.preset, judge.url)
+        api_key = http_judge.resolve_api_key(judge.preset, judge.api_key)
+        if not http_judge.is_loopback_url(url) and judge.preset != "ollama" and not api_key:
+            env_name = "ANTHROPIC_API_KEY" if judge.preset == "anthropic" else "OPENAI_API_KEY"
+            raise EvalError(f"the judge {name!r} ({judge.preset}) needs an API key: set {env_name} or add api_key: ${{...}} to mcph.yaml")
+        return
+
     program = program_of(judge)
     if shutil.which(program) is None:
         raise EvalError(f"the command {program!r} of the judge {name!r} was not found: is it installed, and on the PATH?")
@@ -144,6 +152,87 @@ class CliBackend:
         return replace(reply, text=finished.answer or "")
 
 
+class HttpDirectBackend:
+    """A judge that calls an OpenAI-compatible or Anthropic endpoint directly via HTTP."""
+
+    def __init__(self, judge: Judge) -> None:
+        self.judge = judge
+        self.url = http_judge.default_url_for(judge.preset, judge.url)
+        self.api_key = http_judge.resolve_api_key(judge.preset, judge.api_key)
+
+    async def run(self, asks: Sequence[Ask], done: Callable[[Ask, Reply], None]) -> list[Reply]:
+        limit = asyncio.Semaphore(self.judge.concurrency)
+        model = self.judge.model or ""
+
+        async def one(ask: Ask) -> Reply:
+            async with limit:
+                if self.judge.preset in ("openai", "ollama"):
+                    reply = await http_judge.openai_direct_ask(ask, model, self.url, self.api_key, self.judge.timeout)
+                else:
+                    reply = await http_judge.anthropic_direct_ask(ask, model, self.url, self.api_key, self.judge.timeout)
+            done(ask, reply)
+            return reply
+
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(one(ask)) for ask in asks]
+        return [task.result() for task in tasks]
+
+
+class BatchBackend:
+    """A judge that submits asks as an asynchronous batch to a provider API (50% discount)."""
+
+    def __init__(self, judge: Judge) -> None:
+        self.judge = judge
+        self.url = http_judge.default_url_for(judge.preset, judge.url)
+        self.api_key = http_judge.resolve_api_key(judge.preset, judge.api_key)
+
+    async def run(self, asks: Sequence[Ask], done: Callable[[Ask, Reply], None]) -> list[Reply]:
+        if not asks:
+            return []
+        model = self.judge.model or ""
+        if self.judge.preset == "anthropic":
+            batch_id = await http_judge.anthropic_batch_submit(asks, model, self.url, self.api_key, self.judge.timeout)
+            results = await self._poll_and_fetch_anthropic(batch_id, model, len(asks))
+        else:
+            batch_id = await http_judge.openai_batch_submit(asks, model, self.url, self.api_key, self.judge.timeout)
+            results = await self._poll_and_fetch_openai(batch_id, model, len(asks))
+
+        replies = []
+        for ask in asks:
+            reply = results.get(ask.key) or Reply(ask.key, problem=f"ask {ask.key} was not returned in batch {batch_id}")
+            done(ask, reply)
+            replies.append(reply)
+        return replies
+
+    async def _poll_and_fetch_anthropic(self, batch_id: str, model: str, total_asks: int) -> dict[str, Reply]:
+        interval = 2.0
+        elapsed = 0.0
+        while elapsed < self.judge.timeout:
+            await asyncio.sleep(interval)
+            elapsed += interval
+            interval = min(interval * 1.5, 30.0)
+            status = await http_judge.anthropic_batch_poll(batch_id, self.url, self.api_key, self.judge.timeout)
+            if status.is_done:
+                if status.is_successful:
+                    return await http_judge.anthropic_batch_results(batch_id, model, self.url, self.api_key, self.judge.timeout)
+                raise EvalError(f"Anthropic batch {batch_id} {status.status}: {status.error_message or 'unknown error'}")
+        raise EvalError(f"Anthropic batch {batch_id} timed out after {self.judge.timeout}s")
+
+    async def _poll_and_fetch_openai(self, batch_id: str, model: str, total_asks: int) -> dict[str, Reply]:
+        interval = 2.0
+        elapsed = 0.0
+        while elapsed < self.judge.timeout:
+            await asyncio.sleep(interval)
+            elapsed += interval
+            interval = min(interval * 1.5, 30.0)
+            status = await http_judge.openai_batch_poll(batch_id, self.url, self.api_key, self.judge.timeout)
+            if status.is_done:
+                if status.is_successful and status.output_file_id:
+                    return await http_judge.openai_batch_results(status.output_file_id, model, self.url, self.api_key, self.judge.timeout)
+                raise EvalError(f"OpenAI batch {batch_id} {status.status}: {status.error_message or 'unknown error'}")
+        raise EvalError(f"OpenAI batch {batch_id} timed out after {self.judge.timeout}s")
+
+
 def _end_of(text: str, limit: int) -> str:
     """The end of ``text`` as one line of at most ``limit`` characters, with an ellipsis in front when the start is left out."""
     line = " ".join(text.split())
@@ -152,4 +241,8 @@ def _end_of(text: str, limit: int) -> str:
 
 def backend_for(judge: Judge) -> Backend:
     """The backend that runs this judge."""
+    if judge.preset in ("openai", "anthropic", "ollama"):
+        if judge.batch:
+            return BatchBackend(judge)
+        return HttpDirectBackend(judge)
     return CliBackend(judge)
