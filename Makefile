@@ -8,13 +8,13 @@ setup: ## Install dependencies (including the dev and docs groups)
 	uv sync --group docs
 
 test: ## Run the test suite in parallel (no coverage) and build docs with strict validation
-	uv run pytest --no-cov
+	uv run pytest
 	uv run --group docs mkdocs build --strict
 
-# The options (parallel workers, coverage, the threshold) live in pyproject.toml (pytest addopts).
+# The options (parallel workers) live in pyproject.toml (pytest addopts).
 # `uv run pytest -n0 ...` runs in one process: for --pdb, or for a single test.
 coverage: ## Run tests in parallel and print coverage (the threshold is set in pyproject.toml)
-	uv run pytest
+	uv run pytest --cov
 
 build: ## Build sdist and wheel into dist/
 	uv build

@@ -46,5 +46,5 @@ Pushing the tag publishes to PyPI and is irreversible, so only do it as part of 
 
 - Keep one issue per branch and one branch per PR.
 - Keep PRs focused on the issue they close.
-- The tests run in parallel (pytest-xdist; see `addopts` in `pyproject.toml`). To run a single test, or under a debugger, add `-n0`: `uv run pytest -n0 --no-cov tests/test_cli.py::test_name`.
+- The tests run in parallel (pytest-xdist; see `addopts` in `pyproject.toml`). To run a single test, or under a debugger, add `-n0`: `uv run pytest -n0 tests/test_cli.py::test_name`.
 - Do not run mutation tests (breaking the code in small ways to see whether the tests notice) unless the user asks for them. `mcph` is a CLI tool for development, not software that has to be bulletproof: a test suite that passes in CI, with its coverage, is the bar. A mutation run takes about an hour and many tokens, and the ones so far found weak tests, not bugs in the code.

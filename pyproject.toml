@@ -57,7 +57,7 @@ testpaths = ["tests"]
 # The tests run in parallel (pytest-xdist): the end-to-end ones start real servers and mostly wait.
 # `worksteal` keeps every worker busy while a few slow tests run. `-n0` runs in one process,
 # for `--pdb`, or for a single test where starting the workers costs more than the test.
-addopts = "-n auto --dist worksteal --cov --cov-report=term-missing --cov-fail-under=90"
+addopts = "-n auto --dist worksteal"
 markers = ["e2e: starts real MCP server subprocesses (slower)"]
 
 [tool.coverage.run]
@@ -65,3 +65,7 @@ markers = ["e2e: starts real MCP server subprocesses (slower)"]
 # path (under names outside `mcph.`), so measuring the package `mcph` would miss them.
 source = ["src/mcph"]
 relative_files = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true

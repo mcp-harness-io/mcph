@@ -56,7 +56,7 @@ jobs:
       - name: Run tests with coverage
         # In one process: the tests of the matrix above run in parallel (see pyproject.toml), and
         # the coverage that is reported and checked comes from a plain serial run.
-        run: uv run pytest -n0
+        run: uv run pytest -n0 --cov
 
       - name: Coverage comment and badge
         uses: py-cov-action/python-coverage-comment-action@v4.7
