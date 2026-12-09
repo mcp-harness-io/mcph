@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
 extends:
   - builtin:core      # the rules and the rubric that ship with mcph
   - ./packs/acme      # a pack of our own, relative to the directory of this file

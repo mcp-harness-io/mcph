@@ -19,13 +19,7 @@ packs/acme/
 --8<-- "examples/acme-pack/packs/acme/mcph-pack.yaml"
 ```
 
-`name` and `version` are needed. `description` is shown by `mcph pack list`. The paths are relative to the directory of the manifest. A pack can have rules, rubrics or both, and the lists may be left out.
-
-Add the schema header at the top of `mcph-pack.yaml` for IDE autocompletion and validation:
-
-```yaml
-# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph-pack.schema.json
-```
+`name` and `version` are needed. `description` is shown by `mcph pack list`. The paths are relative to the directory of the manifest. A pack can have rules, rubrics or both, and the lists may be left out. The `# yaml-language-server:` comment enables schema validation and autocompletion in your editor.
 
 ## A rule
 

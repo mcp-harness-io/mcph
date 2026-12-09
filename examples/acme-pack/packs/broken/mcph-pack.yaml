@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph-pack.schema.json
 name: broken
 version: "0.1.0"
 rules:
