@@ -7,8 +7,8 @@
 | src/mcph/\_\_init\_\_.py                                                 |        3 |        0 |     100% |           |
 | src/mcph/\_\_main\_\_.py                                                 |        2 |        0 |     100% |           |
 | src/mcph/auth\_probe.py                                                  |       88 |        0 |     100% |           |
-| src/mcph/cli.py                                                          |      389 |        0 |     100% |           |
-| src/mcph/config.py                                                       |      248 |        0 |     100% |           |
+| src/mcph/cli.py                                                          |      403 |        0 |     100% |           |
+| src/mcph/config.py                                                       |      334 |        0 |     100% |           |
 | src/mcph/doctor.py                                                       |      167 |        0 |     100% |           |
 | src/mcph/environment.py                                                  |       58 |        0 |     100% |           |
 | src/mcph/eval/\_\_init\_\_.py                                            |       17 |        0 |     100% |           |
@@ -50,9 +50,10 @@
 | src/mcph/extensions/report.py                                            |       52 |        0 |     100% |           |
 | src/mcph/extensions/resolver.py                                          |       56 |        0 |     100% |           |
 | src/mcph/extensions/rubrics.py                                           |       99 |        0 |     100% |           |
-| src/mcph/mcp\_client.py                                                  |      161 |        0 |     100% |           |
+| src/mcph/mcp\_client.py                                                  |      170 |        0 |     100% |           |
 | src/mcph/oauth\_audit.py                                                 |       72 |        0 |     100% |           |
 | src/mcph/oauth\_login.py                                                 |       82 |        0 |     100% |           |
+| src/mcph/oauth\_m2m.py                                                   |      139 |        0 |     100% |           |
 | src/mcph/oauth\_refresh.py                                               |      126 |        0 |     100% |           |
 | src/mcph/proxy/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
 | src/mcph/proxy/asgi.py                                                   |       58 |        0 |     100% |           |
@@ -69,7 +70,7 @@
 | src/mcph/proxy/reverse.py                                                |      206 |        0 |     100% |           |
 | src/mcph/proxy/stdio.py                                                  |       73 |        0 |     100% |           |
 | src/mcph/proxy/tap.py                                                    |       39 |        0 |     100% |           |
-| src/mcph/proxy/upstream.py                                               |      143 |        0 |     100% |           |
+| src/mcph/proxy/upstream.py                                               |      155 |        0 |     100% |           |
 | src/mcph/rules/\_\_init\_\_.py                                           |        3 |        0 |     100% |           |
 | src/mcph/rules/base.py                                                   |       84 |        0 |     100% |           |
 | src/mcph/rules/settings.py                                               |       15 |        0 |     100% |           |
@@ -83,7 +84,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |     100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |     100% |           |
 | src/mcph/trace/text.py                                                   |       39 |        0 |     100% |           |
-| **TOTAL**                                                                | **7897** |    **0** | **100%** |           |
+| **TOTAL**                                                                | **8157** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
