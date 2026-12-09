@@ -27,15 +27,68 @@ def test_a_command_is_a_judge():
 
 
 def test_a_judge_that_is_neither_a_preset_nor_a_command_is_refused():
-    assert "give either a `preset` (claude or codex) or a `command`" in problem_with(model="sonnet")
+    assert "give either a `preset`" in problem_with(model="sonnet") and "or a `command`" in problem_with(model="sonnet")
 
 
 def test_a_judge_that_is_both_is_refused():
     assert "give either a `preset`" in problem_with(preset="claude", command=["my-judge"])
 
 
-def test_a_preset_that_is_not_claude_or_codex_is_refused():
+def test_a_preset_that_is_unknown_is_refused():
     assert "preset" in problem_with(preset="gemini")
+
+
+# --- HTTP and Batch API presets ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("preset", ["openai", "anthropic", "ollama"])
+def test_http_api_presets_are_judges(preset):
+    judge = Judge(preset=preset, model="m")
+    assert judge.preset == preset
+    assert judge.kind == preset
+    assert judge.takes_a_model
+
+
+def test_http_api_presets_accept_url_api_key_and_batch():
+    judge = Judge(
+        preset="openai",
+        model="gpt-4o",
+        url="https://api.openai.com/v1",
+        api_key="${OPENAI_API_KEY}",
+        batch=True,
+    )
+    assert judge.url == "https://api.openai.com/v1"
+    assert judge.api_key == "${OPENAI_API_KEY}"
+    assert judge.batch is True
+
+
+def test_ollama_batch_is_refused():
+    assert "preset: ollama does not support batch APIs" in problem_with(preset="ollama", model="llama3.2", batch=True)
+
+
+def test_api_key_must_be_an_env_reference():
+    assert "must come from an environment variable" in problem_with(preset="openai", api_key="sk-plaintext-key")
+
+
+def test_api_key_reference_syntax_is_validated():
+    assert "not a variable reference" in problem_with(preset="openai", api_key="${BAD NAME}")
+
+
+@pytest.mark.parametrize("bad_url", ["ftp://example.com", "not-a-url", "http://"])
+def test_url_must_be_valid_http_or_https(bad_url):
+    assert "must be an http:// or https:// URL" in problem_with(preset="openai", url=bad_url)
+
+
+def test_url_and_api_key_and_batch_are_rejected_for_cli_and_command():
+    for f in ({"url": "http://x"}, {"api_key": "${KEY}"}, {"batch": True}):
+        assert "only for API presets" in problem_with(preset="claude", **f)
+        assert "only for API presets" in problem_with(preset="codex", **f)
+        assert "only for API presets" in problem_with(command=["my-cmd"], **f)
+
+
+def test_budget_is_refused_for_http_presets():
+    for preset in ("openai", "anthropic", "ollama"):
+        assert "max_budget_usd: only for `preset: claude`" in problem_with(preset=preset, max_budget_usd=0.5)
 
 
 def test_a_key_that_is_not_known_is_an_error():

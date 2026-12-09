@@ -20,21 +20,28 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mcph.eval.checks import CheckResult, JudgeRecord, Subject
+from mcph.eval.checks import CheckResult, CriterionVerdict, JudgeRecord, Subject
 from mcph.eval.config import EvalConfig, SuiteConfig
+from mcph.eval.http_judge import (
+    anthropic_batch_submit,
+    default_url_for,
+    openai_batch_submit,
+    resolve_api_key,
+)
 from mcph.eval.judge import Judge
-
 if TYPE_CHECKING:
     from mcph.config import Config
+    from mcph.eval.json_report import BatchEntry, RunReport
 from mcph.eval.judge_answer import AnswerError, parse_answer, vote
 from mcph.eval.judge_backend import Ask, Backend, Reply, backend_for
 from mcph.eval.judge_cache import JudgeCache, Kept, cache_key
 from mcph.eval.judge_request import PROMPT_VERSION, Request, RequestError, build_request
 from mcph.eval.rubric import Need, ResolvedRubric
-from mcph.eval.score import missing_material, score_rubric, unjudged
+from mcph.eval.score import Judgment, missing_material, score_rubric, unjudged
 from mcph.eval.suite import EvalError, Task
 from mcph.trace.text import plural
 
@@ -126,7 +133,7 @@ async def judge_runs(
                     item.subject, item.task, resolved.rubric, missing, max_result_chars=item.judge.judge.max_result_chars
                 )
             except RequestError as exc:
-                results[index][name] = unjudged(name, str(exc), resolved.origin, _record(item.judge, 0, None, None, cached=False))
+                results[index][name] = unjudged(name, str(exc), resolved.origin, _record(item.judge, 0, None, None, cached=False), resolved.rubric)
                 continue
             if request is None:  # nothing that this run has can be asked: every criterion is skipped
                 results[index][name] = score_rubric(name, resolved.rubric, {}, missing, resolved.origin)
@@ -242,10 +249,100 @@ def _result(name: str, resolved: ResolvedRubric, missing: Mapping[Need, str], pe
     if not answers:
         reason = next(iter(pending.problems.values()), "no answer")
         record = _record(pending.chosen, 0, tokens_out, cost_usd, cached=False)
-        return unjudged(name, f"the judge failed: {reason}", resolved.origin, record)
+        return unjudged(name, f"the judge failed: {reason}", resolved.origin, record, resolved.rubric)
     model = next((kept.model for kept in answers if kept.model), pending.chosen.judge.model)
     record = _record(pending.chosen, len(answers), tokens_out, cost_usd, cached=cached, model=model)
     return score_rubric(name, resolved.rubric, vote([kept.judgments for kept in answers]), missing, resolved.origin, record)
+
+
+async def submit_batch_runs(
+    items: Sequence[ToJudge],
+    cache_dir: Path,
+    *,
+    use_cache: bool = True,
+    progress: Callable[[str], None] = lambda message: None,
+) -> tuple[list[dict[str, CheckResult]], list[BatchEntry]]:
+    """Submit uncached rubric judgments as provider batches and return partial check results and batch entries."""
+    cache = JudgeCache(cache_dir)
+    results: list[dict[str, CheckResult]] = [{} for _ in items]
+    pendings: dict[tuple[str, str], _Pending] = {}
+    slots: list[tuple[int, str, ResolvedRubric, dict[Need, str], _Pending]] = []
+    for index, item in enumerate(items):
+        missing = missing_material(item.subject, item.task)
+        for name in item.task.rubrics:
+            resolved = item.rubrics[name]
+            try:
+                request = build_request(
+                    item.subject, item.task, resolved.rubric, missing, max_result_chars=item.judge.judge.max_result_chars
+                )
+            except RequestError as exc:
+                results[index][name] = unjudged(name, str(exc), resolved.origin, _record(item.judge, 0, None, None, cached=False), resolved.rubric)
+                continue
+            if request is None:
+                results[index][name] = score_rubric(name, resolved.rubric, {}, missing, resolved.origin)
+                continue
+            pending = pendings.setdefault((item.judge.name, request.digest), _Pending(request, item.judge, item.label))
+            slots.append((index, name, resolved, missing, pending))
+
+    by_judge: dict[str, list[_Pending]] = defaultdict(list)
+    for pending in pendings.values():
+        by_judge[pending.chosen.name].append(pending)
+
+    from mcph.eval.json_report import BatchEntry
+
+    batches: list[BatchEntry] = []
+    for group in by_judge.values():
+        chosen = group[0].chosen
+        judge = chosen.judge
+        if judge.preset not in ("openai", "anthropic"):
+            raise EvalError(
+                f"--batch-submit requires a provider batch judge (preset: openai or anthropic), "
+                f"but judge {chosen.name!r} uses {judge.kind}"
+            )
+        owners: dict[str, tuple[_Pending, int]] = {}
+        asks: list[Ask] = []
+        kept = 0
+        for pending in group:
+            for sample in range(judge.samples):
+                key = cache_key(pending.request.digest, judge, sample)
+                found = cache.get(key, pending.request.criteria) if use_cache else None
+                if found is not None:
+                    pending.answers[sample] = found
+                    kept += 1
+                    continue
+                pending.asked = True
+                owners[key] = (pending, sample)
+                asks.append(Ask(key, pending.request.prompt))
+        if not asks:
+            progress(f"judging with {chosen.name}: {plural(kept, 'judgment')} in the cache, none to submit")
+            continue
+        model = judge.model or ""
+        url = default_url_for(judge.preset, judge.url)
+        api_key = resolve_api_key(judge.preset, judge.api_key)
+        if judge.preset == "anthropic":
+            batch_id = await anthropic_batch_submit(asks, model, url, api_key, judge.timeout)
+        else:
+            batch_id = await openai_batch_submit(asks, model, url, api_key, judge.timeout)
+        progress(f"submitted {plural(len(asks), 'judgment')} to {chosen.name} ({judge.preset}) in batch {batch_id}")
+        batches.append(
+            BatchEntry(
+                id=batch_id,
+                provider=judge.preset,
+                judge=chosen.name,
+                model=model,
+                url=url,
+                status="submitted",
+                submitted_at=datetime.now(UTC),
+                asks_count=len(asks),
+            )
+        )
+        for ask in asks:
+            pending, sample = owners[ask.key]
+            pending.problems[sample] = f"submitted in batch {batch_id}"
+
+    for index, name, resolved, missing, pending in slots:
+        results[index][name] = _result(name, resolved, missing, pending)
+    return results, batches
 
 
 def _record(
@@ -259,3 +356,213 @@ def _record(
 ) -> JudgeRecord:
     cost = None if cost_usd is None else round(cost_usd, 6)
     return JudgeRecord(chosen.name, chosen.judge.kind, model or chosen.judge.model, PROMPT_VERSION, samples, tokens_out, cost, cached)
+
+
+def _parse_criteria_json(text: str) -> dict[str, Judgment] | None:
+    try:
+        from mcph.eval.judge_answer import last_json_object
+
+        data = last_json_object(text)
+        entries = data.get("criteria")
+        if not isinstance(entries, list):
+            return None
+        judgments: dict[str, Judgment] = {}
+        for entry in entries:
+            if isinstance(entry, dict) and "id" in entry and "verdict" in entry:
+                try:
+                    verdict = CriterionVerdict(entry["verdict"])
+                    judgments[str(entry["id"])] = Judgment(verdict, str(entry.get("evidence", "")))
+                except ValueError:
+                    pass
+        return judgments if judgments else None
+    except Exception:
+        return None
+
+
+async def collect_batch_report(
+    report: RunReport,
+    cache_dir: Path,
+    *,
+    timeout: float = 3600.0,
+    progress: Callable[[str], None] = lambda message: None,
+) -> RunReport:
+    """Poll provider Batch APIs for pending batches, download results, populate cache, and update the report."""
+    if not report.batches:
+        raise EvalError("report has no submitted batches to judge")
+
+    from mcph.eval.http_judge import (
+        anthropic_batch_poll,
+        anthropic_batch_results,
+        openai_batch_poll,
+        openai_batch_results,
+    )
+    from mcph.eval.json_report import BatchEntry, build_run_report, report_results
+    from mcph.eval.rubric import Criterion, Rubric
+    from mcph.trace import analyze, read_trace
+    from mcph.eval.checks import Verdict, rubric_name
+    from dataclasses import replace
+
+    cache = JudgeCache(cache_dir)
+    updated_batches: list[BatchEntry] = []
+    all_replies: dict[str, Reply] = {}
+
+    for batch in report.batches:
+        if batch.status == "completed":
+            updated_batches.append(batch)
+            continue
+
+        model = batch.model or ""
+        url = default_url_for(batch.provider, batch.url)
+        api_key = resolve_api_key(batch.provider, None)
+        interval = 2.0
+        elapsed = 0.0
+
+        progress(f"polling batch {batch.id} ({batch.provider})...")
+        while elapsed < timeout:
+            if batch.provider == "anthropic":
+                status = await anthropic_batch_poll(batch.id, url, api_key, timeout)
+            else:
+                status = await openai_batch_poll(batch.id, url, api_key, timeout)
+
+            if status.is_done:
+                if not status.is_successful:
+                    raise EvalError(f"batch {batch.id} ({batch.provider}) failed: {status.error_message or status.status}")
+                # Download results
+                progress(f"batch {batch.id} completed: downloading results...")
+                if batch.provider == "anthropic":
+                    replies = await anthropic_batch_results(batch.id, model, url, api_key, timeout)
+                else:
+                    if not status.output_file_id:
+                        raise EvalError(f"batch {batch.id} completed but no output_file_id was returned")
+                    replies = await openai_batch_results(status.output_file_id, model, url, api_key, timeout)
+
+                all_replies.update(replies)
+
+                # Store answers in JudgeCache
+                for key, reply in replies.items():
+                    if reply.text:
+                        raw = _parse_criteria_json(reply.text)
+                        if raw is not None:
+                            cache.put(key, Kept(raw, reply.model))
+
+                updated_batches.append(
+                    BatchEntry(
+                        id=batch.id,
+                        provider=batch.provider,
+                        judge=batch.judge,
+                        model=batch.model,
+                        url=batch.url,
+                        status="completed",
+                        submitted_at=batch.submitted_at,
+                        asks_count=batch.asks_count,
+                        output_file_id=status.output_file_id,
+                    )
+                )
+                break
+
+            progress(f"batch {batch.id} in progress ({status.completed}/{status.total} completed, elapsed {elapsed:.0f}s)...")
+            await asyncio.sleep(interval)
+            elapsed += interval
+            interval = min(interval * 1.5, 30.0)
+        else:
+            raise EvalError(f"batch {batch.id} ({batch.provider}) timed out after {timeout}s")
+
+    raw_results = report_results(report)
+    rescored_results = []
+
+    for result in raw_results:
+        trace_path = Path(result.path)
+        subject = None
+        if trace_path.exists():
+            try:
+                subject = Subject(analyze(read_trace(trace_path)), run=result.run)
+            except Exception:
+                subject = None
+
+        new_checks: list[CheckResult] = []
+        for check in result.checks:
+            rname = rubric_name(check.id)
+            if rname is None or check.rubric is None or check.judge is None or check.verdict is not Verdict.SKIPPED:
+                new_checks.append(check)
+                continue
+
+            criteria_entries = check.criteria or []
+            criteria_objs = [
+                Criterion(id=c.id, question=f"Is {c.id} met?", weight=c.weight, required=bool(c.required))
+                for c in criteria_entries
+            ]
+            rubric_obj = Rubric(threshold=check.threshold, criteria=criteria_objs)
+            asked_ids = [c.id for c in criteria_objs]
+
+            judge_obj = Judge(
+                preset=check.judge.kind if check.judge.kind in ("openai", "anthropic", "ollama", "claude", "codex") else None,
+                model=check.judge.model,
+                samples=max(check.judge.samples, 1),
+            )
+
+            answers: list[Kept] = []
+            tokens_out: int | None = None
+            cost_usd: float | None = None
+
+            if subject is not None and result.task is not None:
+                task_obj = Task(id=result.task)
+                missing = missing_material(subject, task_obj)
+                try:
+                    req = build_request(subject, task_obj, rubric_obj, missing)
+                    if req is not None:
+                        for s in range(max(check.judge.samples, 1)):
+                            k = cache_key(req.digest, judge_obj, s)
+                            found = cache.get(k, asked_ids)
+                            if found is not None:
+                                answers.append(found)
+                                if k in all_replies:
+                                    rep = all_replies[k]
+                                    if rep.tokens_out:
+                                        tokens_out = (tokens_out or 0) + rep.tokens_out
+                                    if rep.cost_usd:
+                                        cost_usd = (cost_usd or 0.0) + rep.cost_usd
+                except Exception:
+                    pass
+
+            if not answers and all_replies:
+                for k, rep in all_replies.items():
+                    if rep.text:
+                        raw = _parse_criteria_json(rep.text)
+                        if raw is not None and any(cid in raw for cid in asked_ids):
+                            answers.append(Kept(raw, rep.model))
+                            if rep.tokens_out:
+                                tokens_out = (tokens_out or 0) + rep.tokens_out
+                            if rep.cost_usd:
+                                cost_usd = (cost_usd or 0.0) + rep.cost_usd
+
+            if answers:
+                model_used = next((a.model for a in answers if a.model), check.judge.model)
+                rec = JudgeRecord(
+                    name=check.judge.name,
+                    kind=check.judge.kind,
+                    model=model_used,
+                    prompt_version=check.judge.prompt_version,
+                    samples=len(answers),
+                    tokens_out=tokens_out,
+                    cost_usd=round(cost_usd, 6) if cost_usd is not None else None,
+                    cached=False,
+                )
+                scored_check = score_rubric(
+                    rname,
+                    rubric_obj,
+                    vote([a.judgments for a in answers]),
+                    {},
+                    check.rubric,
+                    rec,
+                )
+                new_checks.append(scored_check)
+            else:
+                new_checks.append(check)
+
+        rescored_results.append(replace(result, checks=tuple(new_checks)))
+
+    return build_run_report(
+        rescored_results,
+        now=report.created,
+        batches=updated_batches,
+    )

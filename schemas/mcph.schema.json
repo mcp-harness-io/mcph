@@ -9,7 +9,10 @@
             {
               "enum": [
                 "claude",
-                "codex"
+                "codex",
+                "openai",
+                "anthropic",
+                "ollama"
               ],
               "type": "string"
             },
@@ -47,6 +50,35 @@
           ],
           "default": null,
           "title": "Model"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "batch": {
+          "default": false,
+          "title": "Batch",
+          "type": "boolean"
         },
         "timeout": {
           "default": 120.0,
@@ -370,7 +402,10 @@
             {
               "enum": [
                 "claude",
-                "codex"
+                "codex",
+                "openai",
+                "anthropic",
+                "ollama"
               ],
               "type": "string"
             },
@@ -408,6 +443,35 @@
           ],
           "default": null,
           "title": "Model"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "batch": {
+          "default": false,
+          "title": "Batch",
+          "type": "boolean"
         },
         "timeout": {
           "default": 120.0,

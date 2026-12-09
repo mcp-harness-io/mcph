@@ -102,10 +102,32 @@ def score_rubric(
     return CheckResult(rubric_id(name), Verdict.PASS, **details)
 
 
-def unjudged(name: str, reason: str, origin: RubricOrigin | None = None, judge: JudgeRecord | None = None) -> CheckResult:
+def unjudged(
+    name: str,
+    reason: str,
+    origin: RubricOrigin | None = None,
+    judge: JudgeRecord | None = None,
+    rubric: Rubric | None = None,
+) -> CheckResult:
     """The check ``rubric.<name>`` of a rubric that no judge answered: skipped, with the reason. A rubric is never
     passed on a guess, and a judge that failed is no reason to fail a run."""
-    return CheckResult(rubric_id(name), Verdict.SKIPPED, reason=reason, rubric=origin, judge=judge)
+    criteria: tuple[CriterionResult, ...] = ()
+    threshold = None
+    if rubric is not None:
+        threshold = rubric.threshold
+        criteria = tuple(
+            CriterionResult(c.id, c.weight, CriterionVerdict.SKIPPED, required=c.required, reason=reason)
+            for c in rubric.criteria
+        )
+    return CheckResult(
+        rubric_id(name),
+        Verdict.SKIPPED,
+        reason=reason,
+        rubric=origin,
+        judge=judge,
+        threshold=threshold,
+        criteria=criteria,
+    )
 
 
 def fail_if_skipped(check: CheckResult) -> CheckResult:

@@ -47,6 +47,7 @@ $ mcph --help
 | [`mcph eval`](#mcph-eval) | Runs tasks with an agent and checks the sessions, or checks recorded traces. |
 | [`mcph report print`](#mcph-report-print) | Prints a run report. |
 | [`mcph report diff`](#mcph-report-diff) | Compares two run reports. |
+| [`mcph report judge`](#mcph-report-judge) | Collects pending batch judgments and finalizes a report. |
 
 ## Global options
 
@@ -253,6 +254,8 @@ Runs the tasks of the suites that `eval.suites` of `mcph.yaml` names (all of the
 | `--no-judge` | Leaves the rubrics off: they are listed as `OFF`, do not count, and no judge is asked. |
 | `--no-cache` | Asks the judge again, whatever it answered before, and keeps the new answers (in `.mcph/judge/`). |
 | `--require-scores` | Fails a rubric that was skipped (the judge failed, or nothing could be scored) instead of leaving it out. |
+| `--batch` | Use provider Batch APIs for rubric judging (50% token discount). |
+| `--batch-submit` | Submits uncached rubric judgments to provider Batch APIs, writes a partial report, and exits without waiting. |
 | `--report FILE` | Writes the results as a JSON report to this file, instead of to `.mcph/evals/<run>-<suites>.json`, where a run of the tasks writes it by default. With `--trace` nothing is written unless this is given. |
 | `--junit FILE` | Also writes the results as JUnit XML, for the test reports of CI. |
 
@@ -297,5 +300,23 @@ Compares two run reports and says which tasks stopped passing. A **regression** 
 | `0` | The reports could be compared (with `--fail-on-regression`: and there is no regression, nor a score drop). |
 | `1` | `--fail-on-regression` is given and there is a regression, or `--require-scores` is given and a rubric of `HEAD` has no score. |
 | `2` | They could not be compared: a file that is not a run report or is of a version this `mcph` does not read, a report without runs that `mcph` made, a `--cell` that neither report has, no task in a cell that both have, or a `--score-drop` that is not between `0` and `1` or has no mean score to compare. |
+
+### `mcph report judge`
+
+```
+mcph report judge [OPTIONS] FILE
+```
+
+Collects pending batch rubric judgments and finalizes the report. Polls provider Batch APIs for batches recorded in the report (submitted via `mcph eval --batch-submit`), downloads completed verdicts, populates the judge cache, scores the rubrics, and updates the report file.
+
+| Option | What it does |
+|---|---|
+| `--timeout SECONDS` | How long to wait (in seconds) for pending batches to finish (default: `3600`). |
+
+| Exit code | When |
+|---|---|
+| `0` | Batch results were collected and all checks passed. |
+| `1` | A check failed after scoring rubrics. |
+| `2` | The report could not be read, has no pending batches, or a batch failed / timed out. |
 
 See [Comparing Reports](../evals/report-diff.md).

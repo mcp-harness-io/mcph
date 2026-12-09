@@ -656,7 +656,7 @@ def test_a_suite_may_name_its_own_judge(tmp_path):
 def test_a_judge_that_is_neither_a_preset_nor_a_command_is_an_error_that_says_where(tmp_path):
     message = problem_with_judges(tmp_path, "judges: {sonnet: {model: sonnet}}\n")
 
-    assert "eval.judges.sonnet" in message and "give either a `preset` (claude or codex) or a `command`" in message
+    assert "eval.judges.sonnet" in message and "give either a `preset`" in message and "or a `command`" in message
 
 
 def test_a_key_that_a_judge_does_not_have_is_an_error(tmp_path):

@@ -10,13 +10,16 @@ eval:
   judge: haiku
 ```
 
-A judge is a `preset` (`claude`, which runs `claude -p`, or `codex`, which runs `codex exec`) or a `command` of your own, and it has these keys, and no others:
+A judge is a `preset` (`claude`, `codex`, `openai`, `anthropic`, `ollama`) or a `command` of your own, and it has these keys, and no others:
 
 | Key | Meaning |
 |---|---|
-| `preset` | `claude` or `codex`, [with no tool and no MCP server](#a-judge-has-no-tools). |
+| `preset` | `claude` or `codex` (CLI tools in a sandbox), or `openai`, `anthropic`, `ollama` (direct HTTP API or provider Batch APIs). |
 | `command` | The program and its arguments, as a list: any program that reads the prompt on its standard input and writes its answer to its standard output ([below](#a-command-as-a-judge)). Exactly one of `preset` and `command`. |
-| `model` | The model: `--model` for a preset, `{model}` in a command. Without it the program chooses. |
+| `model` | The model: `--model` for a preset, `{model}` in a command. Required for API presets. |
+| `url` | Custom endpoint base URL for API presets (defaults: OpenAI `https://api.openai.com/v1`, Anthropic `https://api.anthropic.com/v1`, Ollama `http://localhost:11434/v1`). |
+| `api_key` | Environment variable reference for API authentication, e.g. `${OPENAI_API_KEY}`. Optional for local loopback URLs (`localhost`, `127.0.0.1`). |
+| `batch` | For API presets (`openai`, `anthropic`): use provider Batch APIs for a 50% token cost discount. Default `false`. |
 | `timeout` | Seconds that one judgment may take. Default `120`. |
 | `samples` | How many times each judgment is asked. Default `1`. [Below](#samples). |
 | `concurrency` | How many judgments are asked at the same time. Default `4`. |
@@ -73,6 +76,41 @@ A `command` is any program that can read a prompt and answer it: a script that c
 - The program runs in an empty temporary directory, with your environment. Name a script of yours by its full path, or put it on the `PATH`.
 - `mcph` cannot look inside a program of yours. If it uses a model that has tools, taking them away is yours to do. A command that starts `claude` without `--strict-mcp-config`, or `codex` without `--ignore-user-config`, is an error of `mcph.yaml`, as for a runner.
 - It says nothing of what it used, so a command has no cost or tokens in the report.
+
+## Direct HTTP & Provider Batch APIs
+
+Judges configured with `preset: openai` or `preset: anthropic` make API calls directly over HTTP:
+
+- **Direct mode (`batch: false`):** Runs concurrent single-turn requests against `/v1/chat/completions` (OpenAI/Ollama) or `/v1/messages` (Anthropic) using native structured output schemas.
+- **Batch mode (`batch: true` or `--batch`):** Submits uncached judgments to the provider's Batch API (`/v1/batches` or `/v1/messages/batches`). Batch requests receive a **50% token cost discount** and dedicated batch rate limits.
+
+### Two-phase decoupled workflow
+
+For large evaluation matrices or headless CI pipelines, evaluations can be submitted in one step and collected later:
+
+1. **Submit:** `mcph eval --batch-submit` runs task suites against servers, submits the judgments to the provider Batch API, writes a partial report containing the batch ID, and exits immediately.
+2. **Collect:** `mcph report judge .mcph/evals/<report>.json` polls the provider until the batch finishes, downloads the verdicts into `.mcph/judge/`, scores the criteria, and finalizes the report.
+
+## Local Judges (Ollama & LiteLLM)
+
+Local models and internal proxies can be used without external API costs:
+
+```yaml
+agents:
+  # Local Ollama running llama3.2 on default port 11434
+  ollama-judge:
+    preset: ollama
+    model: llama3.2
+
+  # Corporate LiteLLM or vLLM proxy
+  proxy-judge:
+    preset: openai
+    url: http://litellm.internal:4000/v1
+    api_key: ${LITELLM_API_KEY}
+    model: claude-3-5-sonnet
+```
+
+No API key is required when `url` points to a local loopback interface (`localhost`, `127.0.0.1`).
 
 ## Samples
 

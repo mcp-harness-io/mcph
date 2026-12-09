@@ -299,6 +299,69 @@ def test_a_rubric_of_the_base_that_was_skipped_is_no_matter_when_scores_are_requ
     assert diff(base, head, "--require-scores").exit_code == 0
 
 
+# --- mcph report judge -------------------------------------------------------------------------------------------------------
+
+
+def test_report_judge_with_no_batches_fails_with_exit_code_2(tmp_path):
+    report_path = tmp_path / "report.json"
+    report_path.write_text(format_run_report(report_of(runs([True]))), encoding="utf-8")
+
+    out = runner.invoke(app, ["report", "judge", str(report_path)])
+
+    assert out.exit_code == 2
+    assert "has no submitted batches to judge" in out.output
+
+
+def test_report_judge_collects_results_and_updates_report(tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+    from mcph.eval.json_report import BatchEntry, build_run_report
+    from mcph.eval import TraceResult, CheckResult, Verdict
+    from mcph.eval.suite import CheckSettings
+
+    batch_report_path = tmp_path / "batch-report.json"
+    batch_entry = BatchEntry(
+        id="msgbatch_test123",
+        provider="anthropic",
+        judge="sonnet-batch",
+        model="claude-3-5-sonnet",
+        status="submitted",
+        asks_count=1,
+    )
+    result = TraceResult(
+        path=str(tmp_path / "trace.jsonl"),
+        session_id="s1",
+        started=datetime.now(UTC),
+        duration_ms=100.0,
+        task="cancel",
+        settings=CheckSettings(),
+        checks=(CheckResult("session_complete", Verdict.PASS),),
+    )
+    report = build_run_report([result], batches=[batch_entry])
+    batch_report_path.write_text(format_run_report(report), encoding="utf-8")
+
+    async def mock_collect(rep, cache_dir, timeout=3600.0, progress=lambda msg: None):
+        updated_batch = BatchEntry(
+            id=batch_entry.id,
+            provider=batch_entry.provider,
+            judge=batch_entry.judge,
+            model=batch_entry.model,
+            status="completed",
+            asks_count=batch_entry.asks_count,
+        )
+        return build_run_report([result], batches=[updated_batch])
+
+    monkeypatch.setattr("mcph.cli.collect_batch_report", mock_collect)
+
+    out = runner.invoke(app, ["report", "judge", str(batch_report_path)])
+
+    assert out.exit_code == 0
+    assert "updated report written to" in out.output
+    # Check that file was updated on disk
+    updated_disk = json.loads(batch_report_path.read_text(encoding="utf-8"))
+    assert updated_disk["batches"][0]["status"] == "completed"
+
+
+
 # --- the help ------------------------------------------------------------------------------------------------------------------------
 
 

@@ -4,6 +4,7 @@ The judge is a function (``FakeBackend``): what the phase does with its answers 
 """
 
 import asyncio
+import json
 import re
 from pathlib import Path
 
@@ -653,3 +654,95 @@ def test_the_answers_are_kept_where_the_caller_says_and_nowhere_else(tmp_path):
     assert len(list(cache_dir.rglob("*.json"))) == 1
     assert JudgeCache(cache_dir).directory == Path(cache_dir)
     assert not (tmp_path / ".mcph" / "judge").exists()
+
+
+# --- Batch submit and collect tests ------------------------------------------------------------------------------------------
+
+
+def test_submit_batch_runs_creates_batch_entry_and_unjudged_results(tmp_path, monkeypatch):
+    from mcph.eval.judging import submit_batch_runs
+
+    async def mock_submit(asks, model, url, api_key, timeout, transport=None):
+        return "msgbatch_abc123"
+
+    monkeypatch.setattr("mcph.eval.judging.anthropic_batch_submit", mock_submit)
+
+    anthropic_judge = Chosen("ant", Judge(preset="anthropic", model="claude-3-5-sonnet", api_key="${ANTHROPIC_KEY}"))
+    monkeypatch.setenv("ANTHROPIC_KEY", "secret")
+
+    to_judge = item(tmp_path, chosen=anthropic_judge)
+    results, batches = asyncio.run(submit_batch_runs([to_judge], tmp_path / "cache"))
+
+    assert len(batches) == 1
+    assert batches[0].id == "msgbatch_abc123"
+    assert batches[0].provider == "anthropic"
+    assert batches[0].asks_count == 1
+
+    check = results[0]["order-handling"]
+    assert check.verdict is Verdict.SKIPPED
+    assert "submitted in batch msgbatch_abc123" in (check.reason or "")
+
+
+def test_submit_batch_runs_refuses_non_batch_judges(tmp_path):
+    from mcph.eval.judging import submit_batch_runs
+
+    cli_judge = Chosen("cli", Judge(preset="claude"))
+    with pytest.raises(EvalError) as exc:
+        asyncio.run(submit_batch_runs([item(tmp_path, chosen=cli_judge)], tmp_path / "cache"))
+    assert "--batch-submit requires a provider batch judge" in str(exc.value)
+
+
+def test_collect_batch_report_polls_and_rescores(tmp_path, monkeypatch):
+    from mcph.eval.judging import collect_batch_report, submit_batch_runs
+    from mcph.eval.json_report import build_run_report
+    from mcph.eval.http_judge import BatchStatus
+    from mcph.eval.run import check_subject
+    from mcph.eval.suite import CheckSettings
+
+    async def mock_poll(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="ended", total=1, completed=1)
+
+    async def mock_results(batch_id, model, url, api_key, timeout, transport=None):
+        answer = answer_text(["states_outcome", "grounded", "reads_before_writes"])
+        return {
+            list(asks_submitted.keys())[0]: Reply(list(asks_submitted.keys())[0], text=answer, model=model, tokens_out=50, cost_usd=0.001)
+        }
+
+    asks_submitted = {}
+    async def track_submit(asks, model, url, api_key, timeout, transport=None):
+        for ask in asks:
+            asks_submitted[ask.key] = ask
+        return "msgbatch_abc123"
+
+    monkeypatch.setattr("mcph.eval.judging.anthropic_batch_submit", track_submit)
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_poll", mock_poll)
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_results", mock_results)
+    monkeypatch.setenv("ANTHROPIC_KEY", "secret")
+
+    anthropic_judge = Chosen("ant", Judge(preset="anthropic", model="claude-3-5-sonnet", api_key="${ANTHROPIC_KEY}"))
+    to_judge = item(tmp_path, chosen=anthropic_judge)
+
+    # 1. Submit batch
+    cache_dir = tmp_path / "cache"
+    partial_checks, batches = asyncio.run(submit_batch_runs([to_judge], cache_dir))
+
+    # Build report
+    trace_res = check_subject(
+        str(tmp_path / "trace.jsonl"),
+        to_judge.subject,
+        CheckSettings(),
+        TASK,
+        suite="orders",
+        rubrics=to_judge.rubrics,
+        scored=partial_checks[0],
+    )
+    report = build_run_report([trace_res], batches=batches)
+    assert report.batches is not None and report.batches[0].status == "submitted"
+
+    # 2. Collect batch
+    updated_report = asyncio.run(collect_batch_report(report, cache_dir, timeout=10.0))
+    assert updated_report.batches is not None and updated_report.batches[0].status == "completed"
+    check = updated_report.results[0].checks[-1]
+    assert check.id == "rubric.order-handling"
+    assert check.verdict is Verdict.PASS
+

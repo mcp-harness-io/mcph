@@ -33,7 +33,8 @@ from mcph.eval.codex import CodexOutput, codex_command, toml_value
 from mcph.eval.config import GATEWAY, SuiteConfig
 from mcph.eval.judge_backend import check_installed
 from mcph.eval.judge_cache import CACHE_DIR
-from mcph.eval.judging import Chosen, ToJudge, choose_judge, judge_runs
+from mcph.eval.judging import Chosen, ToJudge, choose_judge, judge_runs, submit_batch_runs
+from mcph.eval.json_report import BatchEntry
 from mcph.eval.outcome import Repetition
 from mcph.eval.packs import pack_rubrics
 from mcph.eval.record import RunRecord
@@ -142,6 +143,9 @@ class Plan:
     """Whether the answers of the judges that were kept are used (``--no-cache`` asks again)."""
     run_id: str = field(default_factory=new_session_id, compare=False)
     """The id of this run: the traces of its runs start with it, and so does the name of its report."""
+    batch_submit: bool = False
+    """Submit uncached rubric judgments to provider Batch APIs and exit without waiting."""
+    submitted_batches: list[BatchEntry] = field(default_factory=list, hash=False, compare=False)
 
     def describe(self) -> str:
         """What is about to happen, in a line, and what the runs of ``claude`` can cost at most."""
@@ -190,6 +194,8 @@ def plan_run(
     no_judge: bool = False,
     judge: str | None = None,
     use_cache: bool = True,
+    batch: bool = False,
+    batch_submit: bool = False,
 ) -> Plan:
     """The runs for every task of ``suites`` (or the one named) in every cell of the matrix of each.
 
@@ -226,6 +232,12 @@ def plan_run(
         (suite.name, task.id): suite.suite.rubrics_of(task, packs) for suite, _, _ in planned for task in tasks_of[suite.name]
     }
     judges = {} if no_judge else _judges_of(config, planned, tasks_of, judge)
+    if batch:
+        # Override judge.batch = True for API judges
+        judges = {
+            name: Chosen(chosen.name, chosen.judge.model_copy(update={"batch": True}) if chosen.judge.preset in ("openai", "anthropic") else chosen.judge)
+            for name, chosen in judges.items()
+        }
     cells_to_run = [cell for suite, cells, _ in planned if tasks_of[suite.name] for cell in cells]
     commands = {cell: _command_of(cell) for cell in cells_to_run}
     needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
@@ -239,7 +251,7 @@ def plan_run(
                     Run(cell, suite, task, commands[cell], Repetition(index, times, required), rubrics_of[(suite.name, task.id)])
                     for index in range(1, times + 1)
                 ]
-    return Plan(tuple(runs), needed, no_judge, judges, use_cache)
+    return Plan(tuple(runs), needed, no_judge, judges, use_cache, batch_submit=batch_submit)
 
 
 def _judges_of(
@@ -365,7 +377,11 @@ def run_plan(
     return asyncio.run(_run_all(config, plan, progress))
 
 
-async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) -> list[TraceResult]:
+async def _run_all(
+    config: Config,
+    plan: Plan,
+    progress: Callable[[str], None],
+) -> list[TraceResult]:
     run_id = plan.run_id
     held = []
     for number, run in enumerate(plan.runs, start=1):
@@ -378,7 +394,11 @@ async def _run_all(config: Config, plan: Plan, progress: Callable[[str], None]) 
         assert record is not None
         progress(f"{label}: done in {record.duration_ms / 1000:.1f} s" + (f" ({record.problem})" if record.problem else ""))
         held.append(made)
-    scored = await _judge(config, plan, held, progress)
+    if plan.batch_submit:
+        scored, batches = await _submit_batches(config, plan, held, progress)
+        plan.submitted_batches.extend(batches)
+    else:
+        scored = await _judge(config, plan, held, progress)
     return [_checked(made, plan.no_judge, answers) for made, answers in zip(held, scored, strict=True)]
 
 
@@ -418,6 +438,26 @@ async def _judge(config: Config, plan: Plan, held: Sequence[_Held], progress: Ca
         for (index, _), checks in zip(asked, answers, strict=True):
             scored[index] = checks
     return scored
+
+
+async def _submit_batches(
+    config: Config, plan: Plan, held: Sequence[_Held], progress: Callable[[str], None]
+) -> tuple[list[dict[str, CheckResult]], list[BatchEntry]]:
+    """Submit uncached rubric judgments as provider batches and return partial check results and batch entries."""
+    scored: list[dict[str, CheckResult]] = [{} for _ in held]
+    asked = [
+        (index, ToJudge(made.subject, made.run.task, made.run.rubrics, plan.judges[made.run.suite.name], _label(made.run)))
+        for index, made in enumerate(held)
+        if made.run.task.rubrics and not plan.no_judge
+    ]
+    batches: list[BatchEntry] = []
+    if asked:
+        answers, batches = await submit_batch_runs(
+            [item for _, item in asked], config.base_dir / CACHE_DIR, use_cache=plan.use_cache, progress=progress
+        )
+        for (index, _), checks in zip(asked, answers, strict=True):
+            scored[index] = checks
+    return scored, batches
 
 
 @dataclass(frozen=True)
