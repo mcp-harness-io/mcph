@@ -209,21 +209,24 @@ async def _open_sessions(
             raise GatewayError(f"the server {backend.name!r}: {_reason(exc)}") from exc
         connected.append(client)
 
+    async def _close_connected() -> None:
+        with anyio.CancelScope(shield=True):
+            async with anyio.create_task_group() as tasks:
+                for client in connected:
+                    tasks.start_soon(client.__aexit__, None, None, None)
+
     try:
         async with anyio.create_task_group() as tasks:
             for backend, client in pairs:
                 tasks.start_soon(connect, backend, client)
     except BaseException as error:  # a server that cannot be reached, or a signal: close what is open
-        with anyio.CancelScope(shield=True):
-            for client in connected:
-                await client.__aexit__(None, None, None)
+        await _close_connected()
         if isinstance(error, BaseExceptionGroup):
             failures = [e for e in error.exceptions if isinstance(e, GatewayError)]
             if failures:
                 raise GatewayError("; ".join(str(failure) for failure in failures)) from None
         raise
-    for client in connected:
-        stack.push_async_callback(client.__aexit__, None, None, None)
+    stack.push_async_callback(_close_connected)
 
 
 async def _count_tools(
@@ -322,15 +325,6 @@ def said_by_mcph(log: Callable[[str], None]) -> Iterator[None]:
 # --- over stdio ---------------------------------------------------------------------------------------------------
 
 
-async def _cancel_on_a_signal(scope: anyio.CancelScope, codes: list[int]) -> None:
-    """Wait for the first signal; cancel ``scope`` and note the exit code for it (``128 + N``)."""
-    with anyio.open_signal_receiver(*_SIGNALS) as signals:
-        async for number in signals:
-            codes.append(128 + number)
-            scope.cancel()
-            return
-
-
 def _frame_of(item: SessionMessage | Exception) -> str:
     """The text of what the client sent, for the trace: the message, or the line that was not one."""
     return text_of(item.message) if isinstance(item, SessionMessage) else getattr(item, "text", "(not a JSON-RPC message)")
@@ -354,7 +348,6 @@ async def serve_stdio(
     relay uses, whose threads never hold the process, and FastMCP's server loop runs on them.
     """
     context = _server_part().context
-    codes: list[int] = []
     token = context.set_transport("stdio")
     try:
         async with gateway._lifespan_manager(), ClientEnd(client_in, client_out) as (messages, out):
@@ -377,7 +370,6 @@ async def serve_stdio(
             async with anyio.create_task_group() as tasks:
                 tasks.start_soon(client_to_server)
                 tasks.start_soon(server_to_client)
-                tasks.start_soon(_cancel_on_a_signal, tasks.cancel_scope, codes)
                 try:
                     await gateway._mcp_server.run(
                         server_reads, server_writes, gateway._mcp_server.create_initialization_options()
@@ -386,35 +378,7 @@ async def serve_stdio(
                     tasks.cancel_scope.cancel()
     finally:
         context.reset_transport(token)
-    return codes[0] if codes else 0
-
-
-async def _open_unless_signalled(
-    stack: AsyncExitStack,
-    backends: Sequence[Backend],
-    recorder: Recorder | None,
-    namespace_tools: bool,
-    timeout: float,
-    log: Callable[[str], None],
-) -> tuple[FastMCP | None, int]:
-    """Open the gateway; a signal while the servers are still starting stops that.
-
-    Returns the gateway, or ``None`` and the exit code if a signal came first (the servers that
-    were up are closed by then). Starting can take a while (a server that is downloaded first),
-    and the process must not be gone before the trace is ended and the servers are stopped.
-    """
-    codes: list[int] = []
-    gateway = None
-    try:
-        async with anyio.create_task_group() as tasks:
-            tasks.start_soon(_cancel_on_a_signal, tasks.cancel_scope, codes)
-            gateway = await open_gateway(
-                stack, backends, recorder, namespace_tools=namespace_tools, timeout=timeout, log=log
-            )
-            tasks.cancel_scope.cancel()  # the watcher of the signals
-    except BaseExceptionGroup as group:
-        raise group.exceptions[0] from None  # the error of the body (the watcher has none), unwrapped
-    return gateway, codes[0] if codes else 0
+    return 0
 
 
 async def _run_stdio(
@@ -426,14 +390,37 @@ async def _run_stdio(
     client_in: int,
     client_out: int,
 ) -> int:
+    code = 0
     with said_by_mcph(log):
-        async with AsyncExitStack() as stack:
-            gateway, code = await _open_unless_signalled(
-                stack, backends, recorder, namespace_tools, timeout, log
-            )
-            if gateway is None:
-                return code
-            return await serve_stdio(gateway, client_in=client_in, client_out=client_out, recorder=recorder)
+        with anyio.open_signal_receiver(*_SIGNALS) as signals:
+            async def watch_signals(scope: anyio.CancelScope) -> None:
+                nonlocal code
+                async for number in signals:
+                    code = 128 + number
+                    scope.cancel()
+                    return
+
+            async with AsyncExitStack() as stack:
+                with anyio.CancelScope() as main_scope:
+                    try:
+                        async with anyio.create_task_group() as tg:
+                            tg.start_soon(watch_signals, main_scope)
+                            gateway = await open_gateway(
+                                stack, backends, recorder, namespace_tools=namespace_tools, timeout=timeout, log=log
+                            )
+                            if code != 0:
+                                tg.cancel_scope.cancel()
+                                return code
+                            serve_code = await serve_stdio(gateway, client_in=client_in, client_out=client_out, recorder=recorder)
+                            if code == 0:
+                                code = serve_code
+                            tg.cancel_scope.cancel()
+                    except BaseExceptionGroup as group:
+                        for exc in group.exceptions:
+                            if isinstance(exc, GatewayError):
+                                raise exc from None
+                        raise group.exceptions[0] from None
+    return code
 
 
 def run_stdio(

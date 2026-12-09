@@ -257,6 +257,20 @@ def test_the_trace_is_ended_even_when_the_gateway_breaks(config, http_upstream, 
     assert is_complete(read_trace(trace.path))
 
 
+def test_the_trace_is_ended_when_gateway_finishes_with_a_signal(config, http_upstream, trace, monkeypatch):
+    def signaled(backends, recorder, **options):
+        recorder.frame("client_to_server", '{"jsonrpc":"2.0","id":1,"method":"ping"}', server="orders")
+        return 128 + 15  # SIGTERM exit code
+
+    monkeypatch.setattr(gateway, "run_stdio", signaled)
+
+    code = plan_for_gateway(config).start(trace)
+
+    assert code == 143
+    events = read_trace(trace.path)
+    assert is_complete(events)
+
+
 # --- running it on a URL ----------------------------------------------------------------------------------
 
 
