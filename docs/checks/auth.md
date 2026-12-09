@@ -73,7 +73,7 @@ The other rules are skipped because they need that metadata.
 
 ## Signing in
 
-A server that uses OAuth has `auth: {type: oauth}` in `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md#oauth-sign-in)), and you sign in once with `mcph server auth login`. To try it on your machine, use the `oauth-server` example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying `mcph` and nothing else:
+A server that uses OAuth has `auth: {type: oauth}` in `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md#oauth-and-client_credentials)), and you sign in once with `mcph server auth login`. To try it on your machine, use the `oauth-server` example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying `mcph` and nothing else:
 
 ```bash
 pip install "mcph[gateway]"       # the example uses the server part of FastMCP
