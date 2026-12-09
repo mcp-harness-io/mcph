@@ -577,6 +577,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ide-autocompletion-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IDE autocompletion &amp; validation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mcph-init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -661,10 +672,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#oauth-sign-in" class="md-nav__link">
+  <a href="#oauth-and-client_credentials" class="md-nav__link">
     <span class="md-ellipsis">
       
-        oauth sign-in
+        oauth and client_credentials
       
     </span>
   </a>
@@ -1778,6 +1789,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#ide-autocompletion-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IDE autocompletion &amp; validation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mcph-init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1862,10 +1884,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#oauth-sign-in" class="md-nav__link">
+  <a href="#oauth-and-client_credentials" class="md-nav__link">
     <span class="md-ellipsis">
       
-        oauth sign-in
+        oauth and client_credentials
       
     </span>
   </a>
@@ -1926,7 +1948,8 @@
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>-c<span class="w"> </span>other.yaml<span class="w"> </span>doctor<span class="w"> </span>run
 </code></pre></div>
 <p><code>stdio</code> servers run from the directory that holds the file, wherever you run <code>mcph</code> from. <code>mcph.yaml</code> is checked as a whole before anything runs, and a key that <code>mcph</code> does not know is an error, so a typo is reported instead of ignored:</p>
-<div class="highlight"><span class="filename">examples/orders-server/invalid-typo.yaml (invalid)</span><pre><span></span><code><span class="nt">servers</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-server/invalid-typo.yaml (invalid)</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">servers</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
 <span class="w">    </span><span class="nt">transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stdio</span>
 <span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python</span>
@@ -1938,7 +1961,8 @@
 <span class="go">  servers[0].env_files: Extra inputs are not permitted</span>
 </code></pre></div>
 <p>Every problem is listed at once, with the place it was found, and the exit code is <code>2</code>. This file has several:</p>
-<div class="highlight"><span class="filename">examples/orders-server/invalid-many.yaml (invalid)</span><pre><span></span><code><span class="nt">servers</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-server/invalid-many.yaml (invalid)</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">servers</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">a</span><span class="p p-Indicator">,</span><span class="nt"> transport</span><span class="p">:</span><span class="w"> </span><span class="nv">http</span><span class="p p-Indicator">,</span><span class="nt"> url</span><span class="p">:</span><span class="w"> </span><span class="s">"http://localhost:1/mcp"</span><span class="p p-Indicator">,</span><span class="nt"> auth</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">bearer</span><span class="p p-Indicator">,</span><span class="nt"> token_env</span><span class="p">:</span><span class="w"> </span><span class="nv">DOCS_TOKEN</span><span class="p p-Indicator">}}</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">b</span><span class="p p-Indicator">,</span><span class="nt"> transport</span><span class="p">:</span><span class="w"> </span><span class="nv">http</span><span class="p p-Indicator">,</span><span class="nt"> url</span><span class="p">:</span><span class="w"> </span><span class="s">"http://localhost:1/mcp"</span><span class="p p-Indicator">,</span><span class="nt"> auth</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">bearer</span><span class="p p-Indicator">,</span><span class="nt"> token</span><span class="p">:</span><span class="w"> </span><span class="nv">abc123</span><span class="p p-Indicator">}}</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">c</span><span class="p p-Indicator">,</span><span class="nt"> transport</span><span class="p">:</span><span class="w"> </span><span class="nv">http</span><span class="p p-Indicator">,</span><span class="nt"> url</span><span class="p">:</span><span class="w"> </span><span class="s">"http://localhost:1/mcp"</span><span class="p p-Indicator">,</span><span class="nt"> env_file</span><span class="p">:</span><span class="w"> </span><span class="nv">.env</span><span class="p p-Indicator">}</span>
@@ -1953,6 +1977,11 @@
 <span class="go">  servers[3].transport: Input should be 'stdio' or 'http'. 'http' is Streamable HTTP; the old HTTP+SSE transport is not supported</span>
 <span class="go">  servers[4].command: Field required</span>
 </code></pre></div>
+<h2 id="ide-autocompletion-validation">IDE autocompletion &amp; validation<a class="headerlink" href="#ide-autocompletion-validation" title="Permanent link">&para;</a></h2>
+<p>You can enable autocompletion, type hints, hover descriptions, and schema validation in VS Code (with the YAML extension), JetBrains (PyCharm, IntelliJ), Neovim, and any editor supporting the YAML language server by adding the schema header at the top of <code>mcph.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+</code></pre></div>
+<p>The schema is hosted on the documentation site and updated with every release.</p>
 <h2 id="mcph-init"><code>mcph init</code><a class="headerlink" href="#mcph-init" title="Permanent link">&para;</a></h2>
 <p><code>mcph init</code> writes a starter file, and never overwrites an existing one:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>init<span class="w"> </span>--server-cmd<span class="w"> </span><span class="s2">"python src/server.py"</span>
@@ -2160,7 +2189,7 @@
 </tr>
 <tr>
 <td><code>auth</code></td>
-<td>How to authenticate, if the server needs it: <code>bearer</code> or <code>oauth</code>. Below.</td>
+<td>How to authenticate, if the server needs it: <code>bearer</code>, <code>oauth</code>, or <code>client_credentials</code>. Below.</td>
 </tr>
 </tbody>
 </table>
@@ -2258,11 +2287,14 @@
 <p class="admonition-title">Note</p>
 <p>Before 0.3.0 the token was written as <code>token_env: DOCS_TOKEN</code>. That is now an error that says what to write instead (<code>token: ${DOCS_TOKEN}</code>).</p>
 </div>
-<h3 id="oauth-sign-in"><code>oauth</code> sign-in<a class="headerlink" href="#oauth-sign-in" title="Permanent link">&para;</a></h3>
+<h3 id="oauth-and-client_credentials"><code>oauth</code> and <code>client_credentials</code><a class="headerlink" href="#oauth-and-client_credentials" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nt">auth</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oauth</span>
+<span class="w">  </span><span class="c1"># client_id: ${BILLING_CLIENT_ID}          # optional: for M2M client_credentials</span>
+<span class="w">  </span><span class="c1"># client_secret: ${BILLING_CLIENT_SECRET}  # optional: for M2M client_credentials</span>
+<span class="w">  </span><span class="c1"># token_endpoint: https://auth.corp/token  # optional override</span>
 </code></pre></div>
-<p>An OAuth server asks you to sign in. You do it once, with <code>mcph server auth login SERVER</code>, which opens your browser and keeps the token in a file that only you can read. The other commands use the stored token, and renew it with the refresh token when the server issued one.</p>
+<p>For browser-based OAuth (when <code>client_secret</code> is omitted), <code>mcph server auth login SERVER</code> opens your browser to sign in once. For headless CI and automated pipelines (or with <code>type: client_credentials</code>), <code>mcph</code> uses the client credentials to acquire and refresh access tokens automatically without opening a browser.</p>
 <table>
 <thead>
 <tr>
@@ -2272,8 +2304,20 @@
 </thead>
 <tbody>
 <tr>
+<td><code>client_id</code></td>
+<td>Optional client identifier (e.g. <code>${CLIENT_ID}</code> or literal name).</td>
+</tr>
+<tr>
+<td><code>client_secret</code></td>
+<td>Optional client secret reference (<code>${CLIENT_SECRET}</code>). Enables headless M2M <code>client_credentials</code> token acquisition.</td>
+</tr>
+<tr>
+<td><code>token_endpoint</code></td>
+<td>Optional token endpoint URL override (auto-discovered from authorization server metadata if omitted).</td>
+</tr>
+<tr>
 <td><code>scopes</code></td>
-<td>Optional list of scopes (words without spaces). With the MCP SDK that <code>mcph</code> uses today the scope of a sign-in is chosen from what the server announces, so this list does not change what is asked for; changing it only makes <code>mcph</code> forget the stored login.</td>
+<td>Optional list of scopes (words without spaces).</td>
 </tr>
 <tr>
 <td><code>ignore_issuer_trailing_slash</code></td>
@@ -2281,7 +2325,6 @@
 </tr>
 </tbody>
 </table>
-<p>For CI, where nobody can sign in through a browser, use a <code>bearer</code> token from an environment variable instead.</p>
 <h2 id="eval"><code>eval</code><a class="headerlink" href="#eval" title="Permanent link">&para;</a></h2>
 <p><code>eval</code> is the section of <code>mcph eval</code>. Its keys are described on <a href="../../evals/repeats/">Repeats &amp; Matrix</a> (the suites), <a href="../../evals/runners/">Eval Runners</a> and <a href="../../evals/judges/">Judges</a>; this is the shape:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">eval</span><span class="p">:</span>

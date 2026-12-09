@@ -1803,7 +1803,8 @@
 <span class="c1"># ... the three tools, as before</span>
 </code></pre></div>
 <p>This project gives the server no variable. It is <code>no-env.yaml</code> of the example (the example's own <code>mcph.yaml</code> passes the key on), and the commands on this page name the file they use with <code>-c</code>:</p>
-<div class="highlight"><span class="filename">examples/orders-with-key/no-env.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-with-key/no-env.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
@@ -1834,7 +1835,8 @@
 <p><code>mcph</code> passes a variable on in two ways, and you can use both.</p>
 <h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
 <p>Name the variable in an <code>env</code> value (<code>env.yaml</code> of the example; its <code>mcph.yaml</code> has only the <code>API_KEY</code> line):</p>
-<div class="highlight"><span class="filename">examples/orders-with-key/env.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-with-key/env.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
@@ -1874,7 +1876,8 @@
 <p>Values are never printed, only the names of variables and files. In YAML's <code>{...}</code> style, put the value in quotes: <code>env: {API_KEY: "${API_KEY}"}</code>.</p>
 <h2 id="dotenv-files">Dotenv files<a class="headerlink" href="#dotenv-files" title="Permanent link">&para;</a></h2>
 <p>For the variables you do not want in <code>mcph.yaml</code>, or in your shell, point the server at a dotenv file:</p>
-<div class="highlight"><span class="filename">examples/orders-with-key/dotenv.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-with-key/dotenv.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
@@ -1907,7 +1910,8 @@
 <p><code>mcph</code> follows the rules of Docker Compose.</p>
 <p><strong>For <code>${NAME}</code>, the environment wins over the files.</strong> <code>mcph</code> looks for the variable in the environment it runs in first, and only if that does not have it in the <code>env_file</code> files of the server. A key that you export beats the one in <code>.env</code>, so a stale <code>.env</code> cannot hide a new value.</p>
 <p>With this <code>mcph.yaml</code>, and a <code>.env</code> that holds the wrong key, <code>API_KEY=wrong</code>:</p>
-<div class="highlight"><span class="filename">examples/orders-with-key/precedence.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-with-key/precedence.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
@@ -1950,7 +1954,8 @@
 <span class="go">1 of 1 server failed.</span>
 </code></pre></div>
 <p><strong>For a <code>stdio</code> server, the <code>env</code> entries win over the variables of the files</strong>, as <code>environment:</code> wins over <code>env_file:</code> in Compose. A later file wins over an earlier one. A variable of a file that <code>env</code> does not name is passed on as it is. So with the same <code>.env</code> (<code>API_KEY=wrong</code>), a plain value in <code>env</code> settles it:</p>
-<div class="highlight"><span class="filename">examples/orders-with-key/precedence-env.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-with-key/precedence-env.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
@@ -1974,7 +1979,8 @@
 <p>From the lowest precedence to the highest, a <code>stdio</code> server gets: the minimal environment, the variables of the <code>env_file</code> files (a later file over an earlier one), then the <code>env</code> entries.</p>
 <h2 id="bearer-tokens">Bearer tokens<a class="headerlink" href="#bearer-tokens" title="Permanent link">&para;</a></h2>
 <p>An <code>http</code> server has no process to give variables to. Its bearer token is a variable too, and <code>${DOCS_TOKEN}</code> in <code>token</code> is looked up the same way: in the environment first, then in the server's own <code>env_file</code>:</p>
-<div class="highlight"><span class="filename">examples/docs-server/env-file.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/docs-server/env-file.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>

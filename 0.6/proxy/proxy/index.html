@@ -2002,7 +2002,8 @@
 <span class="go">could not talk to the server: Connection closed</span>
 </code></pre></div>
 <p>(The last line is the demo client's: its server closed the connection.) Give the entry an <code>env_file</code> with the variable, and the client needs nothing in its own <code>env</code> setting:</p>
-<div class="highlight"><span class="filename">examples/docs-server/env-file.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/docs-server/env-file.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>

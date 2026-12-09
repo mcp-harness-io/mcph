@@ -1784,7 +1784,8 @@
 <p><code>mcph</code> ships one pack, <code>builtin:core</code>, and you can write your own (see <a href="../authoring/">Authoring Packs</a>). This page is about using them: naming them in <code>mcph.yaml</code>, seeing what they hold, and running them. It uses <a href="https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack"><code>examples/acme-pack</code></a>, a project with a pack of its own, <code>acme</code>, next to <code>builtin:core</code>. <strong>Every output on the page is a file of that folder</strong>, recorded by its <code>record.sh</code> (no model is called: it reads the packs and starts the example server).</p>
 <h2 id="naming-the-packs">Naming the packs<a class="headerlink" href="#naming-the-packs" title="Permanent link">&para;</a></h2>
 <p>The packs go under <code>extends</code> in <code>mcph.yaml</code>:</p>
-<div class="highlight"><span class="filename">examples/acme-pack/mcph.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/acme-pack/mcph.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span><span class="w">      </span><span class="c1"># the rules and the rubric that ship with mcph</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./packs/acme</span><span class="w">      </span><span class="c1"># a pack of our own, relative to the directory of this file</span>
 

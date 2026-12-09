@@ -832,10 +832,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ci" class="md-nav__link">
+  <a href="#machine-to-machine-m2m-ci" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CI
+        Machine-to-Machine (M2M) &amp; CI
       
     </span>
   </a>
@@ -1795,10 +1795,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ci" class="md-nav__link">
+  <a href="#machine-to-machine-m2m-ci" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CI
+        Machine-to-Machine (M2M) &amp; CI
       
     </span>
   </a>
@@ -1987,7 +1987,7 @@
 </code></pre></div>
 <p>The other rules are skipped because they need that metadata.</p>
 <h2 id="signing-in">Signing in<a class="headerlink" href="#signing-in" title="Permanent link">&para;</a></h2>
-<p>A server that uses OAuth has <code>auth: {type: oauth}</code> in <code>mcph.yaml</code> (see <a href="../../getting-started/configuration/#oauth-sign-in">Configuration &amp; Auth</a>), and you sign in once with <code>mcph server auth login</code>. To try it on your machine, use the <code>oauth-server</code> example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying <code>mcph</code> and nothing else:</p>
+<p>A server that uses OAuth has <code>auth: {type: oauth}</code> in <code>mcph.yaml</code> (see <a href="../../getting-started/configuration/#oauth-and-client_credentials">Configuration &amp; Auth</a>), and you sign in once with <code>mcph server auth login</code>. To try it on your machine, use the <code>oauth-server</code> example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying <code>mcph</code> and nothing else:</p>
 <div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"mcph[gateway]"</span><span class="w">       </span><span class="c1"># the example uses the server part of FastMCP</span>
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/mcp-harness-io/mcph
 <span class="nb">cd</span><span class="w"> </span>mcph/examples/oauth-server
@@ -2063,7 +2063,8 @@ python<span class="w"> </span>server.py<span class="w"> </span><span class="p">&
         <span class="n">app</span> <span class="o">=</span> <span class="n">IssuerWithoutSlash</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
     <span class="n">uvicorn</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="s2">"127.0.0.1"</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="n">PORT</span><span class="p">,</span> <span class="n">log_level</span><span class="o">=</span><span class="s2">"warning"</span><span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><span class="filename">examples/oauth-server/mcph.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/oauth-server/mcph.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
@@ -2153,8 +2154,21 @@ python<span class="w"> </span>server.py<span class="w"> </span><span class="p">&
 <p>So a changed URL or changed <code>scopes</code> is a new login, and the old one stays where it was until you log out. A refresh token stays valid much longer than an access token, so that directory deserves the care you give your other credentials.</p>
 <h3 id="scopes"><code>scopes</code><a class="headerlink" href="#scopes" title="Permanent link">&para;</a></h3>
 <p><code>scopes</code> is accepted, but with the MCP SDK that <code>mcph</code> uses today it does not change what a sign-in asks for: the SDK takes the scope from what the server announces (its <code>WWW-Authenticate</code> header, then its protected resource metadata, then the authorization server's metadata). With the example, which announces <code>api.read</code> and <code>api.write</code>, the sign-in asked for both whether <code>scopes</code> was left out, <code>[api.read]</code> or <code>[api.write]</code>. Changing <code>scopes</code> does make <code>mcph</code> forget the stored login, as the folder name above says.</p>
-<h3 id="ci">CI<a class="headerlink" href="#ci" title="Permanent link">&para;</a></h3>
-<p>Nobody can sign in through a browser in a CI job. Use a <a href="../../getting-started/configuration/#bearer-token"><code>bearer</code> token</a> from an environment variable, for a server that accepts one.</p>
+<h3 id="machine-to-machine-m2m-ci">Machine-to-Machine (M2M) &amp; CI<a class="headerlink" href="#machine-to-machine-m2m-ci" title="Permanent link">&para;</a></h3>
+<p>Nobody can sign in through a browser in an automated CI job. For non-interactive machine-to-machine authentication against OAuth 2.1 servers, configure <code>client_id</code> and <code>client_secret</code> (either with <code>type: client_credentials</code> or under <code>type: oauth</code>):</p>
+<div class="highlight"><pre><span></span><code><span class="nt">servers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">billing</span>
+<span class="w">    </span><span class="nt">transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http</span>
+<span class="w">    </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://billing.internal.corp/mcp</span>
+<span class="w">    </span><span class="nt">auth</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">client_credentials</span>
+<span class="w">      </span><span class="nt">client_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${BILLING_CLIENT_ID}</span>
+<span class="w">      </span><span class="nt">client_secret</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${BILLING_CLIENT_SECRET}</span>
+<span class="w">      </span><span class="nt">scopes</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">billing.read</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">billing.write</span><span class="p p-Indicator">]</span>
+<span class="w">      </span><span class="nt">token_endpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://auth.internal.corp/oauth/token</span><span class="w">  </span><span class="c1"># optional override</span>
+</code></pre></div>
+<p><code>mcph</code> acquires access tokens automatically without opening a browser and renews them when expired. With <code>type: oauth</code>, omitting <code>client_secret</code> in local development uses the interactive browser sign-in, while providing <code>client_secret</code> in CI runs the headless <code>client_credentials</code> exchange.</p>
+<p>A static <a href="../../getting-started/configuration/#bearer-token"><code>bearer</code> token</a> from an environment variable is also supported for servers that accept one.</p>
 <h2 id="issuer-mismatch">Issuer mismatch<a class="headerlink" href="#issuer-mismatch" title="Permanent link">&para;</a></h2>
 <p>An authorization server is announced twice: by the resource (in its protected resource metadata), and by itself (the <code>issuer</code> of its own metadata). The standard (<a href="https://www.rfc-editor.org/rfc/rfc8414">RFC 8414</a>) wants the two to be identical. Some servers differ by a trailing slash, <code>https://auth.example.com/</code> against <code>https://auth.example.com</code>, and a strict client refuses to sign in.</p>
 <p>The <code>oauth-server</code> example does it on request: start it with <code>ISSUER_WITHOUT_SLASH=1</code>. <code>doctor</code> sees it before anyone signs in, as a warning that says what to set:</p>
@@ -2180,7 +2194,8 @@ python<span class="w"> </span>server.py<span class="w"> </span><span class="p">&
 <span class="go">Error: Authorization server metadata issuer mismatch: http://127.0.0.1:8080 != http://127.0.0.1:8080/ (if the two differ only by a trailing slash, set `ignore_issuer_trailing_slash: true` under `auth` to accept that)</span>
 </code></pre></div>
 <p>The right fix is on the server. Until it is fixed, you can have <code>mcph</code> accept the difference, and only that difference:</p>
-<div class="highlight"><span class="filename">examples/oauth-server/slash.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/oauth-server/slash.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>

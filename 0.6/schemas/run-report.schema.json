@@ -1,0 +1,839 @@
+{
+  "$defs": {
+    "CellEntry": {
+      "description": "One way the tasks of a suite were run: a runner, a model and a target (a cell of its matrix).",
+      "properties": {
+        "suite": {
+          "title": "Suite",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "runner": {
+          "title": "Runner",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        }
+      },
+      "required": [
+        "suite",
+        "id",
+        "runner",
+        "target"
+      ],
+      "title": "CellEntry",
+      "type": "object"
+    },
+    "CheckEntry": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "problems": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problems"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "criteria": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CriterionEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Criteria"
+        },
+        "rubric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RubricEntry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeEntry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "verdict"
+      ],
+      "title": "CheckEntry",
+      "type": "object"
+    },
+    "Counts": {
+      "description": "How many checks ended each way.",
+      "properties": {
+        "passed": {
+          "default": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "skipped": {
+          "default": 0,
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "off": {
+          "default": 0,
+          "title": "Off",
+          "type": "integer"
+        }
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "CriterionEntry": {
+      "description": "One criterion of a rubric, as it was answered.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Weight"
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required"
+        },
+        "verdict": {
+          "$ref": "#/$defs/CriterionVerdict"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "id",
+        "weight",
+        "verdict"
+      ],
+      "title": "CriterionEntry",
+      "type": "object"
+    },
+    "CriterionVerdict": {
+      "description": "What became of one criterion of a rubric.",
+      "enum": [
+        "met",
+        "not_met",
+        "cannot_tell",
+        "skipped"
+      ],
+      "title": "CriterionVerdict",
+      "type": "string"
+    },
+    "JudgeEntry": {
+      "description": "Who judged a rubric, and what it took.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "prompt_version": {
+          "title": "Prompt Version",
+          "type": "integer"
+        },
+        "samples": {
+          "title": "Samples",
+          "type": "integer"
+        },
+        "tokens_out": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens Out"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "cached": {
+          "title": "Cached",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "prompt_version",
+        "samples",
+        "cached"
+      ],
+      "title": "JudgeEntry",
+      "type": "object"
+    },
+    "JudgeSummaryEntry": {
+      "description": "What one judge did for the results of the report, added up.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rubrics": {
+          "title": "Rubrics",
+          "type": "integer"
+        },
+        "cached": {
+          "title": "Cached",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        },
+        "tokens_out": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens Out"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        }
+      },
+      "required": [
+        "name",
+        "rubrics",
+        "cached",
+        "failed"
+      ],
+      "title": "JudgeSummaryEntry",
+      "type": "object"
+    },
+    "OutcomeEntry": {
+      "description": "What the runs of one task of a suite in one cell of it came to.",
+      "properties": {
+        "suite": {
+          "title": "Suite",
+          "type": "string"
+        },
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "cell": {
+          "title": "Cell",
+          "type": "string"
+        },
+        "runs": {
+          "title": "Runs",
+          "type": "integer"
+        },
+        "runs_passed": {
+          "title": "Runs Passed",
+          "type": "integer"
+        },
+        "pass_rate": {
+          "title": "Pass Rate",
+          "type": "number"
+        },
+        "pass_k": {
+          "title": "Pass K",
+          "type": "boolean"
+        },
+        "required": {
+          "title": "Required",
+          "type": "number"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "scores": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ScoreEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scores"
+        }
+      },
+      "required": [
+        "suite",
+        "task",
+        "cell",
+        "runs",
+        "runs_passed",
+        "pass_rate",
+        "pass_k",
+        "required",
+        "passed"
+      ],
+      "title": "OutcomeEntry",
+      "type": "object"
+    },
+    "RubricEntry": {
+      "description": "Which rubric a check is the result of.",
+      "properties": {
+        "hash": {
+          "title": "Hash",
+          "type": "string"
+        },
+        "pack": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pack"
+        },
+        "pack_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pack Version"
+        }
+      },
+      "required": [
+        "hash"
+      ],
+      "title": "RubricEntry",
+      "type": "object"
+    },
+    "RunEntry": {
+      "description": "How the agent was run, when mcph ran it (a recorded trace has none).",
+      "properties": {
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "timed_out": {
+          "default": false,
+          "title": "Timed Out",
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "stderr_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stderr Tail"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent"
+        }
+      },
+      "required": [
+        "prompt",
+        "command",
+        "duration_ms"
+      ],
+      "title": "RunEntry",
+      "type": "object"
+    },
+    "ScoreEntry": {
+      "description": "What one rubric came to over the runs of a task in a cell.",
+      "properties": {
+        "rubric": {
+          "title": "Rubric",
+          "type": "string"
+        },
+        "scored": {
+          "title": "Scored",
+          "type": "integer"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean"
+        }
+      },
+      "required": [
+        "rubric",
+        "scored"
+      ],
+      "title": "ScoreEntry",
+      "type": "object"
+    },
+    "Summary": {
+      "properties": {
+        "traces": {
+          "title": "Traces",
+          "type": "integer"
+        },
+        "failed_traces": {
+          "title": "Failed Traces",
+          "type": "integer"
+        },
+        "checks": {
+          "$ref": "#/$defs/Counts"
+        },
+        "judges": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/JudgeSummaryEntry"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judges"
+        }
+      },
+      "required": [
+        "traces",
+        "failed_traces",
+        "checks"
+      ],
+      "title": "Summary",
+      "type": "object"
+    },
+    "TraceEntry": {
+      "description": "What the checks made of one trace.",
+      "properties": {
+        "trace": {
+          "title": "Trace",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "started": {
+          "format": "date-time",
+          "title": "Started",
+          "type": "string"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "suite": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suite"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task"
+        },
+        "cell": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repeat"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "counts": {
+          "$ref": "#/$defs/Counts"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunEntry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckEntry"
+          },
+          "title": "Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "trace",
+        "session_id",
+        "started",
+        "duration_ms",
+        "passed",
+        "counts",
+        "settings",
+        "checks"
+      ],
+      "title": "TraceEntry",
+      "type": "object"
+    },
+    "Verdict": {
+      "description": "What a check made of a trace.",
+      "enum": [
+        "pass",
+        "fail",
+        "skipped",
+        "off"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "description": "The whole report.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "mcph_version": {
+      "title": "Mcph Version",
+      "type": "string"
+    },
+    "created": {
+      "format": "date-time",
+      "title": "Created",
+      "type": "string"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "cells": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/CellEntry"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cells"
+    },
+    "outcomes": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/OutcomeEntry"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Outcomes"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "results": {
+      "items": {
+        "$ref": "#/$defs/TraceEntry"
+      },
+      "title": "Results",
+      "type": "array"
+    }
+  },
+  "required": [
+    "mcph_version",
+    "created",
+    "passed",
+    "summary",
+    "results"
+  ],
+  "title": "RunReport",
+  "type": "object"
+}

@@ -656,17 +656,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#mcph-version" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        mcph version
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#mcph-init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1872,17 +1861,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#mcph-version" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        mcph version
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#mcph-init" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2062,20 +2040,20 @@
 
 
 <h1 id="cli-reference">CLI Reference<a class="headerlink" href="#cli-reference" title="Permanent link">&para;</a></h1>
-<p>Every command and option of <code>mcph</code>. <code>mcph --help</code>, and <code>--help</code> after any command, print the same from the installed version.</p>
+<p>Every command and option of <code>mcph</code>. <code>mcph --help</code> (or <code>mcph -h</code>), and <code>--help</code> after any command, print the same from the installed version.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>--help
 <span class="go"> Usage: mcph [OPTIONS] COMMAND [ARGS]...</span>
-<span class="go"> MCP Harness — diagnostics, real-client proxy, and scored agent evals for MCP servers.</span>
+<span class="go"> MCP Harness (0.6.1) — diagnostics, real-client proxy, and scored agent evals for MCP servers.</span>
 <span class="go">╭─ Options ────────────────────────────────────────────────────────────────────────────────────╮</span>
 <span class="go">│ --config              -c      &lt;path&gt;  Path to the mcph.yaml config file (default:            │</span>
 <span class="go">│                                       ./mcph.yaml).                                          │</span>
+<span class="go">│ --version                     &lt;bool&gt;  Show the version and exit.                             │</span>
 <span class="go">│ --install-completion          &lt;bool&gt;  Install completion for the current shell.              │</span>
 <span class="go">│ --show-completion             &lt;bool&gt;  Show completion for the current shell, to copy it or   │</span>
 <span class="go">│                                       customize the installation.                            │</span>
-<span class="go">│ --help                        &lt;bool&gt;  Show this message and exit.                            │</span>
+<span class="go">│ --help                -h      &lt;bool&gt;  Show this message and exit.                            │</span>
 <span class="go">╰──────────────────────────────────────────────────────────────────────────────────────────────╯</span>
 <span class="go">╭─ Commands ───────────────────────────────────────────────────────────────────────────────────╮</span>
-<span class="go">│ version      Print the installed mcph version.                                               │</span>
 <span class="go">│ init         Write a starter mcph.yaml into DIRECTORY.                                       │</span>
 <span class="go">│ proxy        Record the traffic between an MCP client and a server.                          │</span>
 <span class="go">│ eval         Check recorded traces, or run the suites of mcph.yaml with an agent, and say    │</span>
@@ -2097,10 +2075,6 @@
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><a href="#mcph-version"><code>mcph version</code></a></td>
-<td>Prints the installed version.</td>
-</tr>
 <tr>
 <td><a href="#mcph-init"><code>mcph init</code></a></td>
 <td>Writes a starter <code>mcph.yaml</code>.</td>
@@ -2173,6 +2147,10 @@
 <td>The config file (default: <code>./mcph.yaml</code>). It goes <strong>before</strong> the command: <code>mcph -c other.yaml doctor run</code>. <code>mcph init</code> writes <code>DIRECTORY/mcph.yaml</code> and ignores it.</td>
 </tr>
 <tr>
+<td><code>--version</code></td>
+<td>Shows the version and exits.</td>
+</tr>
+<tr>
 <td><code>--install-completion</code></td>
 <td>Installs completion for the current shell.</td>
 </tr>
@@ -2181,7 +2159,7 @@
 <td>Shows the completion script, to copy it or customize the installation.</td>
 </tr>
 <tr>
-<td><code>--help</code></td>
+<td><code>-h</code>, <code>--help</code></td>
 <td>Shows the help of the command and exits.</td>
 </tr>
 </tbody>
@@ -2190,11 +2168,6 @@
 <h2 id="exit-codes">Exit codes<a class="headerlink" href="#exit-codes" title="Permanent link">&para;</a></h2>
 <p>The same three numbers mean the same thing in most commands: <code>0</code> is success, <code>1</code> is a finding (a check failed, a server failed), <code>2</code> is that the command could not run (a bad config, a file that cannot be read, an unknown name, a bad option). Each command below says exactly when.</p>
 <hr />
-<h3 id="mcph-version"><code>mcph version</code><a class="headerlink" href="#mcph-version" title="Permanent link">&para;</a></h3>
-<p>Prints the installed version.</p>
-<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>version
-<span class="go">mcph 0.6.0</span>
-</code></pre></div>
 <h3 id="mcph-init"><code>mcph init</code><a class="headerlink" href="#mcph-init" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>mcph init [OPTIONS] [DIRECTORY]
 </code></pre></div>

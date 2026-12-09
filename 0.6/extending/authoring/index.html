@@ -1852,7 +1852,8 @@
 </code></pre></div>
 <h2 id="the-manifest">The manifest<a class="headerlink" href="#the-manifest" title="Permanent link">&para;</a></h2>
 <p><code>mcph-pack.yaml</code> names the pack and lists the files that define its rules and its rubrics:</p>
-<div class="highlight"><span class="filename">examples/acme-pack/packs/acme/mcph-pack.yaml</span><pre><span></span><code><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">acme</span>
+<div class="highlight"><span class="filename">examples/acme-pack/packs/acme/mcph-pack.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph-pack.schema.json</span>
+<span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">acme</span>
 <span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0.0"</span>
 <span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Our checks.</span>
 <span class="nt">rules</span><span class="p">:</span>
@@ -1862,7 +1863,7 @@
 <span class="nt">rubrics</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rubrics/session_hygiene.yaml</span>
 </code></pre></div>
-<p><code>name</code> and <code>version</code> are needed. <code>description</code> is shown by <code>mcph pack list</code>. The paths are relative to the directory of the manifest. A pack can have rules, rubrics or both, and the lists may be left out.</p>
+<p><code>name</code> and <code>version</code> are needed. <code>description</code> is shown by <code>mcph pack list</code>. The paths are relative to the directory of the manifest. A pack can have rules, rubrics or both, and the lists may be left out. The <code># yaml-language-server:</code> comment enables schema validation and autocompletion in your editor.</p>
 <h2 id="a-rule">A rule<a class="headerlink" href="#a-rule" title="Permanent link">&para;</a></h2>
 <p>What a rule is, what its id, description and severity mean, and how a user changes them, is on <a href="../../checks/rules/#what-a-rule-is">Rules</a>. To write one, mark a Python function with <code>@doctor_rule</code>. The function gets what the server exposes, and returns a message for every problem it finds. This is a whole file:</p>
 <div class="highlight"><span class="filename">examples/acme-pack/packs/acme/rules/no_delete.py</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">mcph.extensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">doctor_rule</span>

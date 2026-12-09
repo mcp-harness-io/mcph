@@ -1828,7 +1828,8 @@
 </div>
 <h2 id="a-project">A project<a class="headerlink" href="#a-project" title="Permanent link">&para;</a></h2>
 <p>The pages use <a href="https://github.com/mcp-harness-io/mcph/tree/main/examples/eval"><code>examples/eval</code></a>. <strong>Every output of the pages is a file of that folder</strong>, recorded from a real run by <code>record.sh</code>. It has the server of the <a href="../../#quick-start">quick start</a>, a <code>mcph.yaml</code> with an <code>eval:</code> section, and a suite file:</p>
-<div class="highlight"><span class="filename">examples/eval/mcph.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/eval/mcph.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>

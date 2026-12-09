@@ -1891,8 +1891,8 @@
 uvx<span class="w"> </span>mcph<span class="w"> </span>--help<span class="w">                 </span><span class="c1"># or run it without installing</span>
 pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'mcph[gateway]'</span><span class="w">     </span><span class="c1"># with the gateway (mcph proxy --gateway)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>version
-<span class="go">mcph 0.6.0</span>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>--version
+<span class="go">mcph 0.6.1</span>
 </code></pre></div>
 <h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
 <p><code>mcph</code> works with an MCP server written in any language. It either starts the server itself, from a command, or connects to one that is already running at a URL. <code>mcph.yaml</code> says which, for each server. There are two steps: describe your server, then check it.</p>
@@ -2013,7 +2013,8 @@ mcph<span class="w"> </span>doctor<span class="w"> </span>run
 <span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
     <span class="n">mcp</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
 </code></pre></div>
-<div class="highlight"><span class="filename">examples/orders-server/mcph.yaml</span><pre><span></span><code><span class="nt">extends</span><span class="p">:</span>
+<div class="highlight"><span class="filename">examples/orders-server/mcph.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
 
 <span class="nt">servers</span><span class="p">:</span>
