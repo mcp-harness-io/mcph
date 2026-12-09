@@ -59,10 +59,10 @@
 | src/mcph/proxy/\_\_init\_\_.py                                           |        3 |        0 |    100% |           |
 | src/mcph/proxy/asgi.py                                                   |       58 |        0 |    100% |           |
 | src/mcph/proxy/clientside.py                                             |       61 |        0 |    100% |           |
-| src/mcph/proxy/configured.py                                             |      147 |        0 |    100% |           |
+| src/mcph/proxy/configured.py                                             |      166 |        1 |     99% |        49 |
 | src/mcph/proxy/events.py                                                 |       43 |        0 |    100% |           |
 | src/mcph/proxy/frames.py                                                 |       21 |        0 |    100% |           |
-| src/mcph/proxy/gateway.py                                                |      246 |        0 |    100% |           |
+| src/mcph/proxy/gateway.py                                                |      250 |        3 |     99% |412-413, 422 |
 | src/mcph/proxy/listener.py                                               |      228 |        0 |    100% |           |
 | src/mcph/proxy/log.py                                                    |        7 |        0 |    100% |           |
 | src/mcph/proxy/raw.py                                                    |       84 |        0 |    100% |           |
@@ -87,7 +87,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |    100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |    100% |           |
 | src/mcph/trace/text.py                                                   |       39 |        0 |    100% |           |
-| **TOTAL**                                                                | **9191** |  **128** | **99%** |           |
+| **TOTAL**                                                                | **9214** |  **132** | **99%** |           |
 
 
 ## Setup coverage badge
