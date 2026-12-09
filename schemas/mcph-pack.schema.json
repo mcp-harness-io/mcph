@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "description": "The contents of ``mcph-pack.yaml``.",
+  "properties": {
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "version": {
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rules",
+      "type": "array"
+    },
+    "rubrics": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rubrics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "version"
+  ],
+  "title": "PackManifest",
+  "type": "object"
+}

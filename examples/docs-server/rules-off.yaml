@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
 extends:
   - builtin:core
 

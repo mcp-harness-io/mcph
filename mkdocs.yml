@@ -32,6 +32,9 @@ theme:
 validation:
   anchors: warn      # a link to a #section that does not exist fails the strict build
 
+hooks:
+  - docs/hooks/schemas.py
+
 plugins:
   - search
   - mkdocstrings:
