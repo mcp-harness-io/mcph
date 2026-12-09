@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
+extends:
+  - builtin:core
+
+servers:
+  - name: docs
+    transport: http
+    url: http://127.0.0.1:8080/mcp
+    command: python
+    args:
+      - server.py
+    auth:
+      type: oauth
