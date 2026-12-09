@@ -165,7 +165,7 @@ mcph report diff .mcph/evals/base.json .mcph/evals/head.json --fail-on-regressio
 Full guides, architecture details, and verified examples are on the **[Documentation Site](https://mcp-harness-io.github.io/mcph/latest/)**.
 
 - **[Server Diagnostics (`mcph doctor`)](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/)**  
-  Pre-flight checks for `stdio` and Streamable HTTP servers. Validates handshake latency, tool schemas, RFC 9728 protected resource metadata, and OAuth 2.1 authorization servers.  
+  Pre-flight checks for `stdio` and Streamable HTTP servers. Validates handshake latency, tool schemas, RFC 9728 protected resource metadata, and OAuth 2.1 authorization servers (including automated `client_credentials` M2M).  
   *Docs:* [Server Checks](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [OAuth & Auth](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
 
 - **[Traffic Recorder & Gateway (`mcph proxy`)](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/)**  

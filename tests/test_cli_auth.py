@@ -271,6 +271,71 @@ def test_a_failed_login_is_reported_and_fails_the_command(run, fake_sign_in, err
     assert "Logged in" not in result.output
 
 
+# --- client credentials in CLI -------------------------------------------------------------
+
+
+@pytest.fixture
+def cc_config_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("M2M_ID", "service-client")
+    monkeypatch.setenv("M2M_SECRET", "service-secret")
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        "servers:\n"
+        "  - name: m2m-server\n"
+        "    transport: http\n"
+        "    url: http://localhost:8080/mcp\n"
+        "    auth: {type: client_credentials, client_id: '${M2M_ID}', client_secret: '${M2M_SECRET}'}\n"
+    )
+    return path
+
+
+def test_login_acquires_token_with_client_credentials(cc_config_path, monkeypatch):
+    from mcph.mcp_client import ServerError
+
+    called = []
+
+    async def fake_obtain(server, client_id, client_secret, *, timeout, store):
+        called.append((server.name, client_id, client_secret, timeout))
+        return StoredToken("cc-token-value", expires_at=time.time() + 900)
+
+    monkeypatch.setattr(cli, "obtain_token_with_client_credentials", fake_obtain)
+
+    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "auth", "login", "m2m-server"])
+
+    assert result.exit_code == 0, result.output
+    assert "Acquiring token for m2m-server (http://localhost:8080/mcp) using client_credentials grant" in result.output
+    assert re.search(r"Logged in to m2m-server; the token expires in 1[45] min \(client_credentials grant\)\.", result.output)
+    assert called == [("m2m-server", "service-client", "service-secret", 300.0)]
+
+
+def test_login_client_credentials_failure_reports_error(cc_config_path, monkeypatch):
+    from mcph.mcp_client import ServerError
+
+    async def fake_obtain(server, client_id, client_secret, *, timeout, store):
+        raise ServerError("the token endpoint answered 401")
+
+    monkeypatch.setattr(cli, "obtain_token_with_client_credentials", fake_obtain)
+
+    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "auth", "login", "m2m-server"])
+
+    assert result.exit_code == 1
+    assert "Error: the token endpoint answered 401" in result.output
+
+
+def test_status_with_client_credentials(cc_config_path, tmp_path):
+    store_token(cc_config_path, "m2m-server", expires_in=900)
+
+    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "auth", "status"])
+
+    assert result.exit_code == 0, result.output
+    assert re.search(
+        r"^m2m-server +logged in; the token expires in 1[45] min; client_credentials grant$",
+        result.output,
+        re.M,
+    )
+
+
+
 # --- picking the server -------------------------------------------------------------------
 
 

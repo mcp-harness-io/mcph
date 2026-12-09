@@ -9,7 +9,7 @@ from fastmcp.client.auth.oauth import TokenStorageAdapter
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from mcph import mcp_client
-from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig
+from mcph.config import BearerAuthConfig, ClientCredentialsAuthConfig, HttpServerConfig, OAuthAuthConfig
 from mcph.mcp_client import ServerError
 from mcph.oauth_refresh import RefreshError
 from mcph.proxy import upstream as upstream_module
@@ -237,6 +237,72 @@ def test_a_refused_token_is_renewed_with_the_refresh_token_and_the_request_is_tr
     assert asyncio.run(go()) == 200
     assert server.tokens == ["Bearer revoked", "Bearer renewed"]
     assert calls == [1]
+
+
+def test_a_refused_token_with_client_credentials_is_reacquired_and_retried(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCS_ID", "doc-id")
+    monkeypatch.setenv("DOCS_SECRET", "doc-secret")
+    server_cfg = HttpServerConfig(
+        name="docs",
+        transport="http",
+        url=URL,
+        auth=ClientCredentialsAuthConfig(
+            type="client_credentials",
+            client_id="${DOCS_ID}",
+            client_secret="${DOCS_SECRET}",
+        ),
+    )
+    store, logs = TokenStore(tmp_path), []
+    store_token(store, access_token="revoked")
+    calls = []
+
+    async def fake_obtain(server, client_id, client_secret, *, timeout, store):
+        calls.append(1)
+        return StoredToken("reacquired-token", expires_at=time.time() + 900)
+
+    monkeypatch.setattr(upstream_module, "obtain_token_with_client_credentials", fake_obtain)
+    server = Server(refuse_until("reacquired-token"))
+
+    async def go():
+        async with client_for(StoredTokenAuth(server_cfg, store, timeout=7, log=logs.append), server) as client:
+            return (await post(client)).status_code
+
+    assert asyncio.run(go()) == 200
+    assert server.tokens == ["Bearer revoked", "Bearer reacquired-token"]
+    assert calls == [1]
+
+
+def test_a_refusal_when_client_credentials_acquisition_fails_reports_problem(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCS_ID", "doc-id")
+    monkeypatch.setenv("DOCS_SECRET", "doc-secret")
+    server_cfg = HttpServerConfig(
+        name="docs",
+        transport="http",
+        url=URL,
+        auth=ClientCredentialsAuthConfig(
+            type="client_credentials",
+            client_id="${DOCS_ID}",
+            client_secret="${DOCS_SECRET}",
+        ),
+    )
+    store, logs = TokenStore(tmp_path), []
+    store_token(store, access_token="revoked")
+
+    async def failing(server, client_id, client_secret, *, timeout, store):
+        raise ServerError("token endpoint rejected credentials")
+
+    monkeypatch.setattr(upstream_module, "obtain_token_with_client_credentials", failing)
+    server = Server(refuse_until("never"))
+    auth = StoredTokenAuth(server_cfg, store, timeout=7, log=logs.append)
+
+    async def go():
+        async with client_for(auth, server) as client:
+            return (await post(client)).status_code
+
+    assert asyncio.run(go()) == 401
+    assert server.tokens == ["Bearer revoked"]
+    expected = "the server rejected the token and acquiring a new one failed: token endpoint rejected credentials"
+    assert auth.problem == expected and logs == [f"mcph proxy: {expected}"]
 
 
 def test_a_refused_token_that_cannot_be_renewed_is_not_tried_again(tmp_path):
@@ -543,13 +609,16 @@ def test_a_server_without_auth_is_reached_without_a_token(tmp_path, mock_transpo
         (None, False),
         (BearerAuthConfig(type="bearer", token="${DOCS_TOKEN}"), True),
         (OAuthAuthConfig(type="oauth"), True),
+        (ClientCredentialsAuthConfig(type="client_credentials", client_id="${DOCS_ID}", client_secret="${DOCS_SECRET}"), True),
     ],
-    ids=["none", "bearer", "oauth"],
+    ids=["none", "bearer", "oauth", "client_credentials"],
 )
 def test_the_connection_says_whether_the_entry_has_an_auth_of_its_own(
     tmp_path, mock_transport, monkeypatch, auth, authenticated
 ):
     monkeypatch.setenv("DOCS_TOKEN", "abc.def-123")
+    monkeypatch.setenv("DOCS_ID", "id-123")
+    monkeypatch.setenv("DOCS_SECRET", "secret-456")
 
     upstream = prepare(server_with(auth), TokenStore(tmp_path))
 
@@ -592,6 +661,27 @@ def test_a_bearer_token_that_cannot_be_had_is_an_error_before_anything_starts(tm
 
     with pytest.raises(ServerError, match="environment variable DOCS_TOKEN is not set"):
         prepare(server, TokenStore(tmp_path))
+
+
+def test_a_client_credentials_server_has_its_secret_and_token_as_trace_secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOCS_ID", "id-123")
+    monkeypatch.setenv("DOCS_SECRET", "the-secret-value")
+    store = TokenStore(tmp_path)
+    server = HttpServerConfig(
+        name="docs",
+        transport="http",
+        url=URL,
+        auth=ClientCredentialsAuthConfig(
+            type="client_credentials",
+            client_id="${DOCS_ID}",
+            client_secret="${DOCS_SECRET}",
+        ),
+    )
+    asyncio.run(store.save_tokens(server, OAuthToken(access_token="stored-cc-token", token_type="Bearer", expires_in=900)))
+
+    upstream = prepare(server, store)
+
+    assert upstream.secrets == ("stored-cc-token", "the-secret-value")
 
 
 def test_an_oauth_server_is_reached_with_the_stored_token_and_its_tokens_are_secrets(tmp_path, mock_transport):

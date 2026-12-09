@@ -5,6 +5,7 @@ import pytest
 
 from mcph.config import (
     BearerAuthConfig,
+    ClientCredentialsAuthConfig,
     Config,
     ConfigError,
     DoctorConfig,
@@ -576,7 +577,7 @@ def test_auth_needs_a_type(tmp_path):
         "servers:\n  - {name: d, transport: http, url: 'http://x/mcp', auth: {}}\n",
     )
 
-    assert "servers[0].auth.type: Field required (bearer or oauth)" in message
+    assert "servers[0].auth.type: Field required (bearer or oauth or client_credentials)" in message
 
 
 def test_bearer_auth_needs_a_token(tmp_path):
@@ -593,7 +594,7 @@ def test_bearer_auth_needs_a_token(tmp_path):
 def test_unknown_auth_types_are_rejected(tmp_path):
     message = error_for(tmp_path, HTTP_WITH_AUTH.replace("type: bearer", "type: kerberos"))
 
-    assert "servers[0].auth.type: Input should be 'bearer' or 'oauth'" in message
+    assert "servers[0].auth.type: Input should be 'bearer' or 'oauth' or 'client_credentials'" in message
 
 
 @pytest.mark.parametrize(
@@ -706,6 +707,147 @@ def test_ignore_issuer_trailing_slash_must_be_a_boolean(tmp_path):
     )
 
     assert "servers[0].auth.ignore_issuer_trailing_slash:" in message
+
+
+# --- client credentials & dual-mode oauth ----------------------------------------------------
+
+
+def test_http_server_can_use_client_credentials(tmp_path):
+    config = load(
+        tmp_path,
+        oauth_server(
+            "{type: client_credentials, client_id: '${CLIENT_ID}', client_secret: '${CLIENT_SECRET}'}"
+        ),
+    )
+    auth = config.servers[0].auth
+    assert isinstance(auth, ClientCredentialsAuthConfig)
+    assert auth.client_id == "${CLIENT_ID}"
+    assert auth.client_secret == "${CLIENT_SECRET}"
+    assert auth.token_endpoint is None
+    assert auth.scopes == []
+
+
+def test_oauth_can_configure_client_credentials_for_dual_mode(tmp_path):
+    config = load(
+        tmp_path,
+        oauth_server(
+            "{type: oauth, client_id: '${CLIENT_ID}', client_secret: '${CLIENT_SECRET}', token_endpoint: 'https://auth.test/token'}"
+        ),
+    )
+    auth = config.servers[0].auth
+    assert isinstance(auth, OAuthAuthConfig)
+    assert auth.client_id == "${CLIENT_ID}"
+    assert auth.client_secret == "${CLIENT_SECRET}"
+    assert auth.token_endpoint == "https://auth.test/token"
+
+
+@pytest.mark.parametrize("typ", ["oauth", "client_credentials"])
+@pytest.mark.parametrize("bad_ref", ["${}", "${1A}", "${NAME"])
+def test_client_id_reference_must_be_well_formed(tmp_path, typ, bad_ref):
+    auth = f"{{type: {typ}, client_id: '{bad_ref}', client_secret: '${{SECRET}}'}}"
+    message = error_for(tmp_path, oauth_server(auth))
+    assert "servers[0].auth.client_id: client_id has a '${'" in message
+
+
+@pytest.mark.parametrize("typ", ["oauth", "client_credentials"])
+@pytest.mark.parametrize("bad_ref", ["${}", "${1A}", "${NAME"])
+def test_client_secret_reference_must_be_well_formed(tmp_path, typ, bad_ref):
+    auth = f"{{type: {typ}, client_id: 'my-id', client_secret: '{bad_ref}'}}"
+    message = error_for(tmp_path, oauth_server(auth))
+    assert "servers[0].auth.client_secret: client_secret has a '${'" in message
+
+
+@pytest.mark.parametrize("typ", ["oauth", "client_credentials"])
+def test_client_secret_must_come_from_an_env_variable(tmp_path, typ):
+    auth = f"{{type: {typ}, client_id: 'my-id', client_secret: 'literal-secret'}}"
+    message = error_for(tmp_path, oauth_server(auth))
+    assert "servers[0].auth.client_secret: the client_secret must come from an environment variable" in message
+
+
+def test_oauth_client_secret_without_client_id_is_rejected(tmp_path):
+    auth = "{type: oauth, client_secret: '${SECRET}'}"
+    message = error_for(tmp_path, oauth_server(auth))
+    assert "servers[0].auth: client_id is required when client_secret is provided" in message
+
+
+@pytest.mark.parametrize("typ", ["oauth", "client_credentials"])
+@pytest.mark.parametrize("bad_url", ["ftp://auth.test/token", "/token", "not-a-url"])
+def test_token_endpoint_must_be_http_or_https(tmp_path, typ, bad_url):
+    auth = f"{{type: {typ}, client_id: 'id', client_secret: '${{SECRET}}', token_endpoint: '{bad_url}'}}"
+    message = error_for(tmp_path, oauth_server(auth))
+    assert "servers[0].auth.token_endpoint: must be an http:// or https:// URL" in message
+
+
+@pytest.mark.parametrize("scope", ["'a b'", "''", "' '"])
+def test_client_credentials_scopes_must_be_words(tmp_path, scope):
+    auth = f"{{type: client_credentials, client_id: 'id', client_secret: '${{SECRET}}', scopes: [{scope}]}}"
+    message = error_for(tmp_path, oauth_server(auth))
+    assert "servers[0].auth.scopes: each scope must be a non-empty word" in message
+
+
+def test_client_credentials_with_valid_endpoint_and_scopes(tmp_path):
+    config = load(
+        tmp_path,
+        oauth_server(
+            "{type: client_credentials, client_id: 'id', client_secret: '${SEC}', "
+            "token_endpoint: 'https://as.test/token', scopes: [read, write]}"
+        ),
+    )
+    auth = config.servers[0].auth
+    assert auth.token_endpoint == "https://as.test/token"
+    assert auth.scopes == ["read", "write"]
+
+
+def test_env_file_is_accepted_with_client_credentials(tmp_path):
+    text = (
+        "servers:\n"
+        "  - name: docs\n"
+        "    transport: http\n"
+        "    url: http://x/mcp\n"
+        "    env_file: creds.env\n"
+        "    auth: {type: client_credentials, client_id: '${ID}', client_secret: '${SECRET}'}\n"
+    )
+    config = load(tmp_path, text)
+    assert config.servers[0].env_file == ["creds.env"]
+
+
+def test_env_file_is_accepted_with_oauth_when_client_id_or_secret_is_given(tmp_path):
+    text = (
+        "servers:\n"
+        "  - name: docs\n"
+        "    transport: http\n"
+        "    url: http://x/mcp\n"
+        "    env_file: creds.env\n"
+        "    auth: {type: oauth, client_id: '${ID}', client_secret: '${SECRET}'}\n"
+    )
+    config = load(tmp_path, text)
+    assert config.servers[0].env_file == ["creds.env"]
+
+
+def test_explicit_null_fields_in_oauth_config(tmp_path):
+    config = load(
+        tmp_path,
+        oauth_server(
+            "{type: oauth, client_id: null, client_secret: null, token_endpoint: null}"
+        ),
+    )
+    auth = config.servers[0].auth
+    assert auth.client_id is None
+    assert auth.client_secret is None
+    assert auth.token_endpoint is None
+
+
+def test_explicit_null_token_endpoint_in_client_credentials(tmp_path):
+    config = load(
+        tmp_path,
+        oauth_server(
+            "{type: client_credentials, client_id: 'cid', client_secret: '${SEC}', token_endpoint: null}"
+        ),
+    )
+    auth = config.servers[0].auth
+    assert auth.token_endpoint is None
+
+
 
 
 def test_bearer_does_not_take_ignore_issuer_trailing_slash(tmp_path):

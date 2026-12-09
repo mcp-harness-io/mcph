@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mcph.config import HttpServerConfig, OAuthAuthConfig
+from mcph.config import ClientCredentialsAuthConfig, HttpServerConfig, OAuthAuthConfig
 from mcph.extensions import doctor_rule
 from mcph.oauth_audit import (
     ISSUER,
@@ -56,7 +56,7 @@ async def _look(context: RuleContext) -> _Lookup:
     server = context.server
     assert isinstance(server, HttpServerConfig)  # the rules are about http servers only
     accepted = (
-        isinstance(server.auth, OAuthAuthConfig)
+        isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig)
         and server.auth.ignore_issuer_trailing_slash
     )
     announced = auth.authorization_servers[0]  # like a client, look at the first one

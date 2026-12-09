@@ -11,6 +11,7 @@ import typer
 from mcph import __version__
 from mcph.config import (
     DEFAULT_CONFIG_NAME,
+    ClientCredentialsAuthConfig,
     Config,
     ConfigError,
     HttpServerConfig,
@@ -58,9 +59,10 @@ from mcph.extensions import (
     load_packs,
     verify_pack,
 )
-from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS
+from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS, ServerError
 from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
+from mcph.oauth_m2m import get_client_credentials, obtain_token_with_client_credentials
 from mcph.proxy import run_proxy
 from mcph.proxy.configured import Plan, ProxyError, plan_for, plan_for_gateway
 from mcph.proxy.gateway import server_part_problem
@@ -326,13 +328,30 @@ def login(
         ),
     ] = DEFAULT_LOGIN_TIMEOUT_SECONDS,
 ) -> None:
-    """Sign in to an OAuth server through the browser and store its token.
+    """Sign in to an OAuth server and store its token.
 
-    The token is kept in a file only you can read, and `mcph doctor run` uses it.
-    If the server issues a refresh token, mcph keeps it too and renews the token
-    with it when it expires; otherwise run this again then.
+    For servers configured with client credentials, mcph acquires the token
+    headlessly without opening a browser. For browser-based OAuth, it opens
+    your browser. The token is kept in a file only you can read, and `mcph doctor run`
+    uses it.
     """
+    config = _load_config_or_exit(ctx)
     target = _oauth_server_or_exit(ctx, server)
+    creds = get_client_credentials(target, base_dir=config.base_dir)
+    if creds is not None:
+        typer.echo(f"Acquiring token for {target.name} ({target.url}) using client_credentials grant")
+        try:
+            token = asyncio.run(
+                obtain_token_with_client_credentials(
+                    target, creds[0], creds[1], timeout=timeout, store=TokenStore()
+                )
+            )
+        except ServerError as exc:
+            typer.echo(f"Error: {exc.message}", err=True)
+            raise typer.Exit(1) from None
+        typer.echo(f"Logged in to {target.name}; the token {token.describe()} (client_credentials grant).")
+        return
+
     typer.echo(f"Signing in to {target.name} ({target.url})")
 
     def announce(url: str) -> None:
@@ -363,10 +382,10 @@ def status(
     ] = None,
 ) -> None:
     """Show which OAuth servers are logged in, when the token expires, and whether a refresh token is kept."""
+    config = _load_config_or_exit(ctx)
     if server is not None:
         servers = [_oauth_server_or_exit(ctx, server)]
     else:
-        config = _load_config_or_exit(ctx)
         servers = [s for s in config.servers if _uses_oauth(s)]
     if not servers:
         typer.echo("No server in the config uses `auth: {type: oauth}`.")
@@ -375,6 +394,7 @@ def status(
     store = TokenStore()
     width = max(len(s.name) for s in servers)
     for target in servers:
+        creds = get_client_credentials(target, base_dir=config.base_dir)
         try:
             token = asyncio.run(store.load(target))
         except TokenStoreError as exc:
@@ -383,8 +403,8 @@ def status(
             if token is None:
                 description = "not logged in"
             else:
-                refresh = "refresh token stored" if token.refreshable else "no refresh token"
-                description = f"logged in; the token {token.describe()}; {refresh}"
+                grant = "client_credentials grant" if creds is not None else ("refresh token stored" if token.refreshable else "no refresh token")
+                description = f"logged in; the token {token.describe()}; {grant}"
         typer.echo(f"{target.name:<{width}}  {description}")
 
 
@@ -425,7 +445,7 @@ def _load_config_if_present(ctx: typer.Context) -> Config | None:
 
 def _uses_oauth(server: ServerConfig) -> TypeGuard[HttpServerConfig]:
     return isinstance(server, HttpServerConfig) and isinstance(
-        server.auth, OAuthAuthConfig
+        server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig
     )
 
 
@@ -446,10 +466,11 @@ def _oauth_server_or_exit(ctx: typer.Context, name: str) -> HttpServerConfig:
     if not _uses_oauth(server):
         typer.echo(
             f"Error: server {name!r} does not use OAuth login "
-            "(it needs `transport: http` and `auth: {type: oauth}`)",
+            "(it needs `transport: http` and `auth: {type: oauth}` or `auth: {type: client_credentials}`)",
             err=True,
         )
         raise typer.Exit(2)
+    return server
     return server
 
 

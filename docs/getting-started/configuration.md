@@ -161,7 +161,7 @@ servers:
 | Key | What it is |
 |---|---|
 | `url` | **Required.** The endpoint of a server you have already started, an `http://` or `https://` URL such as `http://localhost:8080/mcp`. `mcph` does not start it. |
-| `auth` | How to authenticate, if the server needs it: `bearer` or `oauth`. Below. |
+| `auth` | How to authenticate, if the server needs it: `bearer`, `oauth`, or `client_credentials`. Below. |
 
 `http` means **Streamable HTTP**. The old HTTP+SSE transport is not supported, and `transport: sse` is refused with a message that says so.
 
@@ -214,21 +214,25 @@ And when the variable is set nowhere, `mcph` does not even try:
 !!! note
     Before 0.3.0 the token was written as `token_env: DOCS_TOKEN`. That is now an error that says what to write instead (`token: ${DOCS_TOKEN}`).
 
-### `oauth` sign-in
+### `oauth` and `client_credentials`
 
 ```yaml
 auth:
   type: oauth
+  # client_id: ${BILLING_CLIENT_ID}          # optional: for M2M client_credentials
+  # client_secret: ${BILLING_CLIENT_SECRET}  # optional: for M2M client_credentials
+  # token_endpoint: https://auth.corp/token  # optional override
 ```
 
-An OAuth server asks you to sign in. You do it once, with `mcph server auth login SERVER`, which opens your browser and keeps the token in a file that only you can read. The other commands use the stored token, and renew it with the refresh token when the server issued one.
+For browser-based OAuth (when `client_secret` is omitted), `mcph server auth login SERVER` opens your browser to sign in once. For headless CI and automated pipelines (or with `type: client_credentials`), `mcph` uses the client credentials to acquire and refresh access tokens automatically without opening a browser.
 
 | Key | What it is |
 |---|---|
-| `scopes` | Optional list of scopes (words without spaces). With the MCP SDK that `mcph` uses today the scope of a sign-in is chosen from what the server announces, so this list does not change what is asked for; changing it only makes `mcph` forget the stored login. |
+| `client_id` | Optional client identifier (e.g. `${CLIENT_ID}` or literal name). |
+| `client_secret` | Optional client secret reference (`${CLIENT_SECRET}`). Enables headless M2M `client_credentials` token acquisition. |
+| `token_endpoint` | Optional token endpoint URL override (auto-discovered from authorization server metadata if omitted). |
+| `scopes` | Optional list of scopes (words without spaces). |
 | `ignore_issuer_trailing_slash` | Optional, `true` or `false` (default `false`). Accepts a server that announces its authorization server as `https://auth.example.com/` while that server describes itself as `https://auth.example.com`. The standard wants the two to be identical, so the right fix is on the server. Turn this on only if login stops with `Authorization server metadata issuer mismatch`. It tolerates that one difference and nothing else. |
-
-For CI, where nobody can sign in through a browser, use a `bearer` token from an environment variable instead.
 
 ## `eval`
 

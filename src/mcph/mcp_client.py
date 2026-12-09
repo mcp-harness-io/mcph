@@ -25,12 +25,14 @@ from fastmcp.client.transports import (
 from mcph.auth_probe import AuthInfo, probe_auth
 from mcph.config import (
     BearerAuthConfig,
+    ClientCredentialsAuthConfig,
     HttpServerConfig,
     OAuthAuthConfig,
     ServerConfig,
     StdioServerConfig,
 )
 from mcph.environment import EnvError, expand, reference_variables, server_environment, variables
+from mcph.oauth_m2m import get_client_credentials, obtain_token_with_client_credentials
 from mcph.oauth_refresh import REFRESH_MARGIN_SECONDS, RefreshError, refresh
 from mcph.token_store import StoredToken, TokenStore, TokenStoreError
 
@@ -192,7 +194,7 @@ async def snapshot_http_server(
     try:
         token = await _resolve_token(server, store or TokenStore(), timeout, base_dir)
     except ServerError as error:
-        if isinstance(server.auth, OAuthAuthConfig):
+        if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
             # Not logged in (or the login is unusable): ask the server what it needs,
             # so the report can say whether signing in could work at all.
             error.auth = await probe_auth(server.url, timeout=timeout)
@@ -221,27 +223,45 @@ async def _resolve_token(
     base_dir: Path | None = None,
 ) -> str | None:
     """The token to send to ``server``, or ``None`` if it has no ``auth``."""
-    if isinstance(server.auth, OAuthAuthConfig):
-        return await read_stored_token(server, store, timeout)
+    if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
+        return await read_stored_token(server, store, timeout, base_dir=base_dir)
     return _read_token(server, base_dir)
 
 
 async def read_stored_token(
-    server: HttpServerConfig, store: TokenStore, timeout: float
+    server: HttpServerConfig,
+    store: TokenStore,
+    timeout: float,
+    *,
+    base_dir: Path | None = None,
 ) -> str:
     """The access token ``mcph server auth login`` stored, renewed first if need be.
 
-    A token that has expired, or will within a minute, is refreshed when the login
-    left a refresh token. If that fails, an expired token is an error that says why
-    and asks for a new login; one that has not expired yet is still used. Raises
-    :class:`ServerError` with a message that says what to do. Shared with the proxy,
+    If the server has client credentials (or is in M2M mode), a missing or expired token
+    is automatically acquired headlessly. For interactive OAuth without client credentials,
+    an expired token is refreshed with its refresh token if available, else asks for login.
+    Raises :class:`ServerError` with a message that says what to do. Shared with the proxy,
     which asks for the token again for every request.
     """
+    try:
+        creds = get_client_credentials(server, base_dir)
+    except EnvError as exc:
+        raise ServerError(str(exc)) from exc
     login = f"run `mcph server auth login {server.name}`"
     try:
         stored: StoredToken | None = await store.load(server)
     except TokenStoreError as exc:
         raise ServerError(f"{exc} ({login})") from exc
+
+    if creds is not None:
+        if stored is None or stored.expires_within(REFRESH_MARGIN_SECONDS):
+            return (
+                await obtain_token_with_client_credentials(
+                    server, creds[0], creds[1], timeout=timeout, store=store
+                )
+            ).access_token
+        return stored.access_token
+
     if stored is None:
         raise ServerError(f"not logged in ({login})")
     if stored.refreshable and stored.expires_within(REFRESH_MARGIN_SECONDS):
@@ -297,7 +317,7 @@ def _auth_message(server: HttpServerConfig, auth: AuthInfo) -> str:
             f"authentication required: the server answered {auth.status} "
             "(add `auth` to this server in mcph.yaml)"
         )
-    if isinstance(server.auth, OAuthAuthConfig):
+    if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
         again = f"run `mcph server auth login {server.name}` again"
         if auth.error == "insufficient_scope":
             return (
