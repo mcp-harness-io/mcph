@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -126,3 +127,9 @@ def _where(loc: tuple[int | str, ...]) -> str:
         else:
             out += f".{part}" if out else str(part)
     return out
+
+
+def pack_manifest_json_schema() -> dict[str, Any]:
+    """The JSON Schema of ``mcph-pack.yaml``."""
+    return PackManifest.model_json_schema()
+

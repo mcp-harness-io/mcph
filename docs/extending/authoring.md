@@ -21,6 +21,12 @@ packs/acme/
 
 `name` and `version` are needed. `description` is shown by `mcph pack list`. The paths are relative to the directory of the manifest. A pack can have rules, rubrics or both, and the lists may be left out.
 
+Add the schema header at the top of `mcph-pack.yaml` for IDE autocompletion and validation:
+
+```yaml
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph-pack.schema.json
+```
+
 ## A rule
 
 What a rule is, what its id, description and severity mean, and how a user changes them, is on [Rules](../checks/rules.md#what-a-rule-is). To write one, mark a Python function with `@doctor_rule`. The function gets what the server exposes, and returns a message for every problem it finds. This is a whole file:

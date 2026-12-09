@@ -30,6 +30,16 @@ Every problem is listed at once, with the place it was found, and the exit code 
 --8<-- "examples/orders-server/outputs/11-config-many.txt"
 ```
 
+## IDE autocompletion & validation
+
+You can enable autocompletion, type hints, hover descriptions, and schema validation in VS Code (with the YAML extension), JetBrains (PyCharm, IntelliJ), Neovim, and any editor supporting the YAML language server by adding the schema header at the top of `mcph.yaml`:
+
+```yaml
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
+```
+
+The schema is hosted on the documentation site and updated with every release.
+
 ## `mcph init`
 
 `mcph init` writes a starter file, and never overwrites an existing one:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 import yaml
@@ -527,3 +527,9 @@ def _format_loc(loc: tuple[int | str, ...]) -> str:
         else:
             out += f".{part}" if out else str(part)
     return out
+
+
+def config_json_schema() -> dict[str, Any]:
+    """The JSON Schema of ``mcph.yaml``."""
+    return Config.model_json_schema()
+

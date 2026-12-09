@@ -2,7 +2,7 @@
 
 `mcph eval` writes the results of a run as one JSON file: to `.mcph/evals/<run>-<suites>.json` by default, or to `FILE` with `--report FILE`. It is meant to be read back, by a comparison of two runs (`mcph report diff`, see [Comparing Reports](../evals/report-diff.md)), by `mcph report print`, which prints it as `mcph eval` did, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.
 
-The machine-readable form of this document is [run-report.schema.json](https://github.com/mcp-harness-io/mcph/blob/main/schemas/run-report.schema.json), the JSON Schema of the report. It is generated from the models in `mcph.eval.json_report` (`python -m mcph.eval`, written to `schemas/run-report.schema.json` of the repository), and a test fails if the file and the models disagree.
+The machine-readable form of this document is [run-report.schema.json](https://mcp-harness-io.github.io/mcph/latest/schemas/run-report.schema.json), the JSON Schema of the report. It is generated from the models in `mcph.eval.json_report` (`python -m mcph.schema`, written to `schemas/run-report.schema.json` of the repository), and a test fails if the file and the models disagree.
 
 ## File
 

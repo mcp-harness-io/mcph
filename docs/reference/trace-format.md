@@ -2,7 +2,7 @@
 
 A **trace** is a recording of the MCP traffic that a proxy saw during one session: every JSON-RPC frame between a client and a server, in order, with timing. `mcph proxy` writes traces, and everything that analyses recorded traffic reads them, so the format is written down here and versioned.
 
-The machine-readable form of this document is [trace-event.schema.json](https://github.com/mcp-harness-io/mcph/blob/main/schemas/trace-event.schema.json), the JSON Schema of one event. It is generated from the models in `mcph.trace.schema` (`python -m mcph.trace`, written to `schemas/trace-event.schema.json` of the repository), and a test fails if the file and the models disagree.
+The machine-readable form of this document is [trace-event.schema.json](https://mcp-harness-io.github.io/mcph/latest/schemas/trace-event.schema.json), the JSON Schema of one event. It is generated from the models in `mcph.trace.schema` (`python -m mcph.schema`, written to `schemas/trace-event.schema.json` of the repository), and a test fails if the file and the models disagree.
 
 ## File
 

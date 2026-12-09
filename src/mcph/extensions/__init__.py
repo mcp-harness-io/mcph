@@ -10,7 +10,13 @@ Without any pack there is no rule: even the rules that ship with mcph are the
 bundled ``core`` pack. Pack authors need only :func:`doctor_rule`.
 """
 
-from mcph.extensions.pack import MANIFEST_NAME, PackError, PackManifest, load_manifest
+from mcph.extensions.pack import (
+    MANIFEST_NAME,
+    PackError,
+    PackManifest,
+    load_manifest,
+    pack_manifest_json_schema,
+)
 from mcph.extensions.loading import ADD_A_PACK, load_extensions, load_pack_rubrics, load_packs
 from mcph.extensions.registry import (
     LoadedPack,
@@ -56,6 +62,7 @@ __all__ = [
     "load_packs",
     "load_registry",
     "load_rubrics",
+    "pack_manifest_json_schema",
     "read_rubrics",
     "resolve_pack",
     "verify_pack",

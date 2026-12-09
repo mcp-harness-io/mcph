@@ -32,6 +32,7 @@ mcph init --template multi-server   # or --template oauth
 `mcph.yaml` describes your `stdio` (Python, Node.js, Rust, Go, binary) and `http` servers:
 
 ```yaml
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
 extends:
   - builtin:core               # rules and default rubrics
 
@@ -191,6 +192,7 @@ Full guides, architecture details, and verified examples are on the **[Documenta
 ## Links
 
 - **Documentation:** https://mcp-harness-io.github.io/mcph/latest/
+- **JSON Schemas:** https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
 - **Examples:** https://github.com/mcp-harness-io/mcph/tree/main/examples
 - **Changelog & Releases:** https://github.com/mcp-harness-io/mcph/releases
 - **GitHub Repository:** https://github.com/mcp-harness-io/mcph
