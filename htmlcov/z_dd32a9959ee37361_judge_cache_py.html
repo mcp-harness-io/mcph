@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_dd32a9959ee37361_judge_request_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 15:50 +0000
+            created at 2026-12-09 20:04 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -124,7 +124,7 @@
     <p class="pln"><span class="n"><a id="t42" href="#t42">42</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t43" href="#t43">43</a></span><span class="t"><span class="key">def</span> <span class="nam">cache_key</span><span class="op">(</span><span class="nam">digest</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">judge</span><span class="op">:</span> <span class="nam">Judge</span><span class="op">,</span> <span class="nam">sample</span><span class="op">:</span> <span class="nam">int</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t44" href="#t44">44</a></span><span class="t">    <span class="str">&quot;&quot;&quot;The key of one answer: what was asked (``Request.digest``), who was asked and which sample it is.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t45" href="#t45">45</a></span><span class="t">    <span class="nam">who</span> <span class="op">=</span> <span class="op">{</span><span class="str">&quot;kind&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">kind</span><span class="op">,</span> <span class="str">&quot;model&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">model</span><span class="op">,</span> <span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">command</span><span class="op">}</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t45" href="#t45">45</a></span><span class="t">    <span class="nam">who</span> <span class="op">=</span> <span class="op">{</span><span class="str">&quot;kind&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">kind</span><span class="op">,</span> <span class="str">&quot;model&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">model</span><span class="op">,</span> <span class="str">&quot;command&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">command</span><span class="op">,</span> <span class="str">&quot;url&quot;</span><span class="op">:</span> <span class="nam">judge</span><span class="op">.</span><span class="nam">url</span><span class="op">}</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t46" href="#t46">46</a></span><span class="t">    <span class="nam">content</span> <span class="op">=</span> <span class="op">{</span><span class="str">&quot;digest&quot;</span><span class="op">:</span> <span class="nam">digest</span><span class="op">,</span> <span class="str">&quot;judge&quot;</span><span class="op">:</span> <span class="nam">who</span><span class="op">,</span> <span class="str">&quot;sample&quot;</span><span class="op">:</span> <span class="nam">sample</span><span class="op">}</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t47" href="#t47">47</a></span><span class="t">    <span class="key">return</span> <span class="nam">hashlib</span><span class="op">.</span><span class="nam">sha256</span><span class="op">(</span><span class="nam">json</span><span class="op">.</span><span class="nam">dumps</span><span class="op">(</span><span class="nam">content</span><span class="op">,</span> <span class="nam">sort_keys</span><span class="op">=</span><span class="key">True</span><span class="op">,</span> <span class="nam">separators</span><span class="op">=</span><span class="op">(</span><span class="str">&quot;,&quot;</span><span class="op">,</span> <span class="str">&quot;:&quot;</span><span class="op">)</span><span class="op">)</span><span class="op">.</span><span class="nam">encode</span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">.</span><span class="nam">hexdigest</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t48" href="#t48">48</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -173,7 +173,7 @@
             <a class="nav" href="z_dd32a9959ee37361_judge_request_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 15:50 +0000
+            created at 2026-12-09 20:04 +0000
         </p>
     </div>
 </footer>
