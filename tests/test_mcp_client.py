@@ -531,6 +531,41 @@ def test_a_missing_bearer_token_variable_does_not_ask(monkeypatch):
     assert calls == []
 
 
+def test_snapshot_http_server_with_command_starts_and_stops_process(tmp_path, monkeypatch):
+    started = []
+    stopped = []
+
+    class FakeProcess:
+        def start(self):
+            started.append(True)
+
+        def stop(self):
+            stopped.append(True)
+            return 0
+
+    monkeypatch.setattr("mcph.server_process.ServerProcess", lambda server, base_dir, timeout, log: FakeProcess())
+
+    async def fake_snapshot(transport, *, kind, connecting, timeout, secrets=()):
+        assert len(started) == 1
+        assert len(stopped) == 0
+        return mcp_client.ServerSnapshot("server", "1.0", "2024-11-05", 0.1, ())
+
+    monkeypatch.setattr(mcp_client, "_snapshot", fake_snapshot)
+
+    server = HttpServerConfig(
+        name="local-http",
+        transport="http",
+        url="http://127.0.0.1:8080/mcp",
+        command="python",
+        args=["server.py"],
+    )
+
+    snapshot = asyncio.run(snapshot_http_server(server, base_dir=tmp_path))
+    assert snapshot.server_name == "server"
+    assert len(started) == 1
+    assert len(stopped) == 1
+
+
 
 # --- what is known about each tool ---------------------------------------------------------
 

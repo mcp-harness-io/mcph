@@ -4,6 +4,8 @@ An `http` (Streamable HTTP) server with two tools that is protected by OAuth: a 
 
 It uses the server part of FastMCP, which comes with the `gateway` extra of `mcph`:
 
+### 1. Already-running server (`mcph.yaml`)
+
 ```bash
 pip install "mcph[gateway]"
 cd examples/oauth-server
@@ -13,6 +15,15 @@ mcph server auth login docs           # opens your browser, which comes back at 
 mcph server auth status
 mcph doctor run                       # works
 mcph server auth logout docs
+```
+
+### 2. Managed local server (`managed.yaml`)
+
+With `command: python` in `managed.yaml`, `mcph` starts the server automatically during `mcph server auth login docs` and `mcph doctor run`, and shuts it down when finished:
+
+```bash
+mcph -c managed.yaml server auth login docs
+mcph -c managed.yaml doctor run
 ```
 
 The tokens are kept in `mcph`'s state directory; set `MCPH_STATE_DIR` to a scratch directory to leave your own logins alone.
@@ -31,4 +42,4 @@ Then add `ignore_issuer_trailing_slash: true` under `auth` in `mcph.yaml` and lo
 
 ## Recorded outputs
 
-`outputs/` has what `mcph` printed for the pages about OAuth and about the proxy with a login, as `record.sh` recorded it. The script starts the server (and again with `ISSUER_WITHOUT_SLASH=1`), keeps the login in a scratch `MCPH_STATE_DIR`, and signs in with `approve.sh`, which stands in for the browser. `tamper.py expire` makes the stored token expire three minutes ago (`--no-refresh-token` forgets its refresh token too), to show what `mcph` does without waiting an hour. `slash.yaml` is `mcph.yaml` with `ignore_issuer_trailing_slash: true`. The URL of the sign-in page is shortened in the outputs: its client id and state are random.
+`outputs/` has what `mcph` printed for the pages about OAuth and about the proxy with a login, as `record.sh` recorded it. The script starts the server (and again with `ISSUER_WITHOUT_SLASH=1`), keeps the login in a scratch `MCPH_STATE_DIR`, and signs in with `approve.sh`, which stands in for the browser. `tamper.py expire` makes the stored token expire three minutes ago (`--no-refresh-token` forgets its refresh token too), to show what `mcph` does without waiting an hour. `slash.yaml` is `mcph.yaml` with `ignore_issuer_trailing_slash: true`, and `managed.yaml` is `mcph.yaml` with `command: python`. The URL of the sign-in page is shortened in the outputs: its client id and state are random.

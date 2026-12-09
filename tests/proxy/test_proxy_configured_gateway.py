@@ -97,6 +97,52 @@ def test_the_plan_names_every_server_in_the_order_of_the_file_and_is_for_a_serve
     assert plan.secrets == ("the-token",)  # what goes to the servers is hidden in the trace
 
 
+def test_gateway_backend_with_command_backed_http_server(tmp_path, http_upstream):
+    config = config_of(tmp_path, billing_entry(command="uv", args=["run", "server.py"]))
+    plan = plan_for_gateway(config)
+
+    assert plan.upstreams == (
+        Upstream(transport="http", name="billing", url="http://x/mcp", command=["uv", "run", "server.py"]),
+    )
+
+
+def test_gateway_managed_http_backend_open_starts_and_stops_process(tmp_path, http_upstream, monkeypatch):
+    import asyncio
+    import contextlib
+
+    started = []
+    stopped = []
+
+    class FakeProcess:
+        def start(self):
+            started.append(True)
+
+        def stop(self):
+            stopped.append(True)
+            return 0
+
+    monkeypatch.setattr("mcph.server_process.ServerProcess", lambda server, base_dir, timeout, log: FakeProcess())
+
+    @contextlib.asynccontextmanager
+    async def fake_http_streams(url, client):
+        yield ("read_stream", "write_stream")
+
+    monkeypatch.setattr(gateway, "http_streams", fake_http_streams)
+
+    config = config_of(tmp_path, billing_entry(command="uv", args=["run", "server.py"]))
+    backend = configured._backend(config.servers[0], tmp_path, TokenStore(tmp_path), 10.0, lambda msg: None)
+
+    async def run_open():
+        async with backend.open() as streams:
+            assert streams == ("read_stream", "write_stream")
+            assert len(started) == 1
+            assert len(stopped) == 0
+
+    asyncio.run(run_open())
+    assert len(started) == 1
+    assert len(stopped) == 1
+
+
 def test_names_are_prefixed_unless_it_is_asked_not_to(config, http_upstream):
     assert plan_for_gateway(config, namespace_tools=False).namespace_tools is False
 

@@ -281,27 +281,27 @@ AuthConfig = Annotated[
 
 
 class HttpServerConfig(_WithEnvFile):
-    """A server that is already running and speaks Streamable HTTP."""
+    """A server that speaks Streamable HTTP: an external server, or a local server that
+    mcph starts as a subprocess and stops when finished."""
 
     transport: Literal["http"]
     url: str
     auth: AuthConfig | None = None
+    command: str | None = Field(default=None, min_length=1)
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    """Variables for the server process (when ``command`` is set), which win over those
+    of ``env_file``. A value may hold ``${NAME}`` (see :mod:`mcph.environment`)."""
 
-    @model_validator(mode="after")
-    def _env_file_is_for_a_bearer_token(self) -> HttpServerConfig:
-        if self.env_file and not self._accepts_env_file():
-            raise ValueError(
-                "env_file holds the variables of a bearer token: use it with "
-                "`auth: {type: bearer, token: ${NAME}}`, or remove it"
-            )
-        return self
-
-    def _accepts_env_file(self) -> bool:
-        if isinstance(self.auth, BearerAuthConfig | ClientCredentialsAuthConfig):
-            return True
-        if isinstance(self.auth, OAuthAuthConfig) and (self.auth.client_id or self.auth.client_secret):
-            return True
-        return False
+    @field_validator("env")
+    @classmethod
+    def _check_env(cls, env: dict[str, str]) -> dict[str, str]:
+        for key, value in env.items():
+            try:
+                check_references(value, where=f"the value of {key}")
+            except EnvError as exc:
+                raise ValueError(str(exc)) from None
+        return env
 
     @field_validator("url")
     @classmethod
@@ -310,6 +310,29 @@ class HttpServerConfig(_WithEnvFile):
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise ValueError("must be an http:// or https:// URL")
         return value
+
+    @model_validator(mode="after")
+    def _check_http_server(self) -> HttpServerConfig:
+        if self.command is None:
+            if self.args:
+                raise ValueError("args is only for a server with `command`")
+            if self.env:
+                raise ValueError("env is only for a server with `command`")
+            if self.env_file and not self._accepts_env_file():
+                raise ValueError(
+                    "env_file holds the variables of a bearer token: use it with "
+                    "`auth: {type: bearer, token: ${NAME}}`, or remove it"
+                )
+        return self
+
+    def _accepts_env_file(self) -> bool:
+        if self.command is not None:
+            return True
+        if isinstance(self.auth, BearerAuthConfig | ClientCredentialsAuthConfig):
+            return True
+        if isinstance(self.auth, OAuthAuthConfig) and (self.auth.client_id or self.auth.client_secret):
+            return True
+        return False
 
 
 ServerConfig = Annotated[

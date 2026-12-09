@@ -11,7 +11,8 @@ is created: a :class:`Plan` says what the trace is about and how to run.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -23,13 +24,14 @@ from mcph.config import Config, HttpServerConfig, ServerConfig, StdioServerConfi
 from mcph.environment import EnvError, process_environment
 from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS, ServerError
 from mcph.proxy import gateway, listener, relay
-from mcph.proxy.gateway import Backend, GatewayError
+from mcph.proxy.gateway import Backend, GatewayError, Streams
 from mcph.proxy.listener import Listen, ListenError
 from mcph.proxy.log import say
 from mcph.proxy.raw import run_proxy
 from mcph.proxy.recorder import Recorder, end_trace
 from mcph.proxy.reverse import ReverseProxy
 from mcph.proxy.upstream import HttpUpstream, open_http_upstream
+from mcph.server_process import managed_server_process, sync_managed_server_process
 from mcph.token_store import TokenStore
 from mcph.trace import TraceWriter, Upstream
 from mcph.trace.schema import ProxyMode
@@ -112,19 +114,31 @@ def _plan_http(
     except ServerError as exc:
         raise ProxyError(exc.message) from exc
     if listen is not None:
-        return _plan_listener(server, upstream, listen, log)
+        return _plan_listener(server, upstream, listen, log, base_dir=base_dir, timeout=timeout)
+
+    command = [server.command, *server.args] if server.command is not None else None
 
     def start(trace: TraceWriter) -> int:
         recorder = Recorder(trace, log)
         recorder.start()
+        proc_exit: int | None = None
         try:
-            return relay.run(upstream, server.url, recorder, log=log)
+            with sync_managed_server_process(server, base_dir, timeout=timeout, log=log) as proc:
+                exit_code_result = relay.run(upstream, server.url, recorder, log=log)
+                if proc is not None:
+                    proc_exit = proc.poll()
+                return exit_code_result
+        except ServerError as exc:
+            log(f"mcph proxy: {exc.message}")
+            if exc.stderr_tail:
+                log(exc.stderr_tail)
+            return 1
         finally:
             recorder.stop()
-            end_trace(trace, None)  # there is no server process, so no exit code
+            end_trace(trace, proc_exit)
 
     return Plan(
-        upstream=Upstream(transport="http", name=server.name, url=server.url),
+        upstream=Upstream(transport="http", name=server.name, url=server.url, command=command),
         proxy_mode="reserialized",
         secrets=upstream.secrets,
         start=start,
@@ -132,27 +146,45 @@ def _plan_http(
 
 
 def _plan_listener(
-    server: HttpServerConfig, upstream: HttpUpstream, listen: Listen, log: Callable[[str], None]
+    server: HttpServerConfig,
+    upstream: HttpUpstream,
+    listen: Listen,
+    log: Callable[[str], None],
+    *,
+    base_dir: Path,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> Plan:
     try:
         bound = listener.bind(listen)
     except ListenError as exc:
         raise ProxyError(str(exc)) from exc
 
+    command = [server.command, *server.args] if server.command is not None else None
+
     def start(trace: TraceWriter) -> int:
         recorder = Recorder(trace, log)
         recorder.start()
         app = ReverseProxy(upstream, server.url, recorder, path=listen.path, log=log)
+        proc_exit: int | None = None
         try:
-            return listener.serve(
-                app, bound, begin_shutdown=app.begin_shutdown, close=app.close, log=log
-            )
+            with sync_managed_server_process(server, base_dir, timeout=timeout, log=log) as proc:
+                exit_code_result = listener.serve(
+                    app, bound, begin_shutdown=app.begin_shutdown, close=app.close, log=log
+                )
+                if proc is not None:
+                    proc_exit = proc.poll()
+                return exit_code_result
+        except ServerError as exc:
+            log(f"mcph proxy: {exc.message}")
+            if exc.stderr_tail:
+                log(exc.stderr_tail)
+            return 1
         finally:
             recorder.stop()
-            end_trace(trace, None)  # there is no server process, so no exit code
+            end_trace(trace, proc_exit)
 
     return Plan(
-        upstream=Upstream(transport="http", name=server.name, url=server.url),
+        upstream=Upstream(transport="http", name=server.name, url=server.url, command=command),
         proxy_mode="passthrough",  # the frames are the bytes that went through
         secrets=upstream.secrets,
         start=start,
@@ -238,9 +270,23 @@ def _backend(
         upstream = open_http_upstream(server, store, timeout=timeout, log=log, base_dir=base_dir)
     except ServerError as exc:
         raise ProxyError(f"the server {server.name!r}: {exc.message}") from exc
+
+    command = [server.command, *server.args] if server.command is not None else None
+
+    if server.command is not None:
+        @contextlib.asynccontextmanager
+        async def managed_open() -> AsyncIterator[Streams]:
+            async with managed_server_process(server, base_dir, timeout=timeout, log=log):
+                async with gateway.http_streams(server.url, upstream.client) as streams:
+                    yield streams
+
+        open_fn = managed_open
+    else:
+        open_fn = partial(gateway.http_streams, server.url, upstream.client)
+
     return Backend(
         name=server.name,
-        open=partial(gateway.http_streams, server.url, upstream.client),
-        upstream=Upstream(transport="http", name=server.name, url=server.url),
+        open=open_fn,
+        upstream=Upstream(transport="http", name=server.name, url=server.url, command=command),
         secrets=upstream.secrets,
     )

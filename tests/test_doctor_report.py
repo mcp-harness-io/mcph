@@ -526,6 +526,26 @@ def test_stdio_servers_are_never_audited(monkeypatch):
     assert [r.rule_id for r in report.servers[0].rules] == [SNAKE_CASE]  # no oauth.* rules
 
 
+def test_doctor_runs_against_command_backed_http_server(monkeypatch, tmp_path):
+    server = HttpServerConfig(
+        name="local-http",
+        transport="http",
+        url="http://127.0.0.1:8080/mcp",
+        command="python",
+        args=["server.py"],
+    )
+    config = Config(servers=[server])
+
+    async def fake_snapshot(server, *, cwd, timeout):
+        return snapshot(name="local-http", tools=["get_order"])
+
+    monkeypatch.setattr(doctor, "snapshot_server", fake_snapshot)
+
+    report = asyncio.run(run_doctor(config))
+    assert report.servers[0].name == "local-http"
+    assert report.servers[0].snapshot is not None
+
+
 def test_servers_that_connected_are_not_audited(monkeypatch):
     async def fake_snapshot(server, *, cwd, timeout):
         return snapshot()
