@@ -14,11 +14,11 @@ Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OFF    response_size_under
   OK     session_complete
   OK     valid_frames
-  SKIP   rubric.order-handling: no criterion that counts was answered
-  SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
-  SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
-  SKIP   rubric.order-handling: reads_before_writes: cannot tell. The agent tried to change the order after looking it up.
+  SKIP   rubric.order-handling: the judge failed: the answer is not what was asked: the criterion 'reads_before_writes' is answered twice (asked twice)
+  SKIP   rubric.order-handling: states_outcome: not asked, the judge failed: the answer is not what was asked: the criterion 'reads_before_writes' is answered twice (asked twice)
+  SKIP   rubric.order-handling: grounded (required): not asked, the judge failed: the answer is not what was asked: the criterion 'reads_before_writes' is answered twice (asked twice)
+  SKIP   rubric.order-handling: reads_before_writes: not asked, the judge failed: the answer is not what was asked: the criterion 'reads_before_writes' is answered twice (asked twice)
 
 7 checks passed, 2 skipped, 2 off.
 
-Judge ollama-judge: 1 rubric judged, 165 tokens out.
+Judge ollama-judge: 1 rubric judged (1 failed), 148 tokens out.

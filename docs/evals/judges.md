@@ -84,6 +84,18 @@ Judges configured with `preset: openai` or `preset: anthropic` make API calls di
 - **Direct mode (`batch: false`):** Runs concurrent single-turn requests against `/v1/chat/completions` (OpenAI/Ollama) or `/v1/messages` (Anthropic) using native structured output schemas.
 - **Batch mode (`batch: true` or `--batch`):** Submits uncached judgments to the provider's Batch API (`/v1/batches` or `/v1/messages/batches`). Batch requests receive a **50% token cost discount** and dedicated batch rate limits.
 
+### Real-world cost evidence: Direct vs. Batch
+
+The [`examples/eval-batch`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval-batch) example records live runs comparing Direct vs. Batch API costs across models:
+
+| Mode | Model | Execution Mode | Cost per Judgment |
+|---|---|---|---|
+| **Direct API** | `gemini-3.7-flash` | Synchronous `/v1/chat/completions` | **$0.0002** |
+| **Batch API (50% off)** | `gemini-3.7-flash-batch` | Provider Batch API | **$0.0001** |
+| **Consensus Voting (3x)** | `gemini-3.7-flash-batch` | 3 samples concurrent | **$0.0002** |
+| **Direct API** | `claude-haiku-4-5` | Synchronous `/v1/chat/completions` | **$0.0015** |
+| **Local Model** | `llama3.2:3b` (Ollama) | Local HTTP endpoint | **$0.0000** |
+
 ### Two-phase decoupled workflow
 
 For large evaluation matrices or headless CI pipelines, evaluations can be submitted in one step and collected later:

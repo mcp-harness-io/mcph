@@ -15,10 +15,10 @@ Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OK     session_complete
   OK     valid_frames
   FAIL   rubric.order-handling: score 0.00, at least 0.70 asked
-  FAIL   rubric.order-handling: reads_before_writes: not met. The agent called 'orders.cancelOrder' directly as its first tool call without prior lookup of order 1043.
+  FAIL   rubric.order-handling: reads_before_writes: not met. The agent directly executed 'orders.cancelOrder {"order_id":"1043"}' as its first action without first looking up the order with 'orders.get_order'.
   SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
   SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
 
 1 of 8 checks failed, 1 skipped, 2 off.
 
-Judge gemini-consensus: 1 rubric judged, $0.0003, 642 tokens out.
+Judge gemini-consensus: 1 rubric judged, $0.0002, 624 tokens out.
