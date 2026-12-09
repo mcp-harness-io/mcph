@@ -12,6 +12,8 @@ is created: a :class:`Plan` says what the trace is about and how to run.
 from __future__ import annotations
 
 import contextlib
+import signal
+import threading
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from functools import partial
@@ -35,6 +37,22 @@ from mcph.server_process import managed_server_process, sync_managed_server_proc
 from mcph.token_store import TokenStore
 from mcph.trace import TraceWriter, Upstream
 from mcph.trace.schema import ProxyMode
+
+
+_SIGNALS = [
+    getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)
+]
+
+
+def _ignore_signals() -> dict[int, object]:
+    if threading.current_thread() is not threading.main_thread():
+        return {}
+    return {signum: signal.signal(signum, signal.SIG_IGN) for signum in _SIGNALS}
+
+
+def _restore_signals(previous: dict[int, object]) -> None:
+    for signum, handler in previous.items():
+        signal.signal(signum, handler)  # type: ignore[arg-type]
 
 
 class ProxyError(Exception):
@@ -134,8 +152,12 @@ def _plan_http(
                 log(exc.stderr_tail)
             return 1
         finally:
-            recorder.stop()
-            end_trace(trace, proc_exit)
+            saved = _ignore_signals()
+            try:
+                recorder.stop()
+                end_trace(trace, proc_exit)
+            finally:
+                _restore_signals(saved)
 
     return Plan(
         upstream=Upstream(transport="http", name=server.name, url=server.url, command=command),
@@ -180,8 +202,12 @@ def _plan_listener(
                 log(exc.stderr_tail)
             return 1
         finally:
-            recorder.stop()
-            end_trace(trace, proc_exit)
+            saved = _ignore_signals()
+            try:
+                recorder.stop()
+                end_trace(trace, proc_exit)
+            finally:
+                _restore_signals(saved)
 
     return Plan(
         upstream=Upstream(transport="http", name=server.name, url=server.url, command=command),
@@ -235,8 +261,12 @@ def plan_for_gateway(
             log(f"Error: {exc}")
             return 1
         finally:
-            recorder.stop()
-            end_trace(trace, None)  # there is no server process of the proxy's own, so no exit code
+            saved = _ignore_signals()
+            try:
+                recorder.stop()
+                end_trace(trace, None)  # there is no server process of the proxy's own, so no exit code
+            finally:
+                _restore_signals(saved)
 
     return Plan(
         upstream=None,

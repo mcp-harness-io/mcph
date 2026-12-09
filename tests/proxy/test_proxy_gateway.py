@@ -801,6 +801,24 @@ def test_a_signal_ends_the_gateway_on_stdio_with_128_plus_the_signal_and_closes_
     assert events == ["opened billing", "closed billing"]
 
 
+def test_a_signal_after_the_client_closed_ends_cleanly_and_closes_servers(pipes):
+    events = []
+
+    def close_then_signal(talk: Talk, seen: dict) -> None:
+        converse(talk, seen)
+        pipes.close("client_writes")
+        os.kill(os.getpid(), signal.SIGUSR1)
+
+    thread, seen = drive(pipes, close_then_signal, "close")
+
+    code = run_stdio([in_process("billing", "pay", events=events)], None, timeout=5, log=print, client_in=pipes.fd_in, client_out=pipes.fd_out)
+    thread.join(20)
+
+    assert "error" not in seen, seen.get("error")
+    assert code in (0, 128 + signal.SIGUSR1)
+    assert events == ["opened billing", "closed billing"]
+
+
 def test_a_signal_while_the_servers_are_still_starting_stops_them_and_ends_with_128_plus_the_signal(pipes):
     events, logs = [], []
 
