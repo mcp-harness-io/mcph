@@ -40,12 +40,19 @@ _RATES_PER_MILLION: dict[str, tuple[float, float]] = {
     "claude-3-7-sonnet-latest": (3.0, 15.0),
     "claude-3-5-haiku": (0.80, 4.0),
     "claude-3-5-haiku-latest": (0.80, 4.0),
+    "claude-haiku-4-5": (0.80, 4.0),
+    "claude-haiku-4-5-batch": (0.80, 4.0),
     "claude-3-opus": (15.0, 75.0),
     "claude-3-opus-latest": (15.0, 75.0),
     "claude-3-haiku": (0.25, 1.25),
     "sonnet": (3.0, 15.0),
     "haiku": (0.80, 4.0),
     "opus": (15.0, 75.0),
+    # Gemini
+    "gemini-3.7-flash": (0.10, 0.40),
+    "gemini-3.7-flash-batch": (0.10, 0.40),
+    "gemini-3.8-flash": (0.10, 0.40),
+    "gemini-flash": (0.10, 0.40),
     # OpenAI
     "gpt-4o": (2.50, 10.0),
     "gpt-4o-mini": (0.15, 0.60),
@@ -61,15 +68,16 @@ def calculate_cost(model: str | None, input_tokens: int, output_tokens: int, *, 
     if not model:
         return None
     clean_model = model.lower().split("/")[-1]
+    is_batch = batch or "-batch" in clean_model or "_batch" in clean_model
     rate = None
-    for key, val in _RATES_PER_MILLION.items():
+    for key in sorted(_RATES_PER_MILLION, key=len, reverse=True):
         if key in clean_model or clean_model in key:
-            rate = val
+            rate = _RATES_PER_MILLION[key]
             break
     if rate is None:
         return None
     in_rate, out_rate = rate
-    multiplier = 0.5 if batch else 1.0
+    multiplier = 0.5 if is_batch else 1.0
     cost = (input_tokens * in_rate + output_tokens * out_rate) / 1_000_000 * multiplier
     return round(cost, 6)
 

@@ -1,0 +1,22 @@
+$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge haiku-direct --no-cache
+mcph eval: judging with haiku-direct: 1 judgment to ask
+mcph eval: [1/1] haiku-direct: traces/cancel-an-order.jsonl: answered
+Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
+  OK     expect_tools
+  SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.00, at least 0.70 asked
+  FAIL   rubric.order-handling: reads_before_writes: not met. The agent called orders.cancelOrder immediately with order_id 1043 without first calling orders.get_order to look up the order. The agent attempted to change (cancel) the order without reading/verify…
+  SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+  SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+
+1 of 8 checks failed, 1 skipped, 2 off.
+
+Judge haiku-direct: 1 rubric judged, $0.0015, 104 tokens out.

@@ -9,13 +9,35 @@ servers:
     args: ["../orders-server/server.py"]
 
 agents:
-  # LiteLLM Proxy Judges
-  gemini-batch-judge:
+  # 1. Claude Haiku Direct API (standard interactive rate)
+  haiku-direct:
+    preset: openai
+    url: http://localhost:4000/v1
+    api_key: ${LITELLM_MASTER_KEY}
+    model: claude-haiku-4-5
+
+  # 2. Claude Haiku Batch API (50% cost discount)
+  haiku-batch:
+    preset: openai
+    url: http://localhost:4000/v1
+    api_key: ${LITELLM_MASTER_KEY}
+    model: claude-haiku-4-5-batch
+
+  # 3. Gemini 3.7 Flash Direct API
+  gemini-direct:
+    preset: openai
+    url: http://localhost:4000/v1
+    api_key: ${LITELLM_MASTER_KEY}
+    model: gemini-3.7-flash
+
+  # 4. Gemini 3.7 Flash Batch API (50% cost discount)
+  gemini-batch:
     preset: openai
     url: http://localhost:4000/v1
     api_key: ${LITELLM_MASTER_KEY}
     model: gemini-3.7-flash-batch
 
+  # 5. Gemini 3-sample consensus voting
   gemini-consensus:
     preset: openai
     url: http://localhost:4000/v1
@@ -24,19 +46,13 @@ agents:
     samples: 3
     concurrency: 3
 
-  haiku-litellm:
-    preset: openai
-    url: http://localhost:4000/v1
-    api_key: ${LITELLM_MASTER_KEY}
-    model: claude-haiku-4-5
-
-  # Local Ollama Judge (no API key required)
+  # 6. Local Ollama (zero API cost)
   ollama-judge:
     preset: ollama
     model: llama3.2:3b
 
 eval:
-  judge: gemini-batch-judge
+  judge: haiku-batch
   suites:
     - name: orders
       path: suites/orders.yaml

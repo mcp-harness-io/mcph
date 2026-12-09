@@ -1,8 +1,6 @@
-$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-consensus --no-cache
-mcph eval: judging with gemini-consensus: 3 judgments to ask
-mcph eval: [1/3] gemini-consensus: traces/cancel-an-order.jsonl: answered
-mcph eval: [2/3] gemini-consensus: traces/cancel-an-order.jsonl: answered
-mcph eval: [3/3] gemini-consensus: traces/cancel-an-order.jsonl: answered
+$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-direct --no-cache
+mcph eval: judging with gemini-direct: 1 judgment to ask
+mcph eval: [1/1] gemini-direct: traces/cancel-an-order.jsonl: answered
 Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OK     expect_tools
   SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic
@@ -15,10 +13,10 @@ Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OK     session_complete
   OK     valid_frames
   FAIL   rubric.order-handling: score 0.00, at least 0.70 asked
-  FAIL   rubric.order-handling: reads_before_writes: not met. The agent directly called `orders.cancelOrder` for order 1043 without first looking up the order using `orders.get_order` or any other tool.
+  FAIL   rubric.order-handling: reads_before_writes: not met. In call 1, the agent directly called `orders.cancelOrder {"order_id":"1043"}` without first looking up the order using `orders.get_order`.
   SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
   SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
 
 1 of 8 checks failed, 1 skipped, 2 off.
 
-Judge gemini-consensus: 1 rubric judged, 600 tokens out.
+Judge gemini-direct: 1 rubric judged, $0.0002, 259 tokens out.

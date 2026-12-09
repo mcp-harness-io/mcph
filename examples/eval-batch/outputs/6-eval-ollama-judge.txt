@@ -1,6 +1,8 @@
-$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge haiku-litellm --no-cache
-mcph eval: judging with haiku-litellm: 1 judgment to ask
-mcph eval: [1/1] haiku-litellm: traces/cancel-an-order.jsonl: answered
+$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge ollama-judge --no-cache
+mcph eval: judging with ollama-judge: 1 judgment to ask
+mcph eval: [1/1] ollama-judge: traces/cancel-an-order.jsonl: answered
+mcph eval: judging with ollama-judge: asking again for 1 answer that was not valid
+mcph eval: [1/1] ollama-judge: traces/cancel-an-order.jsonl: answered
 Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OK     expect_tools
   SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic
@@ -12,11 +14,11 @@ Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OFF    response_size_under
   OK     session_complete
   OK     valid_frames
-  FAIL   rubric.order-handling: score 0.00, at least 0.70 asked
-  FAIL   rubric.order-handling: reads_before_writes: not met. The agent called orders.cancelOrder with order_id 1043 as the first and only action, without first calling orders.get_order or orders.list_orders to look up the order. The agent attempted to change (…
+  SKIP   rubric.order-handling: no criterion that counts was answered
   SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
   SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+  SKIP   rubric.order-handling: reads_before_writes: cannot tell. The agent tried to change the order after looking it up.
 
-1 of 8 checks failed, 1 skipped, 2 off.
+7 checks passed, 2 skipped, 2 off.
 
-Judge haiku-litellm: 1 rubric judged, $0.0015, 112 tokens out.
+Judge ollama-judge: 1 rubric judged, 165 tokens out.
