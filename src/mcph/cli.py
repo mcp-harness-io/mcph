@@ -339,11 +339,15 @@ def login(
     target = _oauth_server_or_exit(ctx, server)
     creds = get_client_credentials(target, base_dir=config.base_dir)
     if creds is not None:
-        typer.echo(f"Acquiring token for {target.name} ({target.url}) using client_credentials grant")
+        def announce_m2m(endpoint: str) -> None:
+            typer.echo(
+                f"Acquiring token for {target.name} ({target.url}) from {endpoint} using client_credentials grant"
+            )
+
         try:
             token = asyncio.run(
                 obtain_token_with_client_credentials(
-                    target, creds[0], creds[1], timeout=timeout, store=TokenStore()
+                    target, creds[0], creds[1], timeout=timeout, store=TokenStore(), announce=announce_m2m
                 )
             )
         except ServerError as exc:

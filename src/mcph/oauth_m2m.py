@@ -15,9 +15,8 @@ from __future__ import annotations
 import asyncio
 import time
 from base64 import b64encode
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from urllib.parse import quote
 
 import httpx2
 from mcp.client.auth.utils import issuers_match
@@ -80,6 +79,7 @@ async def obtain_token_with_client_credentials(
     *,
     timeout: float,
     store: TokenStore,
+    announce: Callable[[str], None] = lambda endpoint: None,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> StoredToken:
     """Obtain a new access token via client_credentials grant, save it, and return it."""
@@ -121,48 +121,41 @@ async def obtain_token_with_client_credentials(
                     auth=auth,
                 )
 
-    data: dict[str, str] = {
-        "grant_type": "client_credentials",
-        "client_id": client_id,
-    }
-    if server.auth and server.auth.scopes:
-        data["scope"] = " ".join(server.auth.scopes)
+    announce(endpoint)
     resource = _resource(server, auth)
-    if resource:
-        data["resource"] = resource
+    scopes = server.auth.scopes if server.auth else []
+    requests = _request_variants(client_id, client_secret, scopes, resource, metadata)
 
-    headers = {"Accept": "application/json"}
-    auth_methods = metadata.get("token_endpoint_auth_methods_supported") if metadata else None
-    if (
-        isinstance(auth_methods, list)
-        and "client_secret_basic" not in auth_methods
-        and "client_secret_post" in auth_methods
-    ):
-        data["client_secret"] = client_secret
-    else:
-        credentials = f"{quote(client_id, safe='')}:{quote(client_secret, safe='')}"
-        headers["Authorization"] = f"Basic {b64encode(credentials.encode()).decode()}"
-
+    response: httpx2.Response | None = None
     try:
         async with asyncio.timeout(timeout):
             async with httpx2.AsyncClient(timeout=timeout, transport=transport) as http:
-                try:
-                    response = await http.post(endpoint, data=data, headers=headers)
-                except httpx2.HTTPError as exc:
-                    reason = _scrub(str(exc) or type(exc).__name__, secrets)
-                    raise ServerError(
-                        f"cannot reach the token endpoint {endpoint}: {reason}", auth=auth
-                    ) from exc
+                for data, headers in requests:
+                    try:
+                        response = await http.post(endpoint, data=data, headers=headers)
+                    except httpx2.HTTPError as exc:
+                        reason = _scrub(str(exc) or type(exc).__name__, secrets)
+                        raise ServerError(
+                            f"cannot reach the token endpoint {endpoint}: {reason}", auth=auth
+                        ) from exc
+                    if response.status_code == 200:
+                        break
+                    # If rejected with invalid_client, try the next auth method variant
+                    if response.status_code not in (400, 401):
+                        break
     except TimeoutError:
-        raise ServerError(f"timed out after {timeout:g} s waiting for the token endpoint", auth=auth) from None
+        raise ServerError(
+            f"timed out after {timeout:g} s waiting for the token endpoint {endpoint}", auth=auth
+        ) from None
 
+    assert response is not None
     if response.status_code != 200:
-        raise ServerError(_rejection(response, secrets), auth=auth)
+        raise ServerError(_rejection(response, endpoint, secrets), auth=auth)
 
     try:
         tokens = OAuthToken.model_validate_json(response.content)
     except ValidationError:
-        raise ServerError("the token endpoint answered 200, but not with a token", auth=auth) from None
+        raise ServerError(f"the token endpoint {endpoint} answered 200, but not with a token", auth=auth) from None
 
     secrets.append(tokens.access_token)
     try:
@@ -172,6 +165,42 @@ async def obtain_token_with_client_credentials(
 
     expires_at = None if tokens.expires_in is None else time.time() + int(tokens.expires_in)
     return StoredToken.from_tokens(tokens, expires_at)
+
+
+def _request_variants(
+    client_id: str,
+    client_secret: str,
+    scopes: list[str],
+    resource: str | None,
+    metadata: dict | None,
+) -> list[tuple[dict[str, str], dict[str, str]]]:
+    """Return request (data, headers) variants to try in order of preference."""
+    base_data: dict[str, str] = {"grant_type": "client_credentials"}
+    if scopes:
+        base_data["scope"] = " ".join(scopes)
+    if resource:
+        base_data["resource"] = resource
+
+    auth_methods = metadata.get("token_endpoint_auth_methods_supported") if metadata else None
+
+    # Variant A: client_secret_post (client_id and client_secret in POST body)
+    post_data = {**base_data, "client_id": client_id, "client_secret": client_secret}
+    post_headers = {"Accept": "application/json"}
+
+    # Variant B: client_secret_basic (RFC 7617 Basic auth header)
+    basic_data = dict(base_data)
+    basic_headers = {
+        "Accept": "application/json",
+        "Authorization": f"Basic {b64encode(f'{client_id}:{client_secret}'.encode()).decode()}",
+    }
+
+    if (
+        isinstance(auth_methods, list)
+        and "client_secret_basic" in auth_methods
+        and "client_secret_post" not in auth_methods
+    ):
+        return [(basic_data, basic_headers), (post_data, post_headers)]
+    return [(post_data, post_headers), (basic_data, basic_headers)]
 
 
 def _resource(server: HttpServerConfig, auth: AuthInfo | None) -> str | None:
@@ -185,7 +214,7 @@ def _resource(server: HttpServerConfig, auth: AuthInfo | None) -> str | None:
     return resource
 
 
-def _rejection(response: httpx2.Response, secrets: Iterable[str]) -> str:
+def _rejection(response: httpx2.Response, endpoint: str, secrets: Iterable[str]) -> str:
     error = description = None
     try:
         body = response.json()
@@ -197,9 +226,9 @@ def _rejection(response: httpx2.Response, secrets: Iterable[str]) -> str:
         description = said if isinstance(said, str) else None
 
     if error == "invalid_client":
-        headline = "the authorization server rejected the client credentials"
+        headline = f"the authorization server at {endpoint} rejected the client credentials"
     else:
-        headline = f"the token endpoint answered {response.status_code}"
+        headline = f"the token endpoint {endpoint} answered {response.status_code}"
     detail = ": ".join(part for part in (error, description) if part)
     if not detail:
         return headline

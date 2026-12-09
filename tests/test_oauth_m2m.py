@@ -225,10 +225,10 @@ def test_obtain_token_successful_m2m_exchange(tmp_path):
 
     token_req = next(r for r in requests if str(r.url) == TOKEN_ENDPOINT)
     assert token_req.method == "POST"
-    assert token_req.headers["Authorization"].startswith("Basic ")
     data = parse_qs(token_req.content.decode())
     assert data["grant_type"] == ["client_credentials"]
     assert data["client_id"] == ["my-client-id"]
+    assert data["client_secret"] == ["my-client-secret"]
     assert data["scope"] == ["billing.read billing.write"]
     assert data["resource"] == [RESOURCE]
 
@@ -257,8 +257,8 @@ def test_obtain_token_with_explicit_token_endpoint(tmp_path):
     assert token.access_token == "m2m-access-token-123"
 
 
-def test_obtain_token_with_client_secret_post(tmp_path):
-    handler, requests = fake_auth_server(auth_methods=["client_secret_post"])
+def test_obtain_token_with_client_secret_basic(tmp_path):
+    handler, requests = fake_auth_server(auth_methods=["client_secret_basic"])
     transport = httpx2.MockTransport(handler)
     store = TokenStore(tmp_path)
     server = oauth_server()
@@ -276,10 +276,9 @@ def test_obtain_token_with_client_secret_post(tmp_path):
 
     assert token.access_token == "m2m-access-token-123"
     token_req = next(r for r in requests if str(r.url) == TOKEN_ENDPOINT)
-    assert "Authorization" not in token_req.headers
+    assert token_req.headers["Authorization"].startswith("Basic ")
     data = parse_qs(token_req.content.decode())
-    assert data["client_id"] == ["my-client-id"]
-    assert data["client_secret"] == ["my-client-secret"]
+    assert "client_secret" not in data
 
 
 # --- Error Handling & Redaction ---------------------------------------------------------------
@@ -405,7 +404,7 @@ def test_obtain_token_scrubs_secrets_on_invalid_client(tmp_path):
     msg = exc_info.value.message
     assert secret not in msg
     assert "***" in msg
-    assert "the authorization server rejected the client credentials" in msg
+    assert "the authorization server at https://as.test/oauth/token rejected the client credentials" in msg
 
 
 def test_obtain_token_scrubs_secrets_on_network_error(tmp_path):
@@ -449,7 +448,7 @@ def test_obtain_token_fails_on_non_json_response(tmp_path):
     store = TokenStore(tmp_path)
     server = oauth_server()
 
-    with pytest.raises(ServerError, match="the token endpoint answered 200, but not with a token"):
+    with pytest.raises(ServerError, match=r"the token endpoint https://as.test/oauth/token answered 200, but not with a token"):
         asyncio.run(
             obtain_token_with_client_credentials(
                 server,
@@ -563,7 +562,7 @@ def test_rejection_message_variations(tmp_path):
     store = TokenStore(tmp_path)
     server = oauth_server()
 
-    with pytest.raises(ServerError, match=r"the token endpoint answered 500"):
+    with pytest.raises(ServerError, match=r"the token endpoint https://as.test/oauth/token answered 500"):
         asyncio.run(
             obtain_token_with_client_credentials(
                 server, "id", "secret", timeout=10.0, store=store, transport=httpx2.MockTransport(handler)
@@ -577,13 +576,12 @@ def test_rejection_message_variations(tmp_path):
         h, _ = fake_auth_server()
         return h(request)
 
-    with pytest.raises(ServerError, match=r"the token endpoint answered 400"):
+    with pytest.raises(ServerError, match=r"the token endpoint https://as.test/oauth/token answered 400"):
         asyncio.run(
             obtain_token_with_client_credentials(
                 server, "id", "secret", timeout=10.0, store=store, transport=httpx2.MockTransport(non_dict_handler)
             )
         )
-
 
     # 500 with HTML non-JSON body
     def html_handler(request):
@@ -592,7 +590,7 @@ def test_rejection_message_variations(tmp_path):
         h, _ = fake_auth_server()
         return h(request)
 
-    with pytest.raises(ServerError, match=r"the token endpoint answered 500"):
+    with pytest.raises(ServerError, match=r"the token endpoint https://as.test/oauth/token answered 500"):
         asyncio.run(
             obtain_token_with_client_credentials(
                 server, "id", "secret", timeout=10.0, store=store, transport=httpx2.MockTransport(html_handler)
