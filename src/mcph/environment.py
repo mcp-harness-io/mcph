@@ -135,11 +135,11 @@ def reference_variables(
 
 
 def server_environment(
-    server: StdioServerConfig,
+    server: StdioServerConfig | HttpServerConfig,
     base_dir: Path,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """What ``mcph.yaml`` adds to the minimal environment of a ``stdio`` server.
+    """What ``mcph.yaml`` adds to the minimal environment of a server that mcph starts.
 
     The variables of the ``env_file`` files, and over them the ``env`` entries (as in Docker
     Compose, where ``environment`` wins over ``env_file``). A ``${NAME}`` in an ``env`` value
@@ -160,11 +160,11 @@ def server_environment(
 
 
 def process_environment(
-    server: StdioServerConfig,
+    server: StdioServerConfig | HttpServerConfig,
     base_dir: Path,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """The whole environment of a ``stdio`` server that mcph starts itself.
+    """The whole environment of a server that mcph starts itself.
 
     That is the minimal environment the MCP SDK gives every server (``HOME``, ``PATH`` and
     a few more, from this process) with what :func:`server_environment` adds on top. It

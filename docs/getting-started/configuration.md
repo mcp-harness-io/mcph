@@ -173,6 +173,8 @@ The server runs from the directory of `mcph.yaml` and gets a **minimal environme
 
 ### `http` servers
 
+An `http` server speaks Streamable HTTP. It can either be an external, already running service, or a local server that `mcph` starts as a child process and stops when finished:
+
 ```yaml
 servers:
   - name: docs
@@ -181,12 +183,28 @@ servers:
     auth:
       type: bearer
       token: ${DOCS_TOKEN}
+
+  # Command-backed local HTTP server: mcph starts it and stops it when done
+  - name: security-localhost
+    transport: http
+    url: http://localhost:8080/mcp
+    auth:
+      type: oauth
+    command: uv
+    args: ["run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+    env_file:
+      - .config.env
+    env:
+      PYTHONPATH: "."
 ```
 
 | Key | What it is |
 |---|---|
-| `url` | **Required.** The endpoint of a server you have already started, an `http://` or `https://` URL such as `http://localhost:8080/mcp`. `mcph` does not start it. |
+| `url` | **Required.** The endpoint of the server, an `http://` or `https://` URL such as `http://localhost:8080/mcp`. |
 | `auth` | How to authenticate, if the server needs it: `bearer`, `oauth`, or `client_credentials`. Below. |
+| `command` | Optional. The program that starts the server process locally (e.g. `uv`, `python`). When set, `mcph` starts the server, waits for it to become ready, and terminates it when finished. |
+| `args` | Arguments for `command`, as a list (default: none). |
+| `env` | Variables for the server process (with `command`), winning over `env_file`. |
 
 `http` means **Streamable HTTP**. The old HTTP+SSE transport is not supported, and `transport: sse` is refused with a message that says so.
 

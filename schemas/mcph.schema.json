@@ -268,7 +268,7 @@
     },
     "HttpServerConfig": {
       "additionalProperties": false,
-      "description": "A server that is already running and speaks Streamable HTTP.",
+      "description": "A server that speaks Streamable HTTP: an external server, or a local server that\nmcph starts as a subprocess and stops when finished.",
       "properties": {
         "name": {
           "title": "Name",
@@ -324,6 +324,33 @@
           ],
           "default": null,
           "title": "Auth"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Args",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "object"
         }
       },
       "required": [

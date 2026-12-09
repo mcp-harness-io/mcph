@@ -296,16 +296,53 @@ def test_http_url_must_be_http_or_https(tmp_path, url):
     assert "servers[0].url: must be an http:// or https:// URL" in message
 
 
-@pytest.mark.parametrize("key", ["command", "args", "env"])
-def test_http_server_rejects_stdio_only_keys(tmp_path, key):
-    value = "x" if key == "command" else "[]" if key == "args" else "{}"
+def test_http_server_accepts_command_args_and_env(tmp_path):
+    config = load(
+        tmp_path,
+        "servers:\n"
+        "  - name: docs\n"
+        "    transport: http\n"
+        "    url: http://x/mcp\n"
+        "    command: uv\n"
+        "    args: [run, server.py]\n"
+        "    env: {PORT: '8080'}\n"
+        "    env_file: .env\n",
+    )
+    server = config.servers[0]
+    assert isinstance(server, HttpServerConfig)
+    assert server.command == "uv"
+    assert server.args == ["run", "server.py"]
+    assert server.env == {"PORT": "8080"}
+    assert server.env_file == [".env"]
+
+
+def test_http_server_env_references_are_validated(tmp_path):
+    message = error_for(
+        tmp_path,
+        "servers:\n"
+        "  - name: docs\n"
+        "    transport: http\n"
+        "    url: http://x/mcp\n"
+        "    command: uv\n"
+        "    env: {PORT: '${}'}\n",
+    )
+    assert "the value of PORT has a '${' that is not a variable reference" in message
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "expected"),
+    [
+        ("args", "['run']", "args is only for a server with `command`"),
+        ("env", "{A: '1'}", "env is only for a server with `command`"),
+    ],
+)
+def test_http_server_rejects_args_or_env_without_command(tmp_path, key, value, expected):
     message = error_for(
         tmp_path,
         "servers:\n"
         f"  - {{name: docs, transport: http, url: 'http://x/mcp', {key}: {value}}}\n",
     )
-
-    assert f"servers[0].{key}: Extra inputs are not permitted" in message
+    assert f"servers[0]: {expected}" in message
 
 
 def test_stdio_server_rejects_a_url(tmp_path):

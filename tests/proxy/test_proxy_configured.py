@@ -175,6 +175,123 @@ def test_a_connection_that_cannot_be_prepared_is_a_proxy_error_with_its_message(
         plan_for(http_server(), tmp_path)
 
 
+def test_command_backed_http_server_plan_includes_command(tmp_path, http_upstream):
+    server = http_server(command="uv", args=["run", "server.py"])
+    plan = plan_for(server, tmp_path)
+
+    assert plan.upstream == Upstream(
+        transport="http", name="docs", url="http://x/mcp", command=["uv", "run", "server.py"]
+    )
+
+
+def test_command_backed_http_server_starts_and_stops_process_and_records_exit_code(
+    tmp_path, http_upstream, trace, monkeypatch
+):
+    started = []
+    stopped = []
+
+    class FakeProcess:
+        def start(self):
+            started.append(True)
+
+        def stop(self):
+            stopped.append(True)
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr("mcph.server_process.ServerProcess", lambda server, base_dir, timeout, log: FakeProcess())
+    monkeypatch.setattr(configured.relay, "run", lambda upstream, url, recorder, *, log: 0)
+
+    server = http_server(command="uv", args=["run", "server.py"])
+    code = plan_for(server, tmp_path).start(trace)
+
+    assert code == 0
+    assert len(started) == 1
+    assert len(stopped) == 1
+    events = read_trace(trace.path)
+    assert events[-1].exit_code == 0
+
+
+def test_command_backed_http_server_startup_failure_logs_and_returns_one(
+    tmp_path, http_upstream, trace, monkeypatch
+):
+    class FailingProcess:
+        def start(self):
+            raise ServerError("server process crashed", stderr_tail="error: missing module")
+
+    monkeypatch.setattr("mcph.server_process.ServerProcess", lambda server, base_dir, timeout, log: FailingProcess())
+
+    logs = []
+    server = http_server(command="uv", args=["run", "server.py"])
+    code = plan_for(server, tmp_path, log=logs.append).start(trace)
+
+    assert code == 1
+    assert "mcph proxy: server process crashed" in logs
+    assert "error: missing module" in logs
+    events = read_trace(trace.path)
+    assert events[-1].exit_code is None
+
+
+def test_command_backed_http_server_with_listener_starts_and_stops_process(
+    tmp_path, http_upstream, trace, monkeypatch
+):
+    started = []
+    stopped = []
+
+    class FakeProcess:
+        def start(self):
+            started.append(True)
+
+        def stop(self):
+            stopped.append(True)
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr("mcph.server_process.ServerProcess", lambda server, base_dir, timeout, log: FakeProcess())
+    monkeypatch.setattr(
+        configured.listener,
+        "serve",
+        lambda app, bound, begin_shutdown, close, log: 0,
+    )
+
+    server = http_server(command="uv", args=["run", "server.py"])
+    plan = plan_for(server, tmp_path, listen=free_listen())
+    assert plan.upstream == Upstream(
+        transport="http", name="docs", url="http://x/mcp", command=["uv", "run", "server.py"]
+    )
+
+    code = plan.start(trace)
+    assert code == 0
+    assert len(started) == 1
+    assert len(stopped) == 1
+    events = read_trace(trace.path)
+    assert events[-1].exit_code == 0
+
+
+def test_command_backed_http_server_with_listener_startup_failure_logs_and_returns_one(
+    tmp_path, http_upstream, trace, monkeypatch
+):
+    class FailingProcess:
+        def start(self):
+            raise ServerError("listener process crashed", stderr_tail="error: port taken")
+
+    monkeypatch.setattr("mcph.server_process.ServerProcess", lambda server, base_dir, timeout, log: FailingProcess())
+
+    logs = []
+    server = http_server(command="uv", args=["run", "server.py"])
+    code = plan_for(server, tmp_path, listen=free_listen(), log=logs.append).start(trace)
+
+    assert code == 1
+    assert "mcph proxy: listener process crashed" in logs
+    assert "error: port taken" in logs
+    events = read_trace(trace.path)
+    assert events[-1].exit_code is None
+
+
 # --- an http server on a URL ------------------------------------------------------------------------------
 
 

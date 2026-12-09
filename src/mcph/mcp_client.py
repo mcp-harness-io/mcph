@@ -176,44 +176,47 @@ async def snapshot_http_server(
     store: TokenStore | None = None,
     base_dir: Path | None = None,
 ) -> ServerSnapshot:
-    """Connect to a running Streamable HTTP server, handshake and list its tools.
+    """Connect to a Streamable HTTP server, handshake and list its tools.
 
-    mcph does not start or stop the server. If the server has ``auth``, a bearer
-    token is sent with every request: read from the environment variable the
-    config names (or, if that is not set, from the ``env_file`` of the server, which
-    is relative to ``base_dir``, the directory of ``mcph.yaml``), or, for
-    ``type: oauth``, the token ``mcph server auth login`` stored in
-    ``store`` (refreshed first if it has expired or is about to, when the login
-    left a refresh token). It never appears in an error. Raises
-    :class:`ServerError` if the token is missing or expired and cannot be
+    If the server has a ``command``, mcph starts it as a subprocess and stops it
+    when the check is done. If the server has ``auth``, a bearer token is sent with
+    every request: read from the environment variable the config names (or, if that
+    is not set, from the ``env_file`` of the server, which is relative to ``base_dir``,
+    the directory of ``mcph.yaml``), or, for ``type: oauth``, the token
+    ``mcph server auth login`` stored in ``store`` (refreshed first if it has expired
+    or is about to, when the login left a refresh token). It never appears in an error.
+    Raises :class:`ServerError` if the token is missing or expired and cannot be
     refreshed, the server cannot be reached, does not answer within ``timeout``
     seconds, or fails while being queried; the message names the URL. If the
     server refuses us (401, or 403 for a missing scope), the error says why and
     carries what the server advertises (:attr:`ServerError.auth`).
     """
-    try:
-        token = await _resolve_token(server, store or TokenStore(), timeout, base_dir)
-    except ServerError as error:
-        if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
-            # Not logged in (or the login is unusable): ask the server what it needs,
-            # so the report can say whether signing in could work at all.
-            error.auth = await probe_auth(server.url, timeout=timeout)
-        raise
-    try:
-        return await _snapshot(
-            StreamableHttpTransport(url=server.url, auth=token),
-            kind="http",
-            connecting=f"connecting to {server.url}",
-            timeout=timeout,
-            secrets=(token,) if token else (),
-        )
-    except ServerError as error:
-        if error.timed_out:
+    from mcph.server_process import managed_server_process
+
+    async with managed_server_process(server, base_dir or Path.cwd(), timeout=timeout):
+        try:
+            token = await _resolve_token(server, store or TokenStore(), timeout, base_dir)
+        except ServerError as error:
+            if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
+                # Not logged in (or the login is unusable): ask the server what it needs,
+                # so the report can say whether signing in could work at all.
+                error.auth = await probe_auth(server.url, timeout=timeout)
             raise
-        auth = await probe_auth(server.url, timeout=timeout, token=token)
-        if auth is None:
-            raise
-        raise ServerError(_auth_message(server, auth), auth=auth) from error
+        try:
+            return await _snapshot(
+                StreamableHttpTransport(url=server.url, auth=token),
+                kind="http",
+                connecting=f"connecting to {server.url}",
+                timeout=timeout,
+                secrets=(token,) if token else (),
+            )
+        except ServerError as error:
+            if error.timed_out:
+                raise
+            auth = await probe_auth(server.url, timeout=timeout, token=token)
+            if auth is None:
+                raise
+            raise ServerError(_auth_message(server, auth), auth=auth) from error
 
 
 async def _resolve_token(

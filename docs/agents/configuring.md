@@ -3,6 +3,7 @@
 Define reusable, named agents under the top-level `agents:` section in `mcph.yaml`.
 
 Named agents provide a single, unified agent definition shared across:
+
 - **Interactive testing:** `mcph client-test --agent <name>`
 - **Eval suite runners:** `eval.suites[].runner` and test matrices `matrix.runner: [...]`
 - **Rubric judges:** `eval.judge`, suite-level `judge:`, and `mcph eval --judge <name>`

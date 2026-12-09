@@ -49,7 +49,7 @@ servers:
     command: node              # any custom command: Node.js, Rust, Go, binary
     args: ["dist/server.js"]
   - name: docs
-    transport: http            # running Streamable HTTP server
+    transport: http            # Streamable HTTP server (remote or command-backed local)
     url: http://localhost:8080/mcp
     auth:
       type: bearer

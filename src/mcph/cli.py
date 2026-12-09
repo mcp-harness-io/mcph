@@ -82,6 +82,7 @@ from mcph.scaffold import (
     render_config,
     write_config,
 )
+from mcph.server_process import managed_server_process
 from mcph.token_store import TokenStore, TokenStoreError
 from mcph.trace import (
     Redactor,
@@ -338,43 +339,50 @@ def login(
     config = _load_config_or_exit(ctx)
     target = _oauth_server_or_exit(ctx, server)
     creds = get_client_credentials(target, base_dir=config.base_dir)
-    if creds is not None:
-        def announce_m2m(endpoint: str) -> None:
-            typer.echo(
-                f"Acquiring token for {target.name} ({target.url}) from {endpoint} using client_credentials grant"
-            )
 
-        try:
-            token = asyncio.run(
-                obtain_token_with_client_credentials(
-                    target, creds[0], creds[1], timeout=timeout, store=TokenStore(), announce=announce_m2m
+    async def _do_login() -> None:
+        async with managed_server_process(target, base_dir=config.base_dir, timeout=timeout):
+            if creds is not None:
+                def announce_m2m(endpoint: str) -> None:
+                    typer.echo(
+                        f"Acquiring token for {target.name} ({target.url}) from {endpoint} using client_credentials grant"
+                    )
+
+                token = await obtain_token_with_client_credentials(
+                    target,
+                    creds[0],
+                    creds[1],
+                    timeout=timeout,
+                    store=TokenStore(),
+                    announce=announce_m2m,
                 )
-            )
-        except ServerError as exc:
-            typer.echo(f"Error: {exc.message}", err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"Logged in to {target.name}; the token {token.describe()} (client_credentials grant).")
-        return
+                typer.echo(f"Logged in to {target.name}; the token {token.describe()} (client_credentials grant).")
+                return
 
-    typer.echo(f"Signing in to {target.name} ({target.url})")
+            typer.echo(f"Signing in to {target.name} ({target.url})")
 
-    def announce(url: str) -> None:
-        typer.echo(f"Opening your browser. If it does not open, visit:\n  {url}")
+            def announce(url: str) -> None:
+                typer.echo(f"Opening your browser. If it does not open, visit:\n  {url}")
+
+            token = await sign_in(target, TokenStore(), announce=announce, timeout=timeout)
+            typer.echo(f"Logged in to {target.name}; the token {token.describe()}.")
+            if token.refreshable:
+                typer.echo("mcph renews it with the refresh token that the server issued.")
+            else:
+                typer.echo(
+                    "The server issued no refresh token, so you will have to log in again then."
+                )
 
     try:
-        token = asyncio.run(
-            sign_in(target, TokenStore(), announce=announce, timeout=timeout)
-        )
+        asyncio.run(_do_login())
+    except ServerError as exc:
+        typer.echo(f"Error: {exc.message}", err=True)
+        if exc.stderr_tail:
+            typer.echo(exc.stderr_tail, err=True)
+        raise typer.Exit(1) from None
     except (LoginError, TokenStoreError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from None
-    typer.echo(f"Logged in to {target.name}; the token {token.describe()}.")
-    if token.refreshable:
-        typer.echo("mcph renews it with the refresh token that the server issued.")
-    else:
-        typer.echo(
-            "The server issued no refresh token, so you will have to log in again then."
-        )
 
 
 @auth_app.command()
