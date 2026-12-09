@@ -33,7 +33,7 @@ _SERVER_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SCOPE_RE = re.compile(r"[\x21-\x7e]+")  # visible ASCII, no spaces (RFC 6749)
 _TRANSPORTS = ("stdio", "http")
-_AUTH_TYPES = ("bearer", "oauth")
+_AUTH_TYPES = ("bearer", "oauth", "client_credentials")
 
 
 class ConfigError(Exception):
@@ -149,9 +149,12 @@ class BearerAuthConfig(_StrictModel):
 
 
 class OAuthAuthConfig(_StrictModel):
-    """Sign in through the browser with ``mcph server auth login`` and use the stored token."""
+    """Sign in through the browser with ``mcph server auth login`` or headlessly with client credentials."""
 
-    type: Literal["oauth"]
+    type: Literal["oauth"] = "oauth"
+    client_id: str | None = None
+    client_secret: str | None = None
+    token_endpoint: str | None = None
     scopes: list[str] = Field(default_factory=list)
     ignore_issuer_trailing_slash: bool = False
     """Accept a server whose metadata announces its authorization server as
@@ -159,6 +162,103 @@ class OAuthAuthConfig(_StrictModel):
 
     The standard (RFC 8414) wants the two to be identical, so this is off by
     default; it tolerates that one difference and nothing else."""
+
+    @field_validator("client_id")
+    @classmethod
+    def _check_client_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            check_references(value, where="client_id")
+        except EnvError as exc:
+            raise ValueError(str(exc)) from None
+        return value
+
+    @field_validator("client_secret")
+    @classmethod
+    def _check_client_secret(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            check_references(value, where="client_secret")
+        except EnvError as exc:
+            raise ValueError(str(exc)) from None
+        if not variables(value):
+            raise ValueError(
+                "the client_secret must come from an environment variable, for example "
+                "${CLIENT_SECRET}; a secret written into mcph.yaml would end up in Git"
+            )
+        return value
+
+    @field_validator("token_endpoint")
+    @classmethod
+    def _check_token_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError("must be an http:// or https:// URL")
+        return value
+
+    @field_validator("scopes")
+    @classmethod
+    def _check_scopes(cls, scopes: list[str]) -> list[str]:
+        for scope in scopes:
+            if not _SCOPE_RE.fullmatch(scope):
+                raise ValueError(
+                    f"each scope must be a non-empty word without spaces, got {scope!r}"
+                )
+        return scopes
+
+    @model_validator(mode="after")
+    def _check_client_credentials(self) -> OAuthAuthConfig:
+        if self.client_secret is not None and self.client_id is None:
+            raise ValueError("client_id is required when client_secret is provided")
+        return self
+
+
+class ClientCredentialsAuthConfig(_StrictModel):
+    """Sign in headlessly with OAuth 2.1 client_credentials grant."""
+
+    type: Literal["client_credentials"] = "client_credentials"
+    client_id: str
+    client_secret: str
+    token_endpoint: str | None = None
+    scopes: list[str] = Field(default_factory=list)
+    ignore_issuer_trailing_slash: bool = False
+
+    @field_validator("client_id")
+    @classmethod
+    def _check_client_id(cls, value: str) -> str:
+        try:
+            check_references(value, where="client_id")
+        except EnvError as exc:
+            raise ValueError(str(exc)) from None
+        return value
+
+    @field_validator("client_secret")
+    @classmethod
+    def _check_client_secret(cls, value: str) -> str:
+        try:
+            check_references(value, where="client_secret")
+        except EnvError as exc:
+            raise ValueError(str(exc)) from None
+        if not variables(value):
+            raise ValueError(
+                "the client_secret must come from an environment variable, for example "
+                "${CLIENT_SECRET}; a secret written into mcph.yaml would end up in Git"
+            )
+        return value
+
+    @field_validator("token_endpoint")
+    @classmethod
+    def _check_token_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError("must be an http:// or https:// URL")
+        return value
 
     @field_validator("scopes")
     @classmethod
@@ -172,7 +272,8 @@ class OAuthAuthConfig(_StrictModel):
 
 
 AuthConfig = Annotated[
-    BearerAuthConfig | OAuthAuthConfig, Field(discriminator="type")
+    BearerAuthConfig | OAuthAuthConfig | ClientCredentialsAuthConfig,
+    Field(discriminator="type"),
 ]
 
 
@@ -185,12 +286,19 @@ class HttpServerConfig(_WithEnvFile):
 
     @model_validator(mode="after")
     def _env_file_is_for_a_bearer_token(self) -> HttpServerConfig:
-        if self.env_file and not isinstance(self.auth, BearerAuthConfig):
+        if self.env_file and not self._accepts_env_file():
             raise ValueError(
                 "env_file holds the variables of a bearer token: use it with "
                 "`auth: {type: bearer, token: ${NAME}}`, or remove it"
             )
         return self
+
+    def _accepts_env_file(self) -> bool:
+        if isinstance(self.auth, BearerAuthConfig | ClientCredentialsAuthConfig):
+            return True
+        if isinstance(self.auth, OAuthAuthConfig) and (self.auth.client_id or self.auth.client_secret):
+            return True
+        return False
 
     @field_validator("url")
     @classmethod

@@ -26,7 +26,7 @@ from key_value.aio.stores.filetree import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
-from mcph.config import HttpServerConfig, OAuthAuthConfig
+from mcph.config import ClientCredentialsAuthConfig, HttpServerConfig, OAuthAuthConfig
 
 STATE_DIR_ENV = "MCPH_STATE_DIR"
 
@@ -112,7 +112,11 @@ class TokenStore:
 
     def directory(self, server: HttpServerConfig) -> Path:
         """Where this server's token lives (it may not exist yet)."""
-        scopes = server.auth.scopes if isinstance(server.auth, OAuthAuthConfig) else []
+        scopes = (
+            server.auth.scopes
+            if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig)
+            else []
+        )
         identity = f"{server.url}\n{' '.join(sorted(scopes))}"
         digest = hashlib.sha256(identity.encode()).hexdigest()[:12]
         return self._root / f"{server.name}-{digest}"

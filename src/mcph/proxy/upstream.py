@@ -25,8 +25,9 @@ import httpx2
 from fastmcp.client.auth import BearerAuth
 
 from mcph.auth_probe import refusal_info
-from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig
+from mcph.config import BearerAuthConfig, ClientCredentialsAuthConfig, HttpServerConfig, OAuthAuthConfig
 from mcph.mcp_client import ServerError, _auth_message, _read_token, read_stored_token
+from mcph.oauth_m2m import get_client_credentials, obtain_token_with_client_credentials
 from mcph.oauth_refresh import RefreshError, refresh
 from mcph.proxy.asgi import request_id
 from mcph.proxy.log import say
@@ -57,11 +58,13 @@ class StoredTokenAuth(httpx2.Auth):
         *,
         timeout: float,
         log: Callable[[str], None] = say,
+        base_dir: Path | None = None,
     ) -> None:
         self._server = server
         self._store = store
         self._timeout = timeout
         self._log = log
+        self._base_dir = base_dir
         self._lock = asyncio.Lock()
         self._reported: str | None = None
         self.problem: str | None = None
@@ -83,7 +86,9 @@ class StoredTokenAuth(httpx2.Auth):
 
     async def _current(self) -> str | None:
         try:
-            token = await read_stored_token(self._server, self._store, self._timeout)
+            token = await read_stored_token(
+                self._server, self._store, self._timeout, base_dir=self._base_dir
+            )
         except ServerError as exc:
             self._fail(exc.message)
             return None
@@ -92,6 +97,20 @@ class StoredTokenAuth(httpx2.Auth):
 
     async def _renewed_after_a_refusal(self, rejected: str) -> str | None:
         """A token to try instead of ``rejected``, which the server did not accept."""
+        creds = get_client_credentials(self._server, self._base_dir)
+        if creds is not None:
+            try:
+                return (
+                    await obtain_token_with_client_credentials(
+                        self._server, creds[0], creds[1], timeout=self._timeout, store=self._store
+                    )
+                ).access_token
+            except ServerError as exc:
+                self._fail(
+                    f"the server rejected the token and acquiring a new one failed: {exc.message}"
+                )
+                return None
+
         try:
             stored = await self._store.load(self._server)
         except TokenStoreError:
@@ -222,9 +241,11 @@ def open_http_upstream(
         assert token is not None
         auth = BearerAuth(token)
         secrets.append(token)
-    elif isinstance(server.auth, OAuthAuthConfig):
-        stored_auth = auth = StoredTokenAuth(server, store, timeout=timeout, log=log)
-        secrets += asyncio.run(_stored_secrets(server, store))
+    elif isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
+        stored_auth = auth = StoredTokenAuth(
+            server, store, timeout=timeout, log=log, base_dir=base_dir
+        )
+        secrets += asyncio.run(_stored_secrets(server, store, base_dir))
 
     def explain(response: httpx2.Response) -> str:
         if stored_auth is not None and stored_auth.problem:
@@ -240,15 +261,20 @@ def open_http_upstream(
     return HttpUpstream(client, tuple(secrets), authenticated=auth is not None)
 
 
-async def _stored_secrets(server: HttpServerConfig, store: TokenStore) -> list[str]:
+async def _stored_secrets(
+    server: HttpServerConfig, store: TokenStore, base_dir: Path | None = None
+) -> list[str]:
     """The tokens of a stored login, to be hidden in the trace."""
+    secrets: list[str] = []
     try:
         login = await store.load_login(server)
     except TokenStoreError:
-        return []
-    if login is None:
-        return []
-    secrets = [login.tokens.access_token, login.tokens.refresh_token or ""]
-    if login.client is not None and login.client.client_secret:
-        secrets.append(login.client.client_secret)
-    return [secret for secret in secrets if secret]
+        login = None
+    if login is not None:
+        secrets.extend([login.tokens.access_token, login.tokens.refresh_token or ""])
+        if login.client is not None and login.client.client_secret:
+            secrets.append(login.client.client_secret)
+    creds = get_client_credentials(server, base_dir)
+    if creds is not None:
+        secrets.append(creds[1])
+    return [secret for secret in dict.fromkeys(secrets) if secret]

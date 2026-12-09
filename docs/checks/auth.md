@@ -73,7 +73,7 @@ The other rules are skipped because they need that metadata.
 
 ## Signing in
 
-A server that uses OAuth has `auth: {type: oauth}` in `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md#oauth-sign-in)), and you sign in once with `mcph server auth login`. To try it on your machine, use the `oauth-server` example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying `mcph` and nothing else:
+A server that uses OAuth has `auth: {type: oauth}` in `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md#oauth-and-client_credentials)), and you sign in once with `mcph server auth login`. To try it on your machine, use the `oauth-server` example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying `mcph` and nothing else:
 
 ```bash
 pip install "mcph[gateway]"       # the example uses the server part of FastMCP
@@ -147,9 +147,26 @@ So a changed URL or changed `scopes` is a new login, and the old one stays where
 
 `scopes` is accepted, but with the MCP SDK that `mcph` uses today it does not change what a sign-in asks for: the SDK takes the scope from what the server announces (its `WWW-Authenticate` header, then its protected resource metadata, then the authorization server's metadata). With the example, which announces `api.read` and `api.write`, the sign-in asked for both whether `scopes` was left out, `[api.read]` or `[api.write]`. Changing `scopes` does make `mcph` forget the stored login, as the folder name above says.
 
-### CI
+### Machine-to-Machine (M2M) & CI
 
-Nobody can sign in through a browser in a CI job. Use a [`bearer` token](../getting-started/configuration.md#bearer-token) from an environment variable, for a server that accepts one.
+Nobody can sign in through a browser in an automated CI job. For non-interactive machine-to-machine authentication against OAuth 2.1 servers, configure `client_id` and `client_secret` (either with `type: client_credentials` or under `type: oauth`):
+
+```yaml
+servers:
+  - name: billing
+    transport: http
+    url: https://billing.internal.corp/mcp
+    auth:
+      type: client_credentials
+      client_id: ${BILLING_CLIENT_ID}
+      client_secret: ${BILLING_CLIENT_SECRET}
+      scopes: [billing.read, billing.write]
+      token_endpoint: https://auth.internal.corp/oauth/token  # optional override
+```
+
+`mcph` acquires access tokens automatically without opening a browser and renews them when expired. With `type: oauth`, omitting `client_secret` in local development uses the interactive browser sign-in, while providing `client_secret` in CI runs the headless `client_credentials` exchange.
+
+A static [`bearer` token](../getting-started/configuration.md#bearer-token) from an environment variable is also supported for servers that accept one.
 
 ## Issuer mismatch
 

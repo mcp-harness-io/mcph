@@ -11,7 +11,13 @@ from mcp.types import ToolAnnotations as SdkToolAnnotations
 
 from mcph import mcp_client
 from mcph.auth_probe import AuthInfo
-from mcph.config import BearerAuthConfig, HttpServerConfig, OAuthAuthConfig, StdioServerConfig
+from mcph.config import (
+    BearerAuthConfig,
+    ClientCredentialsAuthConfig,
+    HttpServerConfig,
+    OAuthAuthConfig,
+    StdioServerConfig,
+)
 from mcph.mcp_client import (
     ServerError,
     ToolAnnotations,
@@ -458,6 +464,26 @@ def asked_server(monkeypatch, answer: AuthInfo | None) -> list[dict]:
 
     monkeypatch.setattr(mcp_client, "probe_auth", fake_probe)
     return calls
+
+
+def test_client_credentials_server_without_a_login_asks_the_server_what_it_needs(tmp_path, monkeypatch):
+    cc_server = HttpServerConfig(
+        name="cc-srv",
+        transport="http",
+        url="http://x/mcp",
+        auth=ClientCredentialsAuthConfig(
+            type="client_credentials",
+            client_id="${MISSING_ID}",
+            client_secret="${MISSING_SECRET}",
+        ),
+    )
+    answer = AuthInfo(challenge='Bearer realm="x"', authorization_servers=("https://as/",))
+    calls = asked_server(monkeypatch, answer)
+
+    with pytest.raises(ServerError) as excinfo:
+        asyncio.run(snapshot_http_server(cc_server, timeout=7, store=TokenStore(tmp_path)))
+
+    assert excinfo.value.auth is not None and len(calls) == 1
 
 
 def test_without_a_login_the_server_is_asked_what_it_needs(tmp_path, monkeypatch):
