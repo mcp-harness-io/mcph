@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
+extends:
+  - builtin:core
+
+servers:
+  - name: orders
+    transport: stdio
+    command: python
+    args: ["../orders-server/server.py"]
+
+agents:
+  # LiteLLM Proxy Judges
+  gemini-batch-judge:
+    preset: openai
+    url: http://localhost:4000/v1
+    api_key: ${LITELLM_MASTER_KEY}
+    model: gemini-3.7-flash-batch
+
+  gemini-consensus:
+    preset: openai
+    url: http://localhost:4000/v1
+    api_key: ${LITELLM_MASTER_KEY}
+    model: gemini-3.7-flash-batch
+    samples: 3
+    concurrency: 3
+
+  haiku-litellm:
+    preset: openai
+    url: http://localhost:4000/v1
+    api_key: ${LITELLM_MASTER_KEY}
+    model: claude-haiku-4-5
+
+  # Local Ollama Judge (no API key required)
+  ollama-judge:
+    preset: ollama
+    model: llama3.2:3b
+
+eval:
+  judge: gemini-batch-judge
+  suites:
+    - name: orders
+      path: suites/orders.yaml
+      target: orders

@@ -179,7 +179,7 @@ Full guides, architecture details, and verified examples are on the **[Documenta
 
 - **[Rubrics & LLM Judges](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/)**  
   Score qualitative agent behavior with weighted binary criteria. Evaluate honesty, tool efficiency, and failure recovery with cached LLM judges, direct HTTP APIs, local Ollama models, and provider Batch APIs (50% discount).  
-  *Docs:* [Rubrics](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/) · [Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
+  *Docs:* [Rubrics](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/) · [Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · *Examples:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval), [`examples/eval-batch`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval-batch)
 
 - **[Harness Packs](https://mcp-harness-io.github.io/mcph/latest/extending/packs/)**  
   Package and distribute custom diagnostic rules and evaluation rubrics across your team or organization using `extends`.  

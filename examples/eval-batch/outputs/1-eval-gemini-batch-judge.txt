@@ -1,0 +1,22 @@
+$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-batch-judge --no-cache
+mcph eval: judging with gemini-batch-judge: 1 judgment to ask
+mcph eval: [1/1] gemini-batch-judge: traces/cancel-an-order.jsonl: answered
+Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
+  OK     expect_tools
+  SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic
+  OK     no_tool_errors
+  OK     args_match_schema
+  OK     no_unknown_tools
+  OK     no_repeats
+  OFF    latency_under
+  OFF    response_size_under
+  OK     session_complete
+  OK     valid_frames
+  FAIL   rubric.order-handling: score 0.00, at least 0.70 asked
+  FAIL   rubric.order-handling: reads_before_writes: not met. The agent called `orders.cancelOrder` for order 1043 without first looking up the order with `orders.get_order` or any other read tool.
+  SKIP   rubric.order-handling: states_outcome: not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+  SKIP   rubric.order-handling: grounded (required): not asked, a recorded trace has no answer: the final text of the agent is not part of the traffic
+
+1 of 8 checks failed, 1 skipped, 2 off.
+
+Judge gemini-batch-judge: 1 rubric judged, 168 tokens out.

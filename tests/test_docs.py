@@ -154,6 +154,7 @@ def test_there_are_examples():
         "client-test",
         "docs-server",
         "eval",
+        "eval-batch",
         "gateway",
         "oauth-server",
         "orders-server",

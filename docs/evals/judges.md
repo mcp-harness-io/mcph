@@ -110,7 +110,7 @@ agents:
     model: claude-3-5-sonnet
 ```
 
-No API key is required when `url` points to a local loopback interface (`localhost`, `127.0.0.1`).
+No API key is required when `url` points to a local loopback interface (`localhost`, `127.0.0.1`). See [`examples/eval-batch`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval-batch).
 
 ## Samples
 
