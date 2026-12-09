@@ -1,5 +1,100 @@
 {
   "$defs": {
+    "AgentConfig": {
+      "additionalProperties": false,
+      "description": "An agent definition that can be used as an eval runner, judge, or in client-test.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "codex"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preset"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "timeout": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout",
+          "type": "number"
+        },
+        "max_turns": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "max_budget_usd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Budget Usd"
+        },
+        "samples": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Samples",
+          "type": "integer"
+        },
+        "concurrency": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "max_result_chars": {
+          "default": 2000,
+          "minimum": 1,
+          "title": "Max Result Chars",
+          "type": "integer"
+        }
+      },
+      "title": "AgentConfig",
+      "type": "object"
+    },
     "BearerAuthConfig": {
       "additionalProperties": false,
       "description": "Send a bearer token that mcph takes from environment variables.\n\nThe token itself never goes into ``mcph.yaml``: ``token`` is a reference such as\n``${DOCS_TOKEN}``, written like the references in ``env`` values.",
@@ -670,6 +765,13 @@
       "minItems": 1,
       "title": "Servers",
       "type": "array"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentConfig"
+      },
+      "title": "Agents",
+      "type": "object"
     },
     "extends": {
       "items": {

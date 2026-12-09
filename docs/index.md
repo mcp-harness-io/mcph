@@ -15,7 +15,7 @@
 | See what a client and a server say to each other | [`mcph proxy`](proxy/proxy.md) | Sits between the two and records every message to a trace. |
 | Give a client one endpoint for all your servers | [`mcph proxy --gateway`](proxy/gateway.md) | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
 | Read a recording | [`mcph trace print`](proxy/traces.md#reading-a-trace) | Prints a trace in plain words: the tools offered, every call, what went wrong. |
-| See what an agent makes of a server | [`mcph client-test`](testing/client-test.md) | Runs one prompt with an agent (`claude` or `codex`) against your server and shows the answer and the calls. |
+| See what an agent makes of a server | [`mcph client-test`](agents/client-test.md) | Runs one prompt with an agent (`claude`, `codex`, or from `agents:`) against your server and shows the answer and the calls. |
 | Know whether an agent still does the job after a change | [`mcph eval`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
 | Compare two runs | [`mcph report diff`](evals/report-diff.md) | Says which tasks stopped passing, and which scores fell. |
 | Add your own checks | [`mcph pack`](extending/packs.md) | Packs hold rules for `doctor` and rubrics for `eval`. |

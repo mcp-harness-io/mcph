@@ -1036,10 +1036,14 @@ def client_test(
         # Not `required`: older Typers with a newer Click do not refuse a missing one, so it is refused below.
         typer.Option("--prompt", help="What to ask the agent. Required.", show_default=False),
     ] = None,
+    agent: Annotated[
+        str | None,
+        typer.Option("--agent", help="The agent: a name from `agents:` in mcph.yaml, or a preset (`claude` or `codex`).", show_default=False),
+    ] = None,
     runner: Annotated[
-        str,
-        typer.Option("--runner", help="The agent: `claude` or `codex`, each run in a sandbox."),
-    ] = "claude",
+        str | None,
+        typer.Option("--runner", help="The agent (alias for --agent): a name from `agents:`, or a preset (`claude` or `codex`).", show_default=False),
+    ] = None,
     model: Annotated[
         str | None,
         typer.Option("--model", help="The model, as the agent names it (default: the agent's own choice).", show_default=False),
@@ -1069,7 +1073,7 @@ def client_test(
     """Run one prompt with an agent against a server of mcph.yaml, or the gateway.
 
     It is `mcph eval` for one task that is no part of a suite: the agent
-    (`claude` or `codex`) runs in the same sandbox, in an empty directory
+    (`claude` or `codex`, or an agent from `agents:` in mcph.yaml) runs in the same sandbox, in an empty directory
     with the server under test and nothing else, not your own MCP servers.
     It starts `mcph proxy` itself, so the session is recorded to
     .mcph/traces/, and mcph shows the answer in full, the tools it was
@@ -1085,14 +1089,18 @@ def client_test(
     if prompt is None:
         typer.echo("Error: --prompt is required: what to ask the agent", err=True)
         raise typer.Exit(2)
+    if agent is not None and runner is not None and agent != runner:
+        typer.echo("Error: --agent and --runner cannot specify different agents", err=True)
+        raise typer.Exit(2)
+    agent_name = agent or runner or "claude"
     config = _load_config_or_exit(ctx)
     try:
         plan = plan_prompt(
-            config, prompt, runner=runner, model=model, target=target, timeout=timeout, max_turns=max_turns, max_budget_usd=max_budget_usd
+            config, prompt, runner=agent_name, model=model, target=target, timeout=timeout, max_turns=max_turns, max_budget_usd=max_budget_usd
         )
         cell = plan.runs[0].cell
-        agent = cell.runner + (f" ({cell.model})" if cell.model else "")
-        typer.echo(f"mcph client-test: running {agent} against {cell.target}: {_limits(cell.runner_settings)}", err=True)
+        agent_label = cell.runner + (f" ({cell.model})" if cell.model else "")
+        typer.echo(f"mcph client-test: running {agent_label} against {cell.target}: {_limits(cell.runner_settings)}", err=True)
         (result,) = run_plan(config, plan)
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
@@ -1304,13 +1312,13 @@ def _judge_to_hold(
             config = _load_config_if_present(ctx)
             if config is None:
                 raise EvalError("--judge names a judge of mcph.yaml, and there is no mcph.yaml")
-            choose_judge(config.eval, option)
+            choose_judge(config, option)
         return None, None
     suite.rubrics_of(task, packs)  # a rubric that cannot be found is the first thing to say
     config = _load_config_if_present(ctx)
-    chosen = choose_judge(config.eval, option, entry) if config is not None else None
+    chosen = choose_judge(config, option, entry) if config is not None else None
     if chosen is None or config is None:
-        require_judge([(suite_name, task)], config.eval.judges if config is not None else (), config=config is not None)
+        require_judge([(suite_name, task)], config.judges() if config is not None else (), config=config is not None)
     assert chosen is not None and config is not None  # require_judge raised: the task names a rubric
     check_installed(chosen.name, chosen.judge)
     return chosen, config.base_dir / CACHE_DIR

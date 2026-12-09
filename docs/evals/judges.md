@@ -1,11 +1,12 @@
 # Judges
 
-A [rubric](rubrics.md) is answered by a **judge**: a model that reads one run and says, for each criterion, `met`, `not_met` or `cannot_tell`, with its evidence. `mcph` asks it once all the runs are made, and works out the score itself. **There is no default judge**: a model costs money, and which one to trust is for you to say. Judges are set under `eval:` in `mcph.yaml`, by name, as runners are:
+A [rubric](rubrics.md) is answered by a **judge**: a model that reads one run and says, for each criterion, `met`, `not_met` or `cannot_tell`, with its evidence. `mcph` asks it once all the runs are made, and works out the score itself. **There is no default judge**: a model costs money, and which one to trust is for you to say. Judges can be defined under `agents:` or `eval.judges:` in `mcph.yaml`, and set with `eval: judge:` (or per-suite `judge:`):
 
-```yaml title="eval: of examples/eval/mcph.yaml (cut)"
+```yaml title="examples/eval/mcph.yaml (cut)"
+agents:
+  haiku: {preset: claude, model: haiku}       # answers the rubrics: a small model, to keep it cheap
+
 eval:
-  judges:
-    haiku: {preset: claude, model: haiku}     # answers the rubrics: a small model, to keep it cheap
   judge: haiku
 ```
 
@@ -60,7 +61,7 @@ A job that gates on rubrics wants the opposite, because a rubric with no score i
 
 ## A judge has no tools
 
-A judge reads what the agent and its tools wrote, which nobody can trust, so it must be able to do nothing with it but answer. `mcph` runs a preset in an empty temporary directory, with the prompt on its standard input, and checks it as it checks an agent ([The Sandbox](../testing/runners.md#the-sandbox)):
+A judge reads what the agent and its tools wrote, which nobody can trust, so it must be able to do nothing with it but answer. `mcph` runs a preset in an empty temporary directory, with the prompt on its standard input, and checks it as it checks an agent ([The Sandbox & Presets](../agents/sandbox.md)):
 
 - **`claude`** runs with the flags of an agent but with **no MCP server at all**, not even the server under test, and with no tool except the one that gives the answer. `mcph` reads the first event it writes, and stops everything at once, with exit code `2`, before the judge does anything, if there is an MCP server or another tool.
 - **`codex`** runs read-only, with none of your configuration, the shell, connectors and plugins switched off, and no MCP server. It does not say which tools it has, so `mcph` reads what it does, and stops everything at once, with exit code `2`, if it ran a shell command, changed a file, called a tool or did something `mcph` does not know.

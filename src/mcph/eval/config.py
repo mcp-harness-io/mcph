@@ -147,22 +147,6 @@ class SuiteConfig(_Strict):
                 raise ValueError(f"the runner name {name!r} {_NAME_RULE}")
         return runners
 
-    @model_validator(mode="after")
-    def _names_of_runners_are_runners(self) -> SuiteConfig:
-        named: list[tuple[str, str | None]] = [("runner", self.runner)]
-        if self.matrix is not None:
-            named += [("matrix.runner", name) for name in self.matrix.runner]
-            for kind in ("exclude", "include"):
-                for number, spec in enumerate(getattr(self.matrix, kind)):
-                    named.append((f"matrix.{kind}[{number}].runner", spec.runner))
-        for where, name in named:
-            if name is None:
-                continue
-            if name not in self.runners:
-                known = ", ".join(self.runners) or "none are defined"
-                raise ValueError(f"{where}: {name!r} is not a runner of this suite (known: {known})")
-        return self
-
     # --- what to run -------------------------------------------------------------------------------------
 
     def target_names(self) -> list[str]:
@@ -173,16 +157,17 @@ class SuiteConfig(_Strict):
             names += [spec.target for spec in [*self.matrix.exclude, *self.matrix.include] if spec.target]
         return names
 
-    def default_runner(self) -> str:
+    def default_runner(self, available_runners: Mapping[str, Runner] | None = None) -> str:
         """The runner of a run that nothing else chose. Raises :class:`EvalError` if there is none."""
+        runners = self.runners if available_runners is None else available_runners
         if self.runner:
             return self.runner
-        if len(self.runners) == 1:
-            return next(iter(self.runners))
-        if not self.runners:
+        if len(runners) == 1:
+            return next(iter(runners))
+        if not runners:
             raise EvalError(
-                f"the suite {self.name!r} has no runner to run an agent with: add `runners:` to it in mcph.yaml, "
-                "for example `runners: {claude: {preset: claude}}`"
+                f"the suite {self.name!r} has no runner to run an agent with: add `agents:` or `runners:` to it in mcph.yaml, "
+                "for example `agents: {claude: {preset: claude}}`"
             )
         raise EvalError(
             f"the suite {self.name!r} has several runners and none is the default: name one in `runner:`, "
@@ -196,6 +181,7 @@ class SuiteConfig(_Strict):
         runners: Sequence[str] = (),
         models: Sequence[str] = (),
         targets: Sequence[str] = (),
+        available_runners: Mapping[str, Runner] | None = None,
     ) -> list[Cell]:
         """The cells to run: the combinations of the matrix, then its ``include``, without duplicates.
 
@@ -203,33 +189,35 @@ class SuiteConfig(_Strict):
         ``servers`` are the names of the servers of ``mcph.yaml``. Raises :class:`EvalError` when a
         name is not a runner or a target, or there is no runner to start with.
         """
+        all_runners = self.runners if available_runners is None else dict(available_runners)
         matrix = self.matrix or Matrix()
         default_target = self.target or (servers[0] if len(servers) == 1 else GATEWAY)
-        runner_axis = list(runners) or matrix.runner or [self.default_runner()]
+        runner_axis = list(runners) or matrix.runner or [self.default_runner(all_runners)]
         model_axis: list[str | None] = list(models) or list(matrix.model) or [None]
         target_axis = list(targets) or matrix.target or [default_target]
         for name in runner_axis:
-            if name not in self.runners:
-                known = ", ".join(self.runners) or "none are defined"
+            if name not in all_runners:
+                known = ", ".join(all_runners) or "none are defined"
                 raise EvalError(f"{name!r} is not a runner of the suite {self.name!r} (known: {known})")
         for name in target_axis:
             _check_target(name, servers)
 
         cells: dict[str, Cell] = {}
-        grid = [self._cell(r, m, t) for r, m, t in product(runner_axis, model_axis, target_axis)]
+        grid = [self._cell(r, m, t, all_runners) for r, m, t in product(runner_axis, model_axis, target_axis)]
         for cell in grid:
             if not any(_matches(spec, cell) for spec in matrix.exclude):
                 cells.setdefault(cell.id, cell)
         for spec in matrix.include:
-            runner = spec.runner or self.default_runner()
-            cell = self._cell(runner, spec.model, spec.target or default_target)
+            runner = spec.runner or self.default_runner(all_runners)
+            cell = self._cell(runner, spec.model, spec.target or default_target, all_runners)
             cells.setdefault(cell.id, cell)
         if not cells:
             raise EvalError(f"the matrix of the suite {self.name!r} leaves no cell to run: `exclude` takes out every combination")
         return list(cells.values())
 
-    def _cell(self, runner: str, model: str | None, target: str) -> Cell:
-        settings = self.runners[runner]
+    def _cell(self, runner: str, model: str | None, target: str, runners_map: Mapping[str, Runner] | None = None) -> Cell:
+        runners = self.runners if runners_map is None else runners_map
+        settings = runners[runner]
         chosen = model if settings.takes_a_model and model != settings.model else None  # a model it cannot take is no axis
         parts = [runner, *([chosen] if chosen else []), target]
         return Cell(self.name, runner, target, chosen or settings.model, "/".join(parts), settings)
@@ -262,15 +250,6 @@ class EvalConfig(_Strict):
             if not _NAME.fullmatch(name):
                 raise ValueError(f"the judge name {name!r} {_NAME_RULE}")
         return judges
-
-    @model_validator(mode="after")
-    def _names_of_judges_are_judges(self) -> EvalConfig:
-        named = [("judge", self.judge), *((f"the suite {suite.name!r}: judge", suite.judge) for suite in self.suites)]
-        for where, name in named:
-            if name is not None and name not in self.judges:
-                known = f"(known: {', '.join(self.judges)})" if self.judges else "(there are none: add them under `judges`)"
-                raise ValueError(f"{where}: {name!r} is not one of the `judges` {known}")
-        return self
 
 
 def _check_target(name: str, servers: Sequence[str]) -> None:

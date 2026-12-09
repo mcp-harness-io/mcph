@@ -908,7 +908,7 @@ def test_a_suite_without_a_runner_cannot_run(project):
     result = project.mcph("eval", write_suite(project, tasks=[task()]))
 
     assert result.exit_code == 2
-    assert "the suite 'order-tracking' has no runner to run an agent with: add `runners:` to it in mcph.yaml" in result.output
+    assert "the suite 'order-tracking' has no runner to run an agent with: add `agents:` or `runners:` to it in mcph.yaml" in result.output
     assert traces(project) == []
 
 

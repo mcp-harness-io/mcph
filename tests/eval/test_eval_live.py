@@ -1229,7 +1229,7 @@ def test_a_judge_that_the_command_line_names_has_to_be_one_of_the_judges_even_wh
 def test_a_judge_that_the_command_line_names_when_there_are_none_says_where_to_add_them(tmp_path, agent_on_path):
     config = config_of(tmp_path, s=scored_suite(1))
 
-    with pytest.raises(EvalError, match="no judge named 'sonnet' .there are none: add them under `eval: judges:` in mcph.yaml."):
+    with pytest.raises(EvalError, match=r"no judge named 'sonnet' \(there are none: add them under `agents:` or `eval: judges:` in mcph\.yaml\)"):
         plan_of(config, judge="sonnet")
 
 

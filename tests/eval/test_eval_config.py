@@ -356,7 +356,7 @@ def test_the_runner_that_is_named_is_the_default_even_when_there_are_several():
 
 
 def test_without_runners_there_is_no_default_and_the_error_says_how_to_add_one():
-    with pytest.raises(EvalError, match="the suite 's' has no runner to run an agent with: add `runners:` to it in mcph.yaml.*preset: claude"):
+    with pytest.raises(EvalError, match="the suite 's' has no runner to run an agent with: add `agents:` or `runners:` to it in mcph.yaml.*preset: claude"):
         section().default_runner()
 
 
@@ -679,7 +679,7 @@ def test_the_default_judge_has_to_be_one_of_the_judges_and_the_error_lists_them(
 def test_a_default_judge_when_there_are_no_judges_says_where_to_add_them(tmp_path):
     message = problem_with_judges(tmp_path, "judge: sonnet\n")
 
-    assert "judge: 'sonnet' is not one of the `judges` (there are none: add them under `judges`)" in message
+    assert "judge: 'sonnet' is not one of the `judges` (there are none: add them under `agents:` or `eval.judges:` in mcph.yaml)" in message
 
 
 def test_the_judge_of_a_suite_has_to_be_one_of_the_judges_and_the_error_names_the_suite(tmp_path):
@@ -693,8 +693,141 @@ def test_the_judge_of_a_suite_has_to_be_one_of_the_judges_and_the_error_names_th
 def test_the_judge_of_a_suite_that_has_no_judges_to_choose_from_says_where_to_add_them(tmp_path):
     message = problem_with_judges(tmp_path, "suites:\n  - {name: orders, path: o.yaml, judge: sonnet}\n")
 
-    assert "the suite 'orders': judge: 'sonnet' is not one of the `judges` (there are none: add them under `judges`)" in message
+    assert "the suite 'orders': judge: 'sonnet' is not one of the `judges` (there are none: add them under `agents:` or `eval.judges:` in mcph.yaml)" in message
 
 
 def test_a_suite_has_no_judge_of_its_own_unless_it_names_one():
     assert SuiteConfig.model_validate({"name": "s", "path": "s.yaml"}).judge is None
+
+
+# --- agents integration with eval ---------------------------------------------------------------------------
+
+
+def test_suite_uses_runner_from_top_level_agents(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  haiku: {preset: claude, model: haiku}\n"
+        + "eval:\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+        + "      runner: haiku\n"
+    )
+    config = load_config(path)
+    (suite,) = config.eval.suites
+    assert suite.runner == "haiku"
+    cells = suite.plan_cells(["orders"], available_runners=config.runners_of(suite))
+    assert len(cells) == 1
+    assert cells[0].runner == "haiku"
+    assert cells[0].model == "haiku"
+
+
+def test_suite_matrix_uses_runners_from_top_level_agents(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  haiku: {preset: claude, model: haiku}\n"
+        + "  luna: {preset: codex, model: gpt-6-luna}\n"
+        + "eval:\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+        + "      matrix:\n"
+        + "        runner: [haiku, luna]\n"
+    )
+    config = load_config(path)
+    (suite,) = config.eval.suites
+    cells = suite.plan_cells(["orders"], available_runners=config.runners_of(suite))
+    assert len(cells) == 2
+    assert {c.runner for c in cells} == {"haiku", "luna"}
+
+
+def test_suite_local_runner_overrides_top_level_agent(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  haiku: {preset: claude, model: haiku}\n"
+        + "eval:\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+        + "      runners:\n"
+        + "        haiku: {preset: claude, model: sonnet}\n"
+        + "      runner: haiku\n"
+    )
+    config = load_config(path)
+    (suite,) = config.eval.suites
+    cells = suite.plan_cells(["orders"], available_runners=config.runners_of(suite))
+    assert cells[0].model == "sonnet"
+
+
+def test_eval_judge_uses_top_level_agent(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  haiku: {preset: claude, model: haiku}\n"
+        + "eval:\n"
+        + "  judge: haiku\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+    )
+    config = load_config(path)
+    assert config.eval.judge == "haiku"
+    assert "haiku" in config.judges()
+
+
+def test_suite_judge_uses_top_level_agent(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  sonnet: {preset: claude, model: sonnet}\n"
+        + "eval:\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+        + "      judge: sonnet\n"
+    )
+    config = load_config(path)
+    assert config.eval.suites[0].judge == "sonnet"
+
+
+def test_suite_referencing_non_runner_agent_fails(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  judge_only: {command: [judge, --model, '{model}']}\n"
+        + "eval:\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+        + "      runner: judge_only\n"
+    )
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+    assert "the `command` never uses {mcp_config}" in str(caught.value)
+
+
+def test_eval_referencing_non_judge_agent_fails(tmp_path):
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        SERVERS
+        + "agents:\n"
+        + "  runner_only: {command: [runner, '{mcp_config}', '{prompt}']}\n"
+        + "eval:\n"
+        + "  judge: runner_only\n"
+        + "  suites:\n"
+        + "    - name: s\n"
+        + "      path: s.yaml\n"
+    )
+    with pytest.raises(ConfigError) as caught:
+        load_config(path)
+    assert "a judge `command` cannot use {mcp_config}" in str(caught.value)
+

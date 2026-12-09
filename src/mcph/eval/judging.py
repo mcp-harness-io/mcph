@@ -21,10 +21,14 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from mcph.eval.checks import CheckResult, JudgeRecord, Subject
 from mcph.eval.config import EvalConfig, SuiteConfig
 from mcph.eval.judge import Judge
+
+if TYPE_CHECKING:
+    from mcph.config import Config
 from mcph.eval.judge_answer import AnswerError, parse_answer, vote
 from mcph.eval.judge_backend import Ask, Backend, Reply, backend_for
 from mcph.eval.judge_cache import JudgeCache, Kept, cache_key
@@ -46,18 +50,21 @@ class Chosen:
     judge: Judge
 
 
-def choose_judge(config: EvalConfig, option: str | None = None, suite: SuiteConfig | None = None) -> Chosen | None:
+def choose_judge(config: Config | EvalConfig, option: str | None = None, suite: SuiteConfig | None = None) -> Chosen | None:
     """The judge for ``suite``: the one the command line names, else the one the suite names, else the default of ``eval``.
 
     ``None`` when none of them is set. Raises :class:`EvalError` when the one that is named is not among ``judges``.
     """
-    name = option or (suite.judge if suite is not None else None) or config.judge
+    eval_config = config.eval if hasattr(config, "eval") else config
+    name = option or (suite.judge if suite is not None else None) or eval_config.judge
     if name is None:
         return None
-    if name not in config.judges:
-        known = f"(known: {', '.join(config.judges)})" if config.judges else "(there are none: add them under `eval: judges:` in mcph.yaml)"
+    available = config.judges() if hasattr(config, "judges") and callable(config.judges) else eval_config.judges
+    if name not in available:
+        where = "`agents:` or `eval: judges:`" if hasattr(config, "agents") else "`eval: judges:`"
+        known = f"(known: {', '.join(available)})" if available else f"(there are none: add them under {where} in mcph.yaml)"
         raise EvalError(f"no judge named {name!r} {known}")
-    return Chosen(name, config.judges[name])
+    return Chosen(name, available[name])
 
 
 @dataclass(frozen=True)

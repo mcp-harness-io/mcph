@@ -209,7 +209,7 @@ def plan_run(
     planned: list[tuple[SuiteFile, list[Cell], SuiteConfig]] = []
     for entry in suites:
         path = config.base_dir / entry.path
-        cells = entry.plan_cells(servers, runners=runners, models=models, targets=targets)
+        cells = entry.plan_cells(servers, runners=runners, models=models, targets=targets, available_runners=config.runners_of(entry))
         planned.append((SuiteFile(entry.name, path, load_suite(path)), cells, entry))
     tasks_of = {suite.name: [task for task in suite.suite.tasks if task_id in (None, task.id)] for suite, _, _ in planned}
     names = ", ".join(tasks_of)
@@ -250,18 +250,18 @@ def _judges_of(
     Raises :class:`EvalError` when one of those suites has none, or the one that ``option`` (``--judge``) names is not one of
     ``judges``."""
     if option is not None:
-        choose_judge(config.eval, option)  # a name that is not one is an error, even when no task needs a judge
+        choose_judge(config, option)  # a name that is not one is an error, even when no task needs a judge
     chosen: dict[str, Chosen] = {}
     without: list[tuple[str, Task]] = []
     for suite, _, entry in planned:
         needing = [task for task in tasks_of[suite.name] if task.rubrics]
         if not needing:
             continue
-        if (found := choose_judge(config.eval, option, entry)) is None:
+        if (found := choose_judge(config, option, entry)) is None:
             without += [(suite.name, task) for task in needing]
         else:
             chosen[suite.name] = found
-    require_judge(without, config.eval.judges)
+    require_judge(without, config.judges())
     for found in {one.name: one for one in chosen.values()}.values():
         check_installed(found.name, found.judge)
     return chosen
@@ -271,34 +271,58 @@ def plan_prompt(
     config: Config,
     prompt: str,
     *,
-    runner: str = "claude",
+    agent: str | None = None,
+    runner: str | None = None,
     model: str | None = None,
     target: str | None = None,
     timeout: float | None = None,
     max_turns: int | None = None,
     max_budget_usd: float | None = None,
 ) -> Plan:
-    """The one run of ``prompt`` by the preset ``runner`` against ``target``: ``mcph eval`` for a task that is no part of a suite.
+    """The one run of ``prompt`` by the agent or preset against ``target``: ``mcph eval`` for a task that is no part of a suite.
 
     ``target`` is a server of ``config``, or the gateway; without it the only server, or the gateway when there are
-    several. ``timeout``, ``max_turns`` and ``max_budget_usd`` replace what the preset has by default. Raises
-    :class:`EvalError` when there is nothing to ask, the runner is not a preset, a limit does not fit it, the target
+    several. ``timeout``, ``max_turns`` and ``max_budget_usd`` replace what the agent has by default. Raises
+    :class:`EvalError` when there is nothing to ask, the agent is unknown, a limit does not fit it, the target
     is unknown, or the agent cannot work (see :func:`plan_run`). Nothing has been started then.
     """
     if not prompt.strip():
         raise EvalError("there is nothing to ask the agent: the prompt is empty")
-    if runner not in PRESETS:
-        raise EvalError(f"{runner!r} is not a runner of mcph client-test (it runs {' or '.join(PRESETS)})")
+    agent_name = agent or runner or "claude"
     limits = {"max_turns": max_turns, "max_budget_usd": max_budget_usd}
     given = {"timeout": timeout, **limits}
     for name, value in given.items():
         if value is not None and value <= 0:
             raise EvalError(f"--{name.replace('_', '-')} must be above 0")
-    if runner == "codex" and (refused := [name for name, value in limits.items() if value is not None]):
-        flags = ", ".join("--" + name.replace("_", "-") for name in refused)
-        raise EvalError(f"{flags}: only for the runner claude; `codex exec` has no limit of turns or cost (--timeout is the limit of a run)")
-    settings = Runner.model_validate({"preset": runner, **{name: value for name, value in given.items() if value is not None}})
-    entry = SuiteConfig(name=PROMPT_SUITE, path="-", runners={runner: settings}, runner=runner)
+
+    if agent_name in config.agents:
+        base_agent = config.agents[agent_name]
+        try:
+            settings = base_agent.as_runner()
+        except ValueError as exc:
+            raise EvalError(f"agent {agent_name!r} cannot be used as a runner: {exc}") from None
+        if timeout is not None:
+            settings = settings.model_copy(update={"timeout": timeout})
+        if max_turns is not None:
+            if settings.preset != "claude":
+                raise EvalError(f"--max-turns: only for the runner claude (agent {agent_name!r} is {settings.preset or 'a command'})")
+            settings = settings.model_copy(update={"max_turns": max_turns})
+        if max_budget_usd is not None:
+            if settings.preset != "claude":
+                raise EvalError(f"--max-budget-usd: only for the runner claude (agent {agent_name!r} is {settings.preset or 'a command'})")
+            settings = settings.model_copy(update={"max_budget_usd": max_budget_usd})
+    elif agent_name in PRESETS:
+        if agent_name == "codex" and (refused := [name for name, value in limits.items() if value is not None]):
+            flags = ", ".join("--" + name.replace("_", "-") for name in refused)
+            raise EvalError(f"{flags}: only for the runner claude; `codex exec` has no limit of turns or cost (--timeout is the limit of a run)")
+        settings = Runner.model_validate({"preset": agent_name, **{name: value for name, value in given.items() if value is not None}})
+    else:
+        if config.agents:
+            known = ", ".join(config.agents) + f", and presets {', '.join(PRESETS)}"
+            raise EvalError(f"{agent_name!r} is not an agent of mcph.yaml (known: {known})")
+        raise EvalError(f"{agent_name!r} is not a runner of mcph client-test (it runs {' or '.join(PRESETS)})")
+
+    entry = SuiteConfig(name=PROMPT_SUITE, path="-", runners={agent_name: settings}, runner=agent_name)
     servers = [server.name for server in config.servers]
     (cell,) = entry.plan_cells(servers, models=[model] if model else [], targets=[target] if target else [])
     task = Task(id=PROMPT_TASK, prompt=prompt)

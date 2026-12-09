@@ -1,17 +1,17 @@
-# Testing with a Real Client
+# Interactive Testing
 
-`mcph client-test --prompt TEXT` asks **a real AI client**, `claude` (Claude Code) or `codex` (OpenAI Codex), one question, with **your server** as its only tool. Then it shows you what happened: what the client answered, which tools it was offered, which it called with what arguments, and whether the session was clean.
+`mcph client-test --prompt TEXT` asks **a real AI client**, `claude` (Claude Code) or `codex` (OpenAI Codex), or any named agent configured in `mcph.yaml`, one question, with **your server** as its only tool. Then it shows you what happened: what the client answered, which tools it was offered, which it called with what arguments, and whether the session was clean.
 
 This is not a simulation. The client is the program you use every day, signed in as you use it, with its own model. It decides for itself which tool to call and how, and **that is what you want to see**: does it find the right tool, does it pass the right arguments, does it read your descriptions the way you meant them. A server that passes `mcph doctor run` can still confuse a client, and this is the way to find out before your users do.
 
-Because an agent that can act is being run against a server that can change things, the client runs in a **sandbox**: in an empty directory, with no tool except the server under test, and not your own MCP servers. [The Sandbox](runners.md#the-sandbox) says exactly what is kept out, and how `mcph` makes sure of it.
+Because an agent that can act is being run against a server that can change things, the client runs in a **sandbox**: in an empty directory, with no tool except the server under test, and not your own MCP servers. [The Sandbox & Presets](sandbox.md) says exactly what is kept out, and how `mcph` makes sure of it.
 
 !!! note "It uses the real thing, so it costs something"
     Each run is a real session with the model of the client: it takes seconds, and uses your plan or your API credit. With `claude` the cost of the run is in the result (the runs on this page cost under a cent each, with `--model haiku`), and `--max-budget-usd` and `--max-turns` cap it.
 
 ## Running a prompt
 
-All it needs is a `mcph.yaml` with the servers, and the client installed (`claude` or `codex`, on the `PATH`, and signed in). The page uses [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test), whose `mcph.yaml` has the server of the [quick start](../index.md#quick-start), `examples/orders-server`. **Every output on this page is a file of that folder**, recorded from a real run by `record.sh`, so you can read it there, and record it again:
+All it needs is a `mcph.yaml` with the servers, and the client installed (`claude` or `codex`, on the `PATH`, and signed in) or an agent defined in `agents:`. The page uses [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test), whose `mcph.yaml` has the server of the [quick start](../index.md#quick-start), `examples/orders-server`. **Every output on this page is a file of that folder**, recorded from a real run by `record.sh`, so you can read it there, and record it again:
 
 ```yaml title="examples/client-test/mcph.yaml"
 --8<-- "examples/client-test/mcph.yaml"
@@ -26,14 +26,15 @@ The first line goes to the standard error before the run starts, and the result 
 | Option | What it does |
 |---|---|
 | `--prompt TEXT` | What to ask the client. **Required.** A prompt that starts with a dash is fine: it goes to the client on its standard input, not on its command line. |
-| `--runner claude\|codex` | The client (default `claude`). See [Client Runners](runners.md). |
-| `--model NAME` | The model, as the client names it (`haiku`, `sonnet`, ...; for `codex` a slug from `codex debug models`). Without it the client chooses its own. |
+| `--agent NAME` | The agent: a named agent from `agents:` in `mcph.yaml`, or a preset (`claude` or `codex`). Default is `claude`. |
+| `--runner NAME` | Alias for `--agent`. |
+| `--model NAME` | The model, as the client names it (`haiku`, `sonnet`, ...; for `codex` a slug from `codex debug models`). Without it the agent chooses its own or uses its configured model. |
 | `--target NAME` | A server of `mcph.yaml`, or `gateway` for all of them. Without it: the only server, or the gateway when there are several. See [One server or all of them](#one-server-or-all-of-them). |
 | `--timeout SECONDS` | How long the client may take (default `120`). When the time is up, the client and everything it started are stopped. |
 | `--max-turns N` | Only for `claude`: the turns it may take (default `10`). |
 | `--max-budget-usd X` | Only for `claude`: what the run may cost, in dollars (default `1`). |
 
-`--max-turns` and `--max-budget-usd` are refused with `--runner codex`: `codex exec` has no such limit, so its only limit is `--timeout`. The `-c` of `mcph` goes before the command (`mcph -c other/mcph.yaml client-test ...`). The client runs in a process group, so that `mcph` can stop it with everything it started: this is made for macOS and Linux (and WSL), and has not been tried on Windows.
+`--max-turns` and `--max-budget-usd` are refused with `preset: codex` or custom command runners: `codex exec` has no such limit, so its only limit is `--timeout`. The `-c` of `mcph` goes before the command (`mcph -c other/mcph.yaml client-test ...`). The client runs in a process group, so that `mcph` can stop it with everything it started: this is made for macOS and Linux (and WSL), and has not been tried on Windows.
 
 ### What `mcph` does for each run
 
@@ -84,7 +85,7 @@ A run that ends badly is still a result, with exit code `1`. Here `claude` was g
 |---|---|
 | The client never used the server | The session has no calls: `Tool calls: none`. That is **not a failure by itself**, and the exit code is `0` unless something else failed. Nothing in a bare prompt says the server had to be used. Look at the session part, or write the expectation into a suite |
 | The time is up | `did not finish in time` in the first line, the client and its server are stopped, exit code `1` |
-| The client breaks the [sandbox](runners.md#the-sandbox) | The run is stopped at once, nothing is shown, `Error: ...` names what was found, exit code `2` |
+| The client breaks the [sandbox](sandbox.md) | The run is stopped at once, nothing is shown, `Error: ...` names what was found, exit code `2` |
 | The client's program is not installed | `Error: the command 'claude' of the runner 'claude' was not found: is it installed, and on the PATH?`, exit code `2`, nothing was started |
 
 The first row of that table is worth seeing. The same server, a prompt that does not need it:
@@ -135,13 +136,12 @@ A prompt that taught you something is a task waiting to be written. Take the pro
 --8<-- "examples/client-test/outputs/6-eval-the-trace.txt"
 ```
 
-`answer` is skipped because a trace holds the traffic, not the client's final text. With the suite listed under `eval: suites:` in `mcph.yaml`, `mcph eval` ([Running Evals](../evals/running.md)) runs the task with a client, as often as you say and with different clients and models side by side, and checks it every time.
+`answer` is skipped because a trace holds the traffic, not the client's final text. With the suite listed under `eval: suites:` in `mcph.yaml`, `mcph eval` ([Running Evals](../evals/running.md)) runs the task with an agent, as often as you say and with different clients and models side by side, and checks it every time.
 
 ## Limits
 
 - **One prompt, one client, one model, one target, one run.** A client does not do the same thing every time: to see how often it does the right thing, and to compare clients or models, write a suite.
 - **No expectations and no score.** A bare prompt has nothing to check except the session.
-- **No way to loosen the sandbox,** and no client of your own: the clients are `claude` and `codex`.
 - **No report file.** The result goes to the standard output and the trace to `.mcph/traces/`.
 
 ## Exit codes

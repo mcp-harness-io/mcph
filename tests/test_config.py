@@ -848,6 +848,204 @@ def test_explicit_null_token_endpoint_in_client_credentials(tmp_path):
     assert auth.token_endpoint is None
 
 
+# --- agents section -------------------------------------------------------------------------------------------------
+
+
+def test_agents_map_format(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  haiku: {preset: claude, model: haiku}\n"
+        "  luna: {preset: codex, model: gpt-6-luna}\n"
+    )
+    config = load(tmp_path, text)
+    assert len(config.agents) == 2
+    assert config.agents["haiku"].preset == "claude"
+    assert config.agents["haiku"].model == "haiku"
+    assert config.agents["luna"].preset == "codex"
+
+
+def test_agents_list_single_key_format(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  - haiku: {preset: claude, model: haiku}\n"
+        "  - luna: {preset: codex, model: gpt-6-luna}\n"
+    )
+    config = load(tmp_path, text)
+    assert len(config.agents) == 2
+    assert config.agents["haiku"].preset == "claude"
+    assert config.agents["luna"].preset == "codex"
+
+
+def test_agents_list_named_format(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  - name: haiku\n"
+        "    preset: claude\n"
+        "    model: haiku\n"
+        "  - name: luna\n"
+        "    preset: codex\n"
+        "    model: gpt-6-luna\n"
+    )
+    config = load(tmp_path, text)
+    assert len(config.agents) == 2
+    assert config.agents["haiku"].preset == "claude"
+    assert config.agents["luna"].preset == "codex"
+
+
+def test_agents_invalid_list_item_non_dict(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  - haiku\n"
+    )
+    message = error_for(tmp_path, text)
+    assert "agents: each agent in the list must be a mapping" in message
+
+
+def test_agents_invalid_list_item_multi_key_no_name(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  - {preset: claude, model: haiku}\n"
+    )
+    message = error_for(tmp_path, text)
+    assert "agents: each agent in the list must be a single-key mapping (e.g. `haiku: {...}`) or include `name:`" in message
+
+
+def test_agents_duplicate_name_in_list(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  - haiku: {preset: claude, model: haiku}\n"
+        "  - haiku: {preset: codex}\n"
+    )
+    message = error_for(tmp_path, text)
+    assert "agents: duplicate agent name 'haiku'" in message
+
+
+@pytest.mark.parametrize("name", ["a b", "a.b", "-a", "a/b", ""])
+def test_agent_name_must_be_valid(tmp_path, name):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        f"agents:\n"
+        f"  '{name}': {{preset: claude}}\n"
+    )
+    message = error_for(tmp_path, text)
+    assert f"the agent name '{name}' must start with a letter or digit and have only letters, digits, '_' and '-'" in message
+
+
+def test_agent_validation_errors(tmp_path):
+    base = "servers:\n  - {name: orders, transport: stdio, command: x}\nagents:\n"
+
+    # Neither preset nor command
+    msg = error_for(tmp_path, base + "  bad: {}\n")
+    assert "give either a `preset` (claude or codex) or a `command`" in msg
+
+    # Both preset and command
+    msg = error_for(tmp_path, base + "  bad: {preset: claude, command: [x, '{mcp_config}']}\n")
+    assert "give either a `preset` (claude or codex) or a `command`" in msg
+
+    # Codex with max_turns or max_budget_usd
+    msg = error_for(tmp_path, base + "  bad: {preset: codex, max_turns: 5}\n")
+    assert "max_turns: only for `preset: claude`" in msg
+
+    # Command with max_turns
+    msg = error_for(tmp_path, base + "  bad: {command: [x, '{mcp_config}'], max_turns: 5}\n")
+    assert "max_turns: only for `preset: claude`, not for a `command`" in msg
+
+    # Empty command
+    msg = error_for(tmp_path, base + "  bad: {command: []}\n")
+    assert "a `command` starts with the program to run" in msg
+
+    # Model without {model} in command
+    msg = error_for(tmp_path, base + "  bad: {command: [x, '{mcp_config}'], model: fast}\n")
+    assert "model: the `command` never uses {model}" in msg
+
+    # Command running claude without --strict-mcp-config
+    msg = error_for(tmp_path, base + "  bad: {command: [claude, -p, '{mcp_config}']}\n")
+    assert "this runs `claude` without --strict-mcp-config" in msg
+
+    # Command running codex without --ignore-user-config
+    msg = error_for(tmp_path, base + "  bad: {command: [codex, exec, '{mcp_config}']}\n")
+    assert "this runs `codex` without --ignore-user-config" in msg
+
+
+def test_agent_as_runner_and_as_judge(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  haiku: {preset: claude, model: haiku, max_budget_usd: 0.75}\n"
+        "  luna: {preset: codex, model: gpt-6-luna}\n"
+        "  runner_cmd: {command: [agent, '{mcp_config}', '{prompt}'], timeout: 60}\n"
+        "  judge_cmd: {command: [judge, --model, '{model}'], timeout: 45, samples: 3}\n"
+    )
+    config = load(tmp_path, text)
+    haiku_runner = config.agents["haiku"].as_runner()
+    assert haiku_runner.preset == "claude"
+    assert haiku_runner.model == "haiku"
+    assert haiku_runner.max_budget_usd == 0.75
+
+    haiku_judge = config.agents["haiku"].as_judge()
+    assert haiku_judge.preset == "claude"
+    assert haiku_judge.model == "haiku"
+    assert haiku_judge.max_budget_usd == 0.75
+
+    luna_runner = config.agents["luna"].as_runner()
+    assert luna_runner.preset == "codex"
+    assert luna_runner.model == "gpt-6-luna"
+
+    # runner_cmd cannot be a judge because of {mcp_config} and {prompt}
+    with pytest.raises(ValueError, match="a judge `command` cannot use {mcp_config}"):
+        config.agents["runner_cmd"].as_judge()
+
+    # judge_cmd cannot be a runner because it lacks {mcp_config}
+    with pytest.raises(ValueError, match="the `command` never uses {mcp_config}"):
+        config.agents["judge_cmd"].as_runner()
+
+    assert config.agents["judge_cmd"].as_judge().samples == 3
+
+    # takes_a_model property
+    assert config.agents["haiku"].takes_a_model is True
+    assert config.agents["judge_cmd"].takes_a_model is True
+    no_model = load(tmp_path, "servers:\n  - {name: o, transport: stdio, command: x}\nagents:\n  nomodel: {command: [x, '{mcp_config}']}\n")
+    assert no_model.agents["nomodel"].takes_a_model is False
+
+    # runners_of filters out incompatible agents and judges() filters out incompatible agents
+    from mcph.eval.config import SuiteConfig
+    suite = SuiteConfig.model_validate({"name": "s", "path": "s.yaml"})
+    suite_runners = config.runners_of(suite)
+    assert "runner_cmd" in suite_runners
+    assert "judge_cmd" not in suite_runners
+
+    judges_map = config.judges()
+    assert "judge_cmd" in judges_map
+    assert "runner_cmd" not in judges_map
+
+
+def test_agents_non_string_name_in_list(tmp_path):
+    text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  - {123: {preset: claude}}\n"
+    )
+    message = error_for(tmp_path, text)
+    assert "agents: an agent name must be a string" in message
+
+
+
+
 
 
 def test_bearer_does_not_take_ignore_issuer_trailing_slash(tmp_path):
