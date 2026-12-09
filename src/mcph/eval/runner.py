@@ -91,14 +91,14 @@ class Runner(BaseModel):
                 "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
                 "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
                 "with the server under test only, or add --strict-mcp-config (and see "
-                f"{DOCS_URL}/testing/runners/#the-sandbox for the other flags a sandbox needs)"
+                f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
             )
         if runs_codex(words) and "--ignore-user-config" not in words:
             raise ValueError(
                 "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
                 "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
                 "test only, or add --ignore-user-config (and see "
-                f"{DOCS_URL}/testing/runners/#the-sandbox for the other flags a sandbox needs)"
+                f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
             )
         return self
 

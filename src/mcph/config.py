@@ -23,8 +23,11 @@ from pydantic import (
     model_validator,
 )
 
+from mcph import DOCS_URL
 from mcph.environment import EnvError, check_references, variables
-from mcph.eval.config import GATEWAY, EvalConfig
+from mcph.eval.config import GATEWAY, EvalConfig, SuiteConfig
+from mcph.eval.judge import Judge
+from mcph.eval.runner import Runner, runs_claude, runs_codex, uses, words_of
 
 DEFAULT_CONFIG_NAME = "mcph.yaml"
 CONFIG_VERSION = "1"
@@ -342,11 +345,113 @@ def _normalize_setting(value: object) -> object:
     return value.lower() if isinstance(value, str) else value
 
 
+_CLAUDE_AGENT_OPTIONS = {"max_turns", "max_budget_usd"}
+
+
+class AgentConfig(_StrictModel):
+    """An agent definition that can be used as an eval runner, judge, or in client-test."""
+
+    preset: Literal["claude", "codex"] | None = None
+    command: list[str] | None = None
+    model: str | None = Field(default=None, min_length=1)
+    timeout: float = Field(default=120.0, gt=0)
+    max_turns: int = Field(default=10, ge=1)
+    max_budget_usd: float | None = Field(default=None, gt=0)
+    samples: int = Field(default=1, ge=1)
+    concurrency: int = Field(default=4, ge=1)
+    max_result_chars: int = Field(default=2000, ge=1)
+
+    @property
+    def takes_a_model(self) -> bool:
+        """Whether a model can be chosen for it: a preset, or a command that has ``{model}``."""
+        return self.preset is not None or uses(self.command, "{model}")
+
+    @model_validator(mode="after")
+    def _check_agent(self) -> AgentConfig:
+        if (self.preset is None) == (self.command is None):
+            raise ValueError("give either a `preset` (claude or codex) or a `command`")
+        if self.preset == "codex":
+            if "max_turns" in self.model_fields_set or "max_budget_usd" in self.model_fields_set:
+                given = sorted(_CLAUDE_AGENT_OPTIONS & self.model_fields_set)
+                raise ValueError(
+                    f"{', '.join(given)}: only for `preset: claude`; `codex exec` has no limit of turns or cost to set "
+                    "(`timeout` is the limit of a run)"
+                )
+            return self
+        if self.command is None:
+            return self
+        if "max_turns" in self.model_fields_set:
+            raise ValueError("max_turns: only for `preset: claude`, not for a `command`")
+        if not self.command or not self.command[0]:
+            raise ValueError("a `command` starts with the program to run")
+        if self.model is not None and not uses(self.command, "{model}"):
+            raise ValueError(
+                "model: the `command` never uses {model}, so the model could not reach the agent: "
+                "put {model} where the agent wants its model"
+            )
+        words = words_of(self.command)
+        if runs_claude(words) and "--strict-mcp-config" not in words:
+            raise ValueError(
+                "this runs `claude` without --strict-mcp-config, so it would also load the MCP servers that "
+                "are configured for you, and act on them: use `preset: claude`, which runs it in a sandbox "
+                "with the server under test only, or add --strict-mcp-config (and see "
+                f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
+            )
+        if runs_codex(words) and "--ignore-user-config" not in words:
+            raise ValueError(
+                "this runs `codex` without --ignore-user-config, so it would also load the MCP servers, plugins and hooks "
+                "that are configured for you, and act on them: use `preset: codex`, which runs it with the server under "
+                "test only, or add --ignore-user-config (and see "
+                f"{DOCS_URL}/agents/sandbox/#the-sandbox for the other flags a sandbox needs)"
+            )
+        return self
+
+    def as_runner(self) -> Runner:
+        """Convert this agent definition to a Runner for eval suites or client-test."""
+        if self.command is not None and not uses(self.command, "{mcp_config}"):
+            raise ValueError(
+                "the `command` never uses {mcp_config}, so the agent could not reach the server: "
+                "put the file where the agent wants its MCP configuration"
+            )
+        data: dict[str, Any] = {
+            "preset": self.preset,
+            "command": self.command,
+            "model": self.model,
+            "timeout": self.timeout,
+        }
+        if self.preset == "claude":
+            data["max_turns"] = self.max_turns
+            if self.max_budget_usd is not None:
+                data["max_budget_usd"] = self.max_budget_usd
+        return Runner.model_validate(data)
+
+    def as_judge(self) -> Judge:
+        """Convert this agent definition to a Judge for rubrics."""
+        if self.command is not None:
+            for placeholder in ("{mcp_config}", "{server}", "{task}", "{workdir}"):
+                if uses(self.command, placeholder):
+                    raise ValueError(f"a judge `command` cannot use {placeholder}: a judge has no MCP tools or workspace")
+        data: dict[str, Any] = {
+            "preset": self.preset,
+            "command": self.command,
+            "model": self.model,
+            "timeout": self.timeout,
+            "samples": self.samples,
+            "concurrency": self.concurrency,
+            "max_result_chars": self.max_result_chars,
+        }
+        if self.preset == "claude" and self.max_budget_usd is not None:
+            data["max_budget_usd"] = self.max_budget_usd
+        return Judge.model_validate(data)
+
+
 class Config(_StrictModel):
     """The contents of ``mcph.yaml``."""
 
     version: Literal["1"] = CONFIG_VERSION
     servers: list[ServerConfig] = Field(min_length=1)
+    agents: dict[str, AgentConfig] = Field(default_factory=dict)
+    """Named agents that can be shared across eval runners, rubric judges, and client-test."""
     extends: list[str] = Field(default_factory=list)
     """The packs whose rules doctor uses: directories, or ``builtin:<name>``.
 
@@ -366,6 +471,41 @@ class Config(_StrictModel):
             return str(value)
         return value
 
+    @field_validator("agents", mode="before")
+    @classmethod
+    def _normalize_agents(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        result: dict[str, Any] = {}
+        for item in value:
+            if not isinstance(item, dict):
+                raise ValueError("each agent in the list must be a mapping (e.g. `haiku: {...}` or `- name: haiku`)")
+            if "name" in item:
+                name = item["name"]
+                rest = {k: v for k, v in item.items() if k != "name"}
+            elif len(item) == 1:
+                name = next(iter(item))
+                rest = item[name]
+            else:
+                raise ValueError("each agent in the list must be a single-key mapping (e.g. `haiku: {...}`) or include `name:`")
+            if not isinstance(name, str):
+                raise ValueError("an agent name must be a string")
+            if name in result:
+                raise ValueError(f"duplicate agent name {name!r}")
+            result[name] = rest
+        return result
+
+    @field_validator("agents")
+    @classmethod
+    def _check_agent_names(cls, agents: dict[str, AgentConfig]) -> dict[str, AgentConfig]:
+        for name in agents:
+            if not _SERVER_NAME_RE.fullmatch(name):
+                raise ValueError(
+                    f"the agent name {name!r} must start with a letter or digit and have only letters, "
+                    "digits, '_' and '-'"
+                )
+        return agents
+
     @field_validator("extends")
     @classmethod
     def _check_extends(cls, sources: list[str]) -> list[str]:
@@ -379,16 +519,75 @@ class Config(_StrictModel):
         return sources
 
     @model_validator(mode="after")
-    def _eval_targets_are_servers(self) -> Config:
+    def _eval_references_are_valid(self) -> Config:
         names = [server.name for server in self.servers]
-        for suite in self.eval.suites:
+        for i, suite in enumerate(self.eval.suites):
             for target in suite.target_names():
                 if target != GATEWAY and target not in names:
                     raise ValueError(
                         f"eval.suites: the target {target!r} of the suite {suite.name!r} is not a server of this file "
                         f"(known: {', '.join(names)}, and {GATEWAY} for all of them)"
                     )
+
+            # Check runner references
+            known_runners = {**self.agents, **suite.runners}
+            named_runners: list[tuple[str, str | None]] = [("runner", suite.runner)]
+            if suite.matrix is not None:
+                named_runners += [("matrix.runner", r) for r in suite.matrix.runner]
+                for kind in ("exclude", "include"):
+                    for number, spec in enumerate(getattr(suite.matrix, kind)):
+                        named_runners.append((f"matrix.{kind}[{number}].runner", spec.runner))
+            for where, runner_name in named_runners:
+                if runner_name is None:
+                    continue
+                if runner_name not in known_runners:
+                    known = ", ".join(known_runners) or "none are defined"
+                    raise ValueError(f"eval.suites[{i}]: {where}: {runner_name!r} is not a runner of this suite (known: {known})")
+                if runner_name in self.agents and runner_name not in suite.runners:
+                    try:
+                        self.agents[runner_name].as_runner()
+                    except ValueError as exc:
+                        raise ValueError(f"eval.suites[{i}].runners.{runner_name}: {exc}") from None
+
+        # Check judge references
+        known_judges = {**self.agents, **self.eval.judges}
+        named_judges: list[tuple[str, str | None]] = [("judge", self.eval.judge)]
+        named_judges += [(f"the suite {suite.name!r}: judge", suite.judge) for suite in self.eval.suites]
+        for where, judge_name in named_judges:
+            if judge_name is None:
+                continue
+            if judge_name not in known_judges:
+                known = f"(known: {', '.join(known_judges)})" if known_judges else "(there are none: add them under `agents:` or `eval.judges:` in mcph.yaml)"
+                raise ValueError(f"{where}: {judge_name!r} is not one of the `judges` {known}")
+            if judge_name in self.agents and judge_name not in self.eval.judges:
+                try:
+                    self.agents[judge_name].as_judge()
+                except ValueError as exc:
+                    raise ValueError(f"{where}: judge {judge_name!r}: {exc}") from None
+
         return self
+
+    def runners_of(self, suite: SuiteConfig) -> dict[str, Runner]:
+        """All available runners for a suite: top-level agents merged with suite-local runners."""
+        runners: dict[str, Runner] = {}
+        for name, agent in self.agents.items():
+            try:
+                runners[name] = agent.as_runner()
+            except ValueError:
+                pass
+        runners.update(suite.runners)
+        return runners
+
+    def judges(self) -> dict[str, Judge]:
+        """All available judges: top-level agents merged with eval.judges."""
+        judges: dict[str, Judge] = {}
+        for name, agent in self.agents.items():
+            try:
+                judges[name] = agent.as_judge()
+            except ValueError:
+                pass
+        judges.update(self.eval.judges)
+        return judges
 
     @field_validator("servers")
     @classmethod

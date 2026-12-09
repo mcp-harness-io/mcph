@@ -98,7 +98,7 @@ Problems: none
 
 *(You can also use `--runner codex`.)*
 
-*Docs:* [Testing with a Real Client](https://mcp-harness-io.github.io/mcph/latest/testing/client-test/) · [Client Runners & Sandboxes](https://mcp-harness-io.github.io/mcph/latest/testing/runners/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
+*Docs:* [Interactive Testing](https://mcp-harness-io.github.io/mcph/latest/agents/client-test/) · [The Sandbox & Presets](https://mcp-harness-io.github.io/mcph/latest/agents/sandbox/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
 
 ### 4. Record traffic & gateway
 Place `mcph proxy` between your MCP client (Cursor, Claude Desktop, VS Code) and server to record `.jsonl` traces, or serve multiple servers behind one gateway:
@@ -175,7 +175,7 @@ Full guides, architecture details, and verified examples are on the **[Documenta
 
 - **[Single-Prompt & Matrix Evals (`mcph eval`, `mcph client-test`)](https://mcp-harness-io.github.io/mcph/latest/evals/running/)**  
   Execute tasks with sandboxed Claude or Codex runners. Run matrix sweeps across models and targets, measure pass^k with repeats, and enforce session-level tool constraints.  
-  *Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Testing with a Real Client](https://mcp-harness-io.github.io/mcph/latest/testing/client-test/) · *Examples:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test), [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
+  *Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Interactive Testing](https://mcp-harness-io.github.io/mcph/latest/agents/client-test/) · *Examples:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test), [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
 
 - **[Rubrics & LLM Judges](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/)**  
   Score qualitative agent behavior with weighted binary criteria. Evaluate honesty, tool efficiency, and failure recovery with cached LLM judges.  

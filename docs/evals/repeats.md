@@ -2,14 +2,17 @@
 
 The entry of a suite under `eval: suites:` in `mcph.yaml` says **how** a [suite file](suites.md) is run: against which server, with which agent, how many times, and how many of the runs have to pass. An agent does not do the same thing every time, so one run of a task says little: a model that failed once may pass the next time, and the other way round. This page is about asking more than once, and about asking several agents.
 
-```yaml title="eval: of examples/eval/mcph.yaml (cut)"
+```yaml title="examples/eval/mcph.yaml (cut)"
+agents:
+  haiku: {preset: claude, model: haiku}
+  luna: {preset: codex, model: gpt-6-luna}
+
 eval:
   suites:
     - name: orders
       path: suites/orders.yaml
       target: orders
-      runners:
-        haiku: {preset: claude, model: haiku}
+      runner: haiku
       repeat: 2
       pass_rate: 0.5
 ```
@@ -60,15 +63,16 @@ The cells are every combination of the axes, each made once. A cell is called `r
 
 The second suite of the example runs the same file with **two agents side by side**, `claude` on `haiku` and `codex` on `gpt-6-luna`, for the one task:
 
-```yaml title="eval: of examples/eval/mcph.yaml (cut)"
+```yaml title="examples/eval/mcph.yaml (cut)"
+agents:
+  haiku: {preset: claude, model: haiku}
+  luna: {preset: codex, model: gpt-6-luna}
+
 eval:
   suites:
     - name: orders-compare                    # the same file, run in a matrix of two agents
       path: suites/orders.yaml
       target: orders
-      runners:
-        haiku: {preset: claude, model: haiku}
-        luna: {preset: codex, model: gpt-6-luna}
       matrix:
         runner: [haiku, luna]
 ```

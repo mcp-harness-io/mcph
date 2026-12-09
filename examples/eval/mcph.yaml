@@ -8,24 +8,22 @@ servers:
     command: python
     args: ["../orders-server/server.py"]
 
+agents:
+  haiku: {preset: claude, model: haiku}       # answers the rubrics: a small model, to keep it cheap
+  luna: {preset: codex, model: gpt-6-luna}
+
 eval:
-  judges:
-    haiku: {preset: claude, model: haiku}     # answers the rubrics: a small model, to keep it cheap
   judge: haiku
   suites:
     - name: orders
       path: suites/orders.yaml
       target: orders
-      runners:
-        haiku: {preset: claude, model: haiku}
+      runner: haiku
       repeat: 2                               # every task twice: one run says little
       pass_rate: 0.5                          # and one of the two has to pass
 
     - name: orders-compare                    # the same file, run in a matrix of two agents
       path: suites/orders.yaml
       target: orders
-      runners:
-        haiku: {preset: claude, model: haiku}
-        luna: {preset: codex, model: gpt-6-luna}
       matrix:
         runner: [haiku, luna]

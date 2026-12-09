@@ -1,6 +1,6 @@
 # Running Evals
 
-[`mcph client-test`](../testing/client-test.md) asks a real client one question. **`mcph eval` asks it many, as often as you want, and says what held.** You write the questions down as **tasks** in a suite file, with what each should do, and `mcph eval` runs every task with an agent that has your server as its only tool, checks every session, and prints which tasks passed. The same suite can be run again after you change the server, a description or the model, and the two results compared: that is how you notice that something that worked has stopped.
+[`mcph client-test`](../agents/client-test.md) asks a real client one question. **`mcph eval` asks it many, as often as you want, and says what held.** You write the questions down as **tasks** in a suite file, with what each should do, and `mcph eval` runs every task with an agent that has your server as its only tool, checks every session, and prints which tasks passed. The same suite can be run again after you change the server, a description or the model, and the two results compared: that is how you notice that something that worked has stopped.
 
 An agent does not do the same thing every time, so an eval is built for that: a task can be **repeated** and has to pass **often enough**, runs can be spread over several agents and models (see [Repeats & Matrix](repeats.md)), and what no check can see, such as whether the answer is true, is scored by a **judge** ([Rubrics](rubrics.md), [Judges](judges.md)).
 
@@ -74,7 +74,7 @@ The blocks are followed by the **grids**, which are what to read first when ther
 
 ### What `mcph` does for each run
 
-It does what `mcph client-test` does ([Testing with a Real Client](../testing/client-test.md#what-mcph-does-for-each-run)): it writes a client configuration with one entry that starts `mcph proxy` for the target, runs the agent in an empty directory in the [sandbox](../testing/runners.md#the-sandbox), waits for the proxy to end the trace, and holds the trace against the checks, with the answer of the agent for the `answer` check. Ctrl-C, or the time running out, stops the agent and everything it started.
+It does what `mcph client-test` does ([Interactive Testing](../agents/client-test.md#what-mcph-does-for-each-run)): it writes a client configuration with one entry that starts `mcph proxy` for the target, runs the agent in an empty directory in the [sandbox](../agents/sandbox.md#the-sandbox), waits for the proxy to end the trace, and holds the trace against the checks, with the answer of the agent for the `answer` check. Ctrl-C, or the time running out, stops the agent and everything it started.
 
 ## Options
 

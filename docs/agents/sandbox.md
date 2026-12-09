@@ -1,6 +1,6 @@
-# Client Runners
+# The Sandbox & Presets
 
-A **runner** is the client that `mcph` starts to talk to your server: the program, how it is started, and how `mcph` reads what it says. `mcph client-test` and `mcph eval` use the same runners, so what you learn from one prompt here carries over to a suite of tasks there. There are two runners that ship with `mcph`, `claude` and `codex`, and a command of your own can be a third in a suite.
+A **runner preset** (`claude` or `codex`) is how `mcph` starts a supported AI agent client to talk to your server: the program, how it is started, and how `mcph` audits and isolates its execution. `mcph client-test` and `mcph eval` use the same presets.
 
 | | `claude` | `codex` |
 |---|---|---|
@@ -30,7 +30,7 @@ The two do not behave the same with a server, which is the reason to try both. T
 --8<-- "examples/client-test/outputs/4-codex.txt"
 ```
 
-`codex` reports tokens where `claude` reports turns and cost, and it goes straight to the tools: the requests are `server/discover`, `tools/list` and `tools/call`. `claude` asks the server more at the start (`prompts/list`, `resources/list` and `subscriptions/listen` in the runs on [Testing with a Real Client](client-test.md)). Neither is wrong. A server that only works with one of them is something you want to know.
+`codex` reports tokens where `claude` reports turns and cost, and it goes straight to the tools: the requests are `server/discover`, `tools/list` and `tools/call`. `claude` asks the server more at the start (`prompts/list`, `resources/list` and `subscriptions/listen` in the runs on [Interactive Testing](client-test.md)). Neither is wrong. A server that only works with one of them is something you want to know.
 
 ## The Sandbox
 
@@ -82,9 +82,8 @@ A client that breaks the sandbox ends the run, **shows nothing** of the session,
 ### What it does not do
 
 - **No way to loosen it.** There are no flags to let the client write files or run commands in a workspace, and no way to give it more than the server under test. The sandbox is what makes it safe to run a client that can act, against a server that can change things.
-- **No client of your own here.** `client-test` knows `claude` and `codex`. A client that is a command of your own is a runner of a suite, where you say how it is run and the sandbox is yours to make.
 - **It is not a security boundary against a hostile server.** The server under test runs as you, as every MCP server does, and what its tools return reaches the model. The sandbox keeps the client from doing more than your server lets it do, not your server from doing what it does.
 
-## The same in a suite
+## Using Presets in Suites
 
-`mcph eval` runs these runners too, for every task of a suite, in every cell of a matrix of runners, models and targets, as often as you say ([Evals](../evals/running.md)). The sandbox is the same, and so is what `mcph` records: the proxy records every run, and the same session checks hold it. A suite gives the runners names, and can add a runner that is a command of your own: any agent that can be started from a program and told where its server is. It runs without the sandbox of `mcph`, which is then yours to make. That is on [Eval Runners](../evals/runners.md).
+`mcph eval` runs these presets too, for every task of a suite, in every cell of a matrix of runners, models and targets, as often as you say ([Evals](../evals/running.md)). The sandbox is the same, and so is what `mcph` records: the proxy records every run, and the same session checks hold it. Define agents under `agents:` in `mcph.yaml` to configure presets with specific models and limits (see [Configuring Agents](configuring.md)) and reference them across suites (see [Eval Runners](../evals/runners.md)).

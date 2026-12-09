@@ -115,6 +115,41 @@ def test_a_judge_that_is_named_when_there_are_none_says_where_to_add_them():
     assert str(caught.value) == "no judge named 'sonnet' (there are none: add them under `eval: judges:` in mcph.yaml)"
 
 
+def test_choose_judge_resolves_from_config_agents(tmp_path):
+    from mcph.config import load_config
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  haiku: {preset: claude, model: haiku}\n"
+        "eval:\n"
+        "  judge: haiku\n"
+    )
+    config = load_config(path)
+    chosen = choose_judge(config)
+    assert chosen is not None
+    assert chosen.name == "haiku"
+    assert chosen.judge.preset == "claude"
+    assert chosen.judge.model == "haiku"
+
+
+def test_choose_judge_with_config_agents_unknown_judge(tmp_path):
+    from mcph.config import load_config
+    path = tmp_path / "mcph.yaml"
+    path.write_text(
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  haiku: {preset: claude, model: haiku}\n"
+    )
+    config = load_config(path)
+    with pytest.raises(EvalError) as caught:
+        choose_judge(config, "unknown")
+    assert "no judge named 'unknown' (known: haiku)" in str(caught.value)
+
+
+
 # --- a judgment that is made ------------------------------------------------------------------------------------------------
 
 

@@ -157,7 +157,7 @@ def test_a_suite_without_a_runner_cannot_run_anything_and_says_how_to_add_one(tm
     result = eval_(config=suites_file(tmp_path, "tasks: [{id: a, prompt: hi}]\n"))
 
     assert result.exit_code == 2
-    assert result.output.startswith("Error: the suite 'order-tracking' has no runner to run an agent with: add `runners:` to it in mcph.yaml")
+    assert result.output.startswith("Error: the suite 'order-tracking' has no runner to run an agent with: add `agents:` or `runners:` to it in mcph.yaml")
 
 
 def test_the_choice_of_runners_models_targets_and_repeats_is_only_for_running_tasks():

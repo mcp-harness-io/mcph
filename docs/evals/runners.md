@@ -1,13 +1,20 @@
 # Eval Runners
 
-A **runner** is how one agent is run: the program, how it is told where your server is, and how `mcph` reads what it says. **They are the runners of [`mcph client-test`](../testing/runners.md), and nothing about them changes in a suite**: the presets `claude` (Claude Code) and `codex` (OpenAI Codex), the way each is started, what its result says, and [the sandbox](../testing/runners.md#the-sandbox) that keeps your own servers, shell and files out of the run. This page is about what a suite adds: runners that have names, and a command of your own as a runner.
+A **runner** is how one agent is run: the program, how it is told where your server is, and how `mcph` reads what it says. **They are defined under `agents:` in `mcph.yaml` (see [Configuring Agents](../agents/configuring.md)) or locally in a suite**: the presets `claude` (Claude Code) and `codex` (OpenAI Codex), the way each is started, what its result says, and [the sandbox](../agents/sandbox.md) that keeps your own servers, shell and files out of the run. This page is about how suites reference runners and test matrices.
 
-A suite names its runners under its entry in `eval: suites:`, each with a name that the matrix, `--runner` and the results use (letters, digits, `_` and `-`):
+Suites can reference agents from the top-level `agents:` section or define suite-local `runners:`:
 
-```yaml title="runners: of examples/eval/mcph.yaml (cut)"
-      runners:
-        haiku: {preset: claude, model: haiku}
-        luna: {preset: codex, model: gpt-6-luna}
+```yaml title="mcph.yaml"
+agents:
+  haiku: {preset: claude, model: haiku}
+  luna: {preset: codex, model: gpt-6-luna}
+
+eval:
+  suites:
+    - name: orders
+      path: suites/orders.yaml
+      target: orders
+      runner: haiku
 ```
 
 The names are yours. `haiku` and `luna` are two runners, and two runners of the same preset with different models are as good as two presets: that is how models are compared ([Repeats & Matrix](repeats.md#the-matrix)).
@@ -22,7 +29,7 @@ The names are yours. `haiku` and `luna` are two runners, and two runners of the 
 
 Exactly one of `preset` and `command` is given. The agent has to be installed and signed in on the machine that runs the eval, as for `client-test`.
 
-Use small models while you write a suite. The model of `claude` is a name such as `haiku`, `sonnet` or `opus`, and a model of `codex` is a slug from `codex debug models` (the example uses `gpt-6-luna`, a fast and cheap one). They are what `--model` means in [Client Runners](../testing/runners.md#choosing-one), and the cell shows them: `luna/orders` is the runner `luna` against the server `orders`.
+Use small models while you write a suite. The model of `claude` is a name such as `haiku`, `sonnet` or `opus`, and a model of `codex` is a slug from `codex debug models` (the example uses `gpt-6-luna`, a fast and cheap one). They are what `--model` means in [The Sandbox & Presets](../agents/sandbox.md#choosing-one), and the cell shows them: `luna/orders` is the runner `luna` against the server `orders`.
 
 ## A command of your own
 

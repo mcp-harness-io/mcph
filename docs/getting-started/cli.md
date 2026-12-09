@@ -218,7 +218,8 @@ Runs one prompt with an agent against a server of `mcph.yaml`, or the gateway. I
 | Option | What it does |
 |---|---|
 | `--prompt TEXT` | What to ask the agent. **Required.** |
-| `--runner claude\|codex` | The agent (default: `claude`). |
+| `--agent NAME` | The agent: a named agent from `agents:` in `mcph.yaml`, or a preset (`claude` or `codex`, default: `claude`). |
+| `--runner NAME` | The agent (alias for `--agent`). |
 | `--model NAME` | The model, as the agent names it (default: the agent's own choice). |
 | `--target NAME` | The server of `mcph.yaml` to give the agent, or `gateway` for all of them (default: the only server, or the gateway when there are several). |
 | `--timeout SECONDS` | How long the agent may take (default: `120`). |
