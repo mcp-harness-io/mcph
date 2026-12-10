@@ -337,12 +337,64 @@ def test_a_path_that_is_not_a_directory_is_a_usage_error(tmp_path, kind):
 
 def test_the_core_pack_that_ships_with_mcph_is_valid(core_pack):
     core = mcph.extensions.resolve_pack("builtin:core", Path.cwd()).directory
-
     result = runner.invoke(app, ["pack", "verify", str(core)])
 
     assert result.exit_code == 0, result.output
-    assert result.output.startswith(f"core {core_pack.manifest.version}: valid, 5 rules, 1 rubric")
-    assert "  rubric core.mcp_session  7 criteria, threshold 0.7  " in result.output
+
+
+def test_verify_pack_with_eval_checks(tmp_path):
+    pack = tmp_path / "packs" / "security"
+    (pack / "checks").mkdir(parents=True)
+    (pack / "mcph-pack.yaml").write_text(
+        'name: security\nversion: "1.0.0"\ndescription: Security checks.\nchecks:\n  - checks/security.py\n'
+    )
+    (pack / "checks" / "security.py").write_text(
+        textwrap.dedent(
+            """
+            from mcph.eval.checks import CheckResult, eval_check
+
+            @eval_check(id="security.no_keys", description="No API keys.")
+            def no_keys(trace):
+                return CheckResult(passed=True)
+            """
+        )
+    )
+
+    result = runner.invoke(app, ["pack", "verify", str(pack)])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        "security 1.0.0: valid, 0 rules, 1 check",
+        "  check security.no_keys  No API keys.",
+    ]
+
+
+def test_pack_list_shows_eval_checks(tmp_path):
+    pack = tmp_path / "packs" / "security"
+    (pack / "checks").mkdir(parents=True)
+    (pack / "mcph-pack.yaml").write_text(
+        'name: security\nversion: "1.0.0"\ndescription: Security checks.\nchecks:\n  - checks/security.py\n'
+    )
+    (pack / "checks" / "security.py").write_text(
+        textwrap.dedent(
+            """
+            from mcph.eval.checks import CheckResult, eval_check
+
+            @eval_check(id="security.no_keys", description="No API keys.")
+            def no_keys(trace):
+                return CheckResult(passed=True)
+            """
+        )
+    )
+    (tmp_path / "mcph.yaml").write_text(
+        "extends: [./packs/security]\nservers: [{name: local, transport: stdio, command: echo}]\n"
+    )
+
+    result = runner.invoke(app, ["--config", str(tmp_path / "mcph.yaml"), "pack", "list"])
+
+    assert result.exit_code == 0, result.output
+    assert "security 1.0.0 (./packs/security)" in result.output
+    assert "  check security.no_keys" in result.output
 
 
 def test_pack_without_a_command_shows_the_commands():

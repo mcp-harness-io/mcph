@@ -32,9 +32,10 @@ def format_packs(
         if manifest.description:
             lines.append(f"  {manifest.description}")
         lines.extend(f"  {rule.id}" for rule in pack.rules)
+        lines.extend(f"  check {check.id}" for check in pack.checks)
         own = [rubric for rubric in rubrics if rubric.pack == manifest.name]
         lines.extend(f"  rubric {rubric.id}" for rubric in own)
-        if not pack.rules and not own:
+        if not pack.rules and not own and not pack.checks:
             lines.append("  (no rules)")
     if not packs:
         lines.extend(["", f"No packs are loaded: {ADD_A_PACK}."])
@@ -42,7 +43,7 @@ def format_packs(
 
 
 def format_verification(report: PackReport, *, path: str) -> str:
-    """Render what checking the pack at ``path`` found: its problems, or its rules and rubrics."""
+    """Render what checking the pack at ``path`` found: its problems, or its rules, rubrics and checks."""
     if report.problems:
         lines = [f"{path}: {_plural(len(report.problems), 'problem')}"]
         lines.extend(textwrap.indent(problem, "  ") for problem in report.problems)
@@ -51,15 +52,22 @@ def format_verification(report: PackReport, *, path: str) -> str:
     pack = report.pack
     assert pack is not None  # a pack without problems has a manifest
     manifest = pack.manifest
-    counts = _plural(len(pack.rules), "rule")
+    counts_parts = [_plural(len(pack.rules), "rule")]
     if report.rubrics:
-        counts += f", {_plural(len(report.rubrics), 'rubric')}"
+        counts_parts.append(_plural(len(report.rubrics), "rubric"))
+    if pack.checks:
+        counts_parts.append(_plural(len(pack.checks), "check"))
+    counts = ", ".join(counts_parts)
     lines = [f"{manifest.name} {manifest.version}: valid, {counts}"]
     width = max((len(rule.id) for rule in pack.rules), default=0)
     lines.extend(
         f"  {rule.id:<{width}}  {rule.severity.value:<5}  {rule.description}"
         for rule in pack.rules
     )
+    width = max((len(check.id) for check in pack.checks), default=0)
+    for check in pack.checks:
+        line = f"  check {check.id:<{width}}"
+        lines.append(f"{line}  {check.description}" if check.description else line)
     width = max((len(rubric.id) for rubric in report.rubrics), default=0)
     for rubric in report.rubrics:
         line = f"  rubric {rubric.id:<{width}}  {_describe(rubric)}"

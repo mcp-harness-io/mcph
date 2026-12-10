@@ -6,7 +6,8 @@ from pack_builders import HYGIENE, TONE, write_pack
 
 from mcph.config import Config, load_config
 from mcph.eval import EvalError, ResolvedRubric, Task, rubric_hash
-from mcph.eval.packs import pack_rubrics
+from mcph.eval.packs import pack_eval_checks, pack_rubrics
+
 
 
 def config_with(tmp_path, *extends: str) -> Config:
@@ -154,4 +155,55 @@ def test_pack_rubrics_without_config_for_suite_extending_pack_rubric_raises_erro
         pack_rubrics(None, suite.tasks, suites=[suite])
 
     assert "is scored by the rubric 'acme.session_hygiene', which is of a pack, and there is no mcph.yaml" in str(caught.value)
+
+
+# --- pack eval checks ---------------------------------------------------------------------------------------------------------
+
+SECURITY_CHECK = """
+from mcph.eval.checks import CheckResult, eval_check
+
+@eval_check(id="acme.no_secrets", description="No secrets in args.")
+def check_secrets(trace):
+    return CheckResult(passed=True)
+"""
+
+
+def test_pack_eval_checks_found_by_id(tmp_path):
+    pack(tmp_path, checks={"checks/security.py": SECURITY_CHECK})
+    task = Task(id="a", checks=["acme.no_secrets"])
+
+    found = pack_eval_checks(config_with(tmp_path, "./packs/acme"), [task])
+
+    assert list(found) == ["acme.no_secrets"]
+    assert found["acme.no_secrets"].id == "acme.no_secrets"
+    assert found["acme.no_secrets"].description == "No secrets in args."
+
+
+def test_pack_eval_checks_nothing_needed_when_no_custom_checks(tmp_path):
+    config = config_with(tmp_path, "./packs/missing")
+    task = Task(id="a", checks=[{"expect_tools": ["get_order"]}])
+
+    assert pack_eval_checks(config, [task]) == {}
+    assert pack_eval_checks(None, [task]) == {}
+
+
+def test_pack_eval_checks_without_config_raises_error():
+    task = Task(id="a", checks=["acme.no_secrets"])
+
+    with pytest.raises(EvalError) as caught:
+        pack_eval_checks(None, [task])
+
+    assert "the task 'a' asks for the check 'acme.no_secrets', which is of a pack, and there is no mcph.yaml" in str(caught.value)
+
+
+def test_pack_eval_checks_missing_check_raises_unknown_error(tmp_path):
+    pack(tmp_path, checks={"checks/security.py": SECURITY_CHECK})
+    task = Task(id="a", checks=["acme.no_secretss"])
+
+    with pytest.raises(EvalError) as caught:
+        pack_eval_checks(config_with(tmp_path, "./packs/acme"), [task])
+
+    assert "the task 'a' asks for the check 'acme.no_secretss', which no pack under `extends` provides" in str(caught.value)
+    assert "did you mean 'acme.no_secrets'?" in str(caught.value)
+
 

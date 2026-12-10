@@ -27,7 +27,7 @@ from typing import Any
 from mcph.config import Config
 from mcph.eval.agent import Output, TextOutput, run_command
 from mcph.eval.cell import Cell
-from mcph.eval.checks import CheckResult, Subject, require_judge
+from mcph.eval.checks import CheckResult, EvalCheck, Subject, require_judge
 from mcph.eval.claude import ClaudeOutput, claude_command
 from mcph.eval.codex import CodexOutput, codex_command, toml_value
 from mcph.eval.config import GATEWAY, SuiteConfig
@@ -36,7 +36,7 @@ from mcph.eval.judge_cache import CACHE_DIR
 from mcph.eval.judging import Chosen, ToJudge, choose_judge, judge_runs, submit_batch_runs
 from mcph.eval.json_report import BatchEntry
 from mcph.eval.outcome import Repetition
-from mcph.eval.packs import pack_rubrics
+from mcph.eval.packs import pack_eval_checks, pack_rubrics
 from mcph.eval.record import RunRecord
 from mcph.eval.rubric import ResolvedRubric
 from mcph.eval.run import TraceResult, check_subject
@@ -126,6 +126,9 @@ class Run:
     """Which of the runs of the task in the cell this is."""
     rubrics: Mapping[str, ResolvedRubric] = field(default_factory=dict, hash=False)
     """The rubrics that the task names, found: by the name the task gives each."""
+    custom_checks: Mapping[str, EvalCheck] = field(default_factory=dict, hash=False)
+    """The custom eval checks that the task asks for, from loaded packs."""
+
 
 
 @dataclass(frozen=True)
@@ -172,7 +175,7 @@ class Plan:
         for run in self.runs:
             if run.suite.name in self.judges:
                 chosen = self.judges[run.suite.name]
-                asked[chosen.name] = asked.get(chosen.name, 0) + len(run.task.rubrics) * chosen.judge.samples
+                asked[chosen.name] = asked.get(chosen.name, 0) + len(run.rubrics) * chosen.judge.samples
         named = {chosen.name: chosen.judge for chosen in self.judges.values()}
         return [
             f"; then up to {plural(count, 'judgment')} by {name}"
@@ -180,6 +183,7 @@ class Plan:
             for name, count in asked.items()
             if count
         ]
+
 
 
 def plan_run(
@@ -232,10 +236,14 @@ def plan_run(
         (task for tasks in tasks_of.values() for task in tasks),
         suites=[suite.suite for suite, _, _ in planned],
     )
+    eval_checks = pack_eval_checks(
+        config,
+        (task for tasks in tasks_of.values() for task in tasks),
+    )
     rubrics_of = {
         (suite.name, task.id): suite.suite.rubrics_of(task, packs) for suite, _, _ in planned for task in tasks_of[suite.name]
     }
-    judges = {} if no_judge else _judges_of(config, planned, tasks_of, judge)
+    judges = {} if no_judge else _judges_of(config, planned, tasks_of, judge, rubrics_of=rubrics_of)
     if batch:
         # Override judge.batch = True for API judges
         judges = {
@@ -252,14 +260,27 @@ def plan_run(
                 times = repeat or task.repeat or entry.repeat
                 required = entry.pass_rate if task.pass_rate is None else task.pass_rate
                 runs += [
-                    Run(cell, suite, task, commands[cell], Repetition(index, times, required), rubrics_of[(suite.name, task.id)])
+                    Run(
+                        cell,
+                        suite,
+                        task,
+                        commands[cell],
+                        Repetition(index, times, required),
+                        rubrics_of[(suite.name, task.id)],
+                        custom_checks=eval_checks,
+                    )
                     for index in range(1, times + 1)
                 ]
     return Plan(tuple(runs), needed, no_judge, judges, use_cache, batch_submit=batch_submit)
 
 
+
 def _judges_of(
-    config: Config, planned: Sequence[tuple[SuiteFile, list[Cell], SuiteConfig]], tasks_of: Mapping[str, list[Task]], option: str | None
+    config: Config,
+    planned: Sequence[tuple[SuiteFile, list[Cell], SuiteConfig]],
+    tasks_of: Mapping[str, list[Task]],
+    option: str | None,
+    rubrics_of: Mapping[tuple[str, str], Mapping[str, ResolvedRubric]] | None = None,
 ) -> dict[str, Chosen]:
     """The judge of each suite that has a task that names a rubric, found and checked to be there to run.
 
@@ -270,7 +291,12 @@ def _judges_of(
     chosen: dict[str, Chosen] = {}
     without: list[tuple[str, Task]] = []
     for suite, _, entry in planned:
-        needing = [task for task in tasks_of[suite.name] if task.rubrics]
+        needing = [
+            task
+            for task in tasks_of[suite.name]
+            if (rubrics_of is not None and bool(rubrics_of.get((suite.name, task.id))))
+            or (rubrics_of is None and bool(task.rubrics))
+        ]
         if not needing:
             continue
         if (found := choose_judge(config, option, entry)) is None:
@@ -281,6 +307,7 @@ def _judges_of(
     for found in {one.name: one for one in chosen.values()}.values():
         check_installed(found.name, found.judge)
     return chosen
+
 
 
 def plan_prompt(
@@ -420,7 +447,9 @@ def _checked(made: _Held, no_judge: bool, scored: Mapping[str, CheckResult]) -> 
         no_judge=no_judge,
         rubrics=run.rubrics,
         scored=scored,
+        custom_checks=run.custom_checks,
     )
+
 
 
 def _label(run: Run) -> str:
@@ -435,7 +464,7 @@ async def _judge(config: Config, plan: Plan, held: Sequence[_Held], progress: Ca
     asked = [
         (index, ToJudge(made.subject, made.run.task, made.run.rubrics, plan.judges[made.run.suite.name], _label(made.run)))
         for index, made in enumerate(held)
-        if made.run.task.rubrics and not plan.no_judge
+        if made.run.rubrics and not plan.no_judge
     ]
     if asked:
         answers = await judge_runs([item for _, item in asked], config.base_dir / CACHE_DIR, use_cache=plan.use_cache, progress=progress)
@@ -452,7 +481,7 @@ async def _submit_batches(
     asked = [
         (index, ToJudge(made.subject, made.run.task, made.run.rubrics, plan.judges[made.run.suite.name], _label(made.run)))
         for index, made in enumerate(held)
-        if made.run.task.rubrics and not plan.no_judge
+        if made.run.rubrics and not plan.no_judge
     ]
     batches: list[BatchEntry] = []
     if asked:

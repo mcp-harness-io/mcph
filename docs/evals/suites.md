@@ -10,28 +10,30 @@ checks:                     # for every task of this file
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042?
-    expect_tools: [get_order, get_shipment]
-    expect_sequence: [get_order, get_shipment]
-    forbid_tools: [cancel_order]
-    max_tool_calls: 4
-    expect_args:
-      - tool: get_order
-        args: {order_id: 1042}
-    answer:
-      contains: in transit
-    checks:                 # for this task only: what it gives replaces what the file has
-      latency_under: false
+    checks:
+      - expect_tools: [get_order, get_shipment]
+      - expect_sequence: [get_order, get_shipment]
+      - forbid_tools: [cancel_order]
+      - max_tool_calls: 4
+      - expect_args:
+          tool: get_order
+          args: {order_id: 1042}
+      - answer:
+          contains: in transit
+      - acme.no_unredacted_keys # custom check from a pack
+      - acme.session_hygiene    # rubric from a pack
+      - latency_under: false    # overrides suite-level session check for this task
     repeat: 5               # when run: 5 times in each cell, and
     pass_rate: 0.8          # it passes when 4 of the 5 runs do
 ```
 
 There are three keys, and all are optional: `checks:` for the session checks, `tasks:` and `rubrics:` for [Rubrics](rubrics.md). An unknown key is an error, as in `mcph.yaml`, and `runner`, `target` and `matrix` are refused here with a message that says where they belong.
 
-A task has an `id` (letters, digits, `_`, `-` and `.`, unique in the file) and, to be run, a `prompt`: what the agent is asked. A trace that was recorded has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than its suite says ([Repeats & Matrix](repeats.md#repeats-and-the-pass-rate)), and `rubrics` lists the rubrics that score it.
+A task has an `id` (letters, digits, `_`, `-` and `.`, unique in the file), a `prompt` (what the agent is asked), and `checks` (a list of deterministic checks, rubrics, custom pack checks, and session setting overrides). A trace that was recorded has no use for the prompt. `repeat` and `pass_rate` are for a task that needs other than its suite says ([Repeats & Matrix](repeats.md#repeats-and-the-pass-rate)).
 
 ## The session checks
 
-They need no task and work on any trace, a run of `mcph eval` or a trace that anything recorded. They are on by default, except the two that need a limit. A suite changes them under `checks:`, and a task under its own `checks:`, which replaces what the file says for that task: `false` switches a check off, a number sets its limit.
+They need no task and work on any trace, a run of `mcph eval` or a trace that anything recorded. They are on by default, except the two that need a limit. A suite changes them under top-level `checks:`, and a task under its `checks:` list (e.g., `- latency_under: false` or `- no_repeats: 5`), which replaces what the file says for that task: `false` switches a check off, a number sets its limit.
 
 | Check | Default | It fails when | It is skipped when |
 |---|---|---|---|

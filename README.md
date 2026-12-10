@@ -182,8 +182,9 @@ Full guides, architecture details, and verified examples are on the **[Documenta
   *Docs:* [Rubrics](https://mcp-harness-io.github.io/mcph/latest/evals/rubrics/) · [Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · *Examples:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval), [`examples/eval-batch`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval-batch)
 
 - **[Harness Packs](https://mcp-harness-io.github.io/mcph/latest/extending/packs/)**  
-  Package and distribute custom diagnostic rules (in Python or declarative YAML) and evaluation rubrics across your team or organization using `extends` (local folders, `builtin:core`, or Git repositories). Find official and community packs in the [mcph-packs repository](https://github.com/mcp-harness-io/mcph-packs).  
+  Package and distribute custom diagnostic rules (in Python or declarative YAML), evaluation rubrics, and custom eval check hooks across your team or organization using `extends` (local folders, `builtin:core`, or Git repositories). Find official and community packs in the [mcph-packs repository](https://github.com/mcp-harness-io/mcph-packs).  
   *Docs:* [Using Packs](https://mcp-harness-io.github.io/mcph/latest/extending/packs/) · [Authoring Packs](https://mcp-harness-io.github.io/mcph/latest/extending/authoring/) · *Example:* [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack)
+
 
 - **[CLI Reference](https://mcp-harness-io.github.io/mcph/latest/getting-started/cli/)**  
   Complete reference for all CLI commands, options, and exit codes.  

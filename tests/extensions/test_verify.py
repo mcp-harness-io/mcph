@@ -191,3 +191,22 @@ def test_verify_pack_reports_declarative_yaml_problems(write_pack):
     assert "rule id 'bad_id' must look like" in report.problems[1]
     assert "pack 'acme': rules/empty_rules.yaml defines no rule" == report.problems[2]
 
+
+# --- eval check files -------------------------------------------------------------------------------------------------------
+
+
+def test_verify_pack_with_eval_checks(write_pack):
+    check_source = '''
+    from mcph.eval.checks import CheckResult, eval_check
+
+    @eval_check(id="acme.no_unredacted_keys", description="No unredacted keys.")
+    def check_keys(trace):
+        return CheckResult(passed=True)
+    '''
+    report = verify_pack(write_pack(checks={"checks/security.py": check_source}))
+
+    assert report.problems == ()
+    assert [c.id for c in report.pack.checks] == ["acme.no_unredacted_keys"]
+    assert report.pack.checks[0].description == "No unredacted keys."
+
+

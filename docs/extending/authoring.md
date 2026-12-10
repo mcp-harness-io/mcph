@@ -10,7 +10,9 @@ packs/acme/
   rules/documentation.py
   rules/transport.py
   rubrics/session_hygiene.yaml
+  checks/security.py
 ```
+
 
 ## The manifest
 
@@ -107,7 +109,6 @@ rules:
   - rules/conventions.yaml
   - rules/no_delete.py
 ```
-```
 
 ### Supported assertions
 
@@ -129,6 +130,37 @@ What a rubric is, its keys (`criteria`, `threshold`, and `weight`, `required` an
 ```
 
 The file is listed under `rubrics:` in the manifest, and a task names the rubric by its id, as [Using Packs](packs.md#rubrics-of-a-pack) shows. It is data: `mcph eval` runs no code of the pack to read it. The judge that answers it is chosen by the project that uses the pack ([Judges](../evals/judges.md)).
+
+## Custom eval checks
+
+Packs can define custom Python assertion hooks that inspect `SessionTrace` events during `mcph eval` (such as scanning tool arguments for secrets, validating responses against domain schemas, or custom metrics).
+
+Mark a check function with `@eval_check`:
+
+```python title="examples/acme-pack/packs/acme/checks/security.py"
+--8<-- "examples/acme-pack/packs/acme/checks/security.py"
+```
+
+List the check file under `checks:` in `mcph-pack.yaml`:
+
+```yaml title="mcph-pack.yaml"
+name: acme
+version: "1.0.0"
+checks:
+  - checks/security.py
+```
+
+Task suites can reference custom checks alongside built-in checks under `checks:`:
+
+```yaml title="suites/hygiene.yaml"
+tasks:
+  - id: cancel-order
+    checks:
+      - expect_tools: [cancelOrder]
+      - acme.no_unredacted_keys
+```
+
+The check function receives a `SessionTrace` (with `.tool_calls`, `.calls`, `.tools`, `.complete`, `.duration_ms`) and returns a `CheckResult(passed=True/False, message=...)`, a list of problem strings, a `bool`, or raises `SkipCheck("reason")`.
 
 ## Checking a pack
 

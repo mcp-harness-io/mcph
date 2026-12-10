@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
-from mcph.config import Config, ConfigError
 from mcph.extensions.pack import PackError
 from mcph.extensions.registry import Registry, load_registry
 from mcph.extensions.rubrics import RubricIndex, load_rubrics
+
+if TYPE_CHECKING:
+    from mcph.config import Config
 
 ADD_A_PACK = (
     "add a pack to `extends` in mcph.yaml "
@@ -25,6 +28,8 @@ def load_packs(config: Config) -> Registry:
     try:
         return load_registry(config.extends, config.base_dir)
     except PackError as exc:
+        from mcph.config import ConfigError
+
         raise ConfigError(str(exc)) from exc
 
 
@@ -36,6 +41,8 @@ def load_pack_rubrics(config: Config) -> RubricIndex:
     try:
         return load_rubrics(config.extends, config.base_dir)
     except PackError as exc:
+        from mcph.config import ConfigError
+
         raise ConfigError(str(exc)) from exc
 
 
@@ -45,6 +52,8 @@ def load_extensions(config: Config) -> Registry:
     Raises :class:`~mcph.config.ConfigError` if a pack cannot be loaded or a setting
     names a rule that no loaded pack defines.
     """
+    from mcph.config import ConfigError
+
     registry = load_packs(config)
     known = [rule.id for rule in registry.rules]
     unknown = [rule_id for rule_id in config.doctor.rules if rule_id not in known]
@@ -54,6 +63,7 @@ def load_extensions(config: Config) -> Registry:
             f"Invalid config{where}:\n  doctor.rules: {_unknown_rules_message(unknown, known)}"
         )
     return registry
+
 
 
 def _unknown_rules_message(unknown: Iterable[str], known: list[str]) -> str:

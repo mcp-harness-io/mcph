@@ -73,6 +73,11 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _is_session_check_name(name: str) -> bool:
+    return name in CheckSettings.model_fields
+
+
+
 ToolPattern = Annotated[str, Field(min_length=1)]
 """``server.tool`` or just ``tool``, with ``*`` and ``?`` (see :func:`mcph.eval.checks.matches`)."""
 
@@ -169,27 +174,14 @@ class Task(_Strict):
     id: str
     prompt: str | None = Field(default=None, min_length=1)
     """What the agent is asked. Needed to run the task; a recorded trace has no use for it."""
-    expect_tools: list[ToolPattern] = Field(default_factory=list)
-    """Each of these was called, in any order."""
-    expect_sequence: list[ToolPattern] = Field(default_factory=list)
-    """These were called in this order (other calls may come between them)."""
-    forbid_tools: list[ToolPattern] = Field(default_factory=list)
-    """None of these was called."""
-    max_tool_calls: int | None = Field(default=None, ge=0)
-    """At most this many calls; a call that failed, and a retry, count."""
-    expect_args: list[ExpectedArgs] = Field(default_factory=list)
-    answer: AnswerCheck | None = None
-    checks: CheckSettings = Field(default_factory=CheckSettings)
-    """Settings for this task only: what it gives replaces what the suite has."""
+    checks: list[Any] = Field(default_factory=list)
+    """Checks held against this task: built-in checks, rubrics, custom pack checks, and session overrides."""
     repeat: int | None = Field(default=None, ge=1)
     """How many times this task is run in each cell, when it needs other than what the entry of its suite in
     ``eval.suites`` says. Without it: as many as the entry says (``--repeat`` replaces both)."""
     pass_rate: float | None = Field(default=None, gt=0, le=1)
     """The share of its runs in a cell that has to pass, when that is other than what the entry of its suite
     says (by default every run)."""
-    rubrics: list[str] = Field(default_factory=list)
-    """The rubrics that score this task. A name is a rubric of the suite file; an id with a dot, as in
-    ``acme.session_hygiene``, is one of a pack under ``extends``. Each one is a check, ``rubric.<name>``."""
 
     @field_validator("id")
     @classmethod
@@ -198,10 +190,249 @@ class Task(_Strict):
             raise ValueError("must start with a letter or digit and have only letters, digits, '_', '-' and '.'")
         return value
 
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_checks(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        checks = data.get("checks")
+        if checks is None:
+            raw_checks: list[Any] = []
+        elif isinstance(checks, list):
+            raw_checks = list(checks)
+        elif isinstance(checks, dict):
+            raw_checks = [checks]
+        elif isinstance(checks, CheckSettings):
+            raw_checks = [{k: getattr(checks, k) for k in checks.model_fields_set}]
+        else:
+            raw_checks = [checks]
+
+        legacy_fields = [
+            "expect_tools",
+            "expect_sequence",
+            "forbid_tools",
+            "max_tool_calls",
+            "expect_args",
+            "answer",
+            "rubrics",
+        ]
+        for name in legacy_fields:
+            if name in data:
+                val = data.pop(name)
+                if val is not None:
+                    raw_checks.append({name: val})
+        data["checks"] = raw_checks
+        return data
+
+    @field_validator("checks")
+    @classmethod
+    def _validate_checks(cls, value: list[Any]) -> list[Any]:
+        validated = []
+        errors = []
+        for idx, item in enumerate(value):
+            if isinstance(item, str):
+                if not item.strip():
+                    errors.append(f"checks[{idx}]: check name must not be empty")
+                else:
+                    validated.append(item.strip())
+            elif isinstance(item, dict):
+                norm_dict = {}
+                for k, v in item.items():
+                    if k in ("expect_tools", "expect_sequence", "forbid_tools"):
+                        tools = [v] if isinstance(v, str) else list(v)
+                        for t_idx, t in enumerate(tools):
+                            if not isinstance(t, str) or not t:
+                                errors.append(f"{k}[{t_idx}]: String should have at least 1 character")
+                        norm_dict[k] = tools
+                    elif k == "max_tool_calls":
+                        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                            errors.append("max_tool_calls: Input should be greater than or equal to 0")
+                        norm_dict[k] = v
+                    elif k == "expect_args":
+                        items_list = [v] if isinstance(v, dict) else (list(v) if isinstance(v, (list, tuple)) else [v])
+                        parsed_args = []
+                        for arg_idx, a in enumerate(items_list):
+                            if isinstance(a, dict):
+                                try:
+                                    parsed_args.append(ExpectedArgs.model_validate(a))
+                                except ValidationError as exc:
+                                    err = exc.errors()[0]
+                                    loc_str = _format_loc(err["loc"])
+                                    msg = err["msg"].removeprefix("Value error, ")
+                                    where = f"expect_args[{arg_idx}].{loc_str}" if loc_str else f"expect_args[{arg_idx}]"
+                                    errors.append(f"{where}: {msg}")
+                            else:
+                                parsed_args.append(a)
+                        norm_dict[k] = parsed_args
+                    elif k == "answer":
+                        if isinstance(v, dict):
+                            try:
+                                norm_dict[k] = AnswerCheck.model_validate(v)
+                            except ValidationError as exc:
+                                err = exc.errors()[0]
+                                loc_str = _format_loc(err["loc"])
+                                msg = err["msg"].removeprefix("Value error, ")
+                                where = f"answer.{loc_str}" if loc_str else "answer"
+                                errors.append(f"{where}: {msg}")
+                        elif isinstance(v, str):
+                            norm_dict[k] = AnswerCheck(contains=[v])
+                        elif isinstance(v, AnswerCheck):
+                            norm_dict[k] = v
+                        else:
+                            errors.append("answer: must be a mapping or AnswerCheck")
+                    elif k == "rubrics":
+                        if not isinstance(v, list):
+                            errors.append("rubrics: Input should be a valid list")
+                        else:
+                            for r in v:
+                                if not isinstance(r, str) or not r:
+                                    errors.append("rubrics: must contain non-empty rubric names")
+                            norm_dict["rubrics"] = v
+                    elif k == "rubric":
+                        if not isinstance(v, str) or not v:
+                            errors.append("rubric: must be a non-empty string")
+                        else:
+                            norm_dict["rubrics"] = [v]
+
+                    elif k in CheckSettings.model_fields:
+                        try:
+                            CheckSettings.model_validate({k: v})
+                        except ValidationError as exc:
+                            err = exc.errors()[0]
+                            msg = err["msg"].removeprefix("Value error, ")
+                            errors.append(f"checks.{k}: {msg}")
+                        norm_dict[k] = v
+                    elif is_pack_rubric(k):
+                        norm_dict[k] = v
+                    else:
+                        errors.append(f"checks.{k}: Extra inputs are not permitted")
+                validated.append(norm_dict)
+            elif isinstance(item, (ExpectedArgs, AnswerCheck)):
+                validated.append(item)
+            else:
+                errors.append(f"invalid check specification: {item!r}")
+        if errors:
+            raise ValueError("\n".join(errors))
+        return validated
+
+
+
+    @property
+    def expect_tools(self) -> list[ToolPattern]:
+        tools: list[ToolPattern] = []
+        for item in self.checks:
+            if isinstance(item, dict) and "expect_tools" in item:
+                val = item["expect_tools"]
+                tools.extend([val] if isinstance(val, str) else val)
+        return tools
+
+    @property
+    def expect_sequence(self) -> list[ToolPattern]:
+        tools: list[ToolPattern] = []
+        for item in self.checks:
+            if isinstance(item, dict) and "expect_sequence" in item:
+                val = item["expect_sequence"]
+                tools.extend([val] if isinstance(val, str) else val)
+        return tools
+
+    @property
+    def forbid_tools(self) -> list[ToolPattern]:
+        tools: list[ToolPattern] = []
+        for item in self.checks:
+            if isinstance(item, dict) and "forbid_tools" in item:
+                val = item["forbid_tools"]
+                tools.extend([val] if isinstance(val, str) else val)
+        return tools
+
+    @property
+    def max_tool_calls(self) -> int | None:
+        for item in self.checks:
+            if isinstance(item, dict) and "max_tool_calls" in item:
+                return item["max_tool_calls"]
+        return None
+
+    @property
+    def expect_args(self) -> list[ExpectedArgs]:
+        args: list[ExpectedArgs] = []
+        for item in self.checks:
+            if isinstance(item, dict) and "expect_args" in item:
+                val = item["expect_args"]
+                args.extend(val if isinstance(val, list) else [val])
+            elif isinstance(item, ExpectedArgs):
+                args.append(item)
+        return args
+
+    @property
+    def answer(self) -> AnswerCheck | None:
+        for item in self.checks:
+            if isinstance(item, dict) and "answer" in item:
+                return item["answer"]
+            elif isinstance(item, AnswerCheck):
+                return item
+        return None
+
+    @property
+    def explicit_rubrics(self) -> list[str]:
+        """The ids/names of rubrics explicitly marked via rubric:/rubrics:/rubric."""
+        names: list[str] = []
+        for item in self.checks:
+            if isinstance(item, dict) and "rubrics" in item:
+                val = item["rubrics"]
+                names.extend([val] if isinstance(val, str) else val)
+            elif isinstance(item, dict) and "rubric" in item:
+                val = item["rubric"]
+                names.extend([val] if isinstance(val, str) else val)
+            elif isinstance(item, str) and item.startswith("rubric."):
+                names.append(item.removeprefix("rubric."))
+        return names
+
+    @property
+    def rubrics(self) -> list[str]:
+        names: list[str] = []
+        for item in self.checks:
+            if isinstance(item, dict) and "rubrics" in item:
+                val = item["rubrics"]
+                names.extend([val] if isinstance(val, str) else val)
+            elif isinstance(item, dict) and "rubric" in item:
+                val = item["rubric"]
+                names.extend([val] if isinstance(val, str) else val)
+            elif isinstance(item, str):
+                if item.startswith("rubric."):
+                    names.append(item.removeprefix("rubric."))
+                elif is_pack_rubric(item) or not _is_session_check_name(item):
+                    names.append(item)
+        return names
+
     @property
     def pack_rubrics(self) -> list[str]:
         """The ids, among ``rubrics``, of rubrics of packs: what the packs have to provide for this task."""
         return [name for name in self.rubrics if is_pack_rubric(name)]
+
+    @property
+    def custom_checks(self) -> list[str]:
+        """The ids of custom pack eval checks asked by this task."""
+        names: list[str] = []
+        for item in self.checks:
+            if isinstance(item, str):
+                if is_pack_rubric(item) and not item.startswith("rubric."):
+                    names.append(item)
+            elif isinstance(item, dict):
+                for k in item:
+                    if is_pack_rubric(k) and k not in ("rubrics", "rubric"):
+                        names.append(k)
+        return names
+
+    @property
+    def session_settings(self) -> dict[str, Any]:
+        settings = {}
+        for item in self.checks:
+            if isinstance(item, dict):
+                for k, v in item.items():
+                    if k in CheckSettings.model_fields:
+                        settings[k] = v
+        return settings
+
 
 
 class Suite(_Strict):
@@ -242,6 +473,7 @@ class Suite(_Strict):
         """A name without a dot is a rubric of this file; one with a dot has to be the id of a rubric of a pack, which
         is found when the packs are known (:meth:`rubrics_of`), not when the file is read."""
         for task in self.tasks:
+            seen_rubrics: set[str] = set()
             for index, name in enumerate(task.rubrics):
                 if name in task.rubrics[:index]:
                     raise ValueError(f"the task {task.id!r} is scored by the rubric {name!r} twice")
@@ -252,7 +484,7 @@ class Suite(_Strict):
                             "`namespace.name` (lowercase letters, digits and '_', and '-' in the namespace), and the "
                             "rubrics of this file have no dot"
                         )
-                elif name not in self.rubrics:
+                elif name not in self.rubrics and not _is_session_check_name(name):
                     raise ValueError(_unknown_rubric(task.id, name, list(self.rubrics)))
 
         # Validate local rubric extends targets
@@ -284,10 +516,13 @@ class Suite(_Strict):
 
     def settings_for(self, task: Task | None) -> CheckSettings:
         """The settings of the suite, with what ``task`` gives under its own ``checks`` on top."""
-        if task is None:
+        if task is None or not task.session_settings:
             return self.checks
-        given = {name: getattr(task.checks, name) for name in task.checks.model_fields_set}
+        given_settings = CheckSettings.model_validate(task.session_settings)
+        given = {name: getattr(given_settings, name) for name in task.session_settings}
         return self.checks.model_copy(update=given)
+
+
 
     def task_named(self, task_id: str | None) -> Task | None:
         """The task to hold a trace against: the one named, or the only one the suite has.
@@ -352,8 +587,17 @@ class Suite(_Strict):
             return {}
         found: dict[str, ResolvedRubric] = {}
         for name in task.rubrics:
-            found[name] = self._resolve_rubric(task.id, name, pack_rubrics)
+            if is_pack_rubric(name):
+                if pack_rubrics is not None and name in pack_rubrics:
+                    found[name] = pack_rubrics[name]
+                elif name in task.explicit_rubrics:
+                    raise EvalError(_unknown_pack_rubric(task.id, name, list(pack_rubrics or ())))
+            elif name in self.rubrics:
+                found[name] = self._resolve_rubric(task.id, name, pack_rubrics)
+            elif name in task.explicit_rubrics:
+                raise EvalError(_unknown_rubric(task.id, name, list(self.rubrics)))
         return found
+
 
     def _resolve_rubric(
         self,
@@ -490,8 +734,19 @@ def _validation_detail(path: Path, exc: ValidationError) -> str:
     for error in exc.errors():
         where = _format_loc(error["loc"])
         message = error["msg"].removeprefix("Value error, ")
-        lines.append(f"  {where}: {message}" if where else f"  {message}")
+        for single_msg in message.split("\n"):
+            curr_where = where
+            if ": " in single_msg:
+                prefix, rest = single_msg.split(": ", 1)
+                if curr_where.endswith(".checks"):
+                    curr_where = curr_where.removesuffix(".checks") + "." + prefix
+                elif not curr_where:
+                    curr_where = prefix
+                single_msg = rest
+            lines.append(f"  {curr_where}: {single_msg}" if curr_where else f"  {single_msg}")
     return "\n".join(lines)
+
+
 
 
 def _format_loc(loc: tuple[int | str, ...]) -> str:

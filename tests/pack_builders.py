@@ -32,8 +32,9 @@ def write_pack(
     *,
     name: str = "acme",
     version: str = "1.0.0",
-    rules: dict[str, str] | None = None,
-    rubrics: dict[str, str] | None = None,
+    rules: dict[str, str | None] | None = None,
+    rubrics: dict[str, str | None] | None = None,
+    checks: dict[str, str | None] | None = None,
     manifest: str | None = None,
 ) -> Path:
     """Write the pack in the directory ``pack`` (made if needed) and return it.
@@ -42,15 +43,17 @@ def write_pack(
     manifest lists them in that order. ``manifest`` replaces the whole manifest text.
     """
     pack.mkdir(parents=True, exist_ok=True)
-    rule_files, rubric_files = rules or {}, rubrics or {}
-    for file, source in {**rule_files, **rubric_files}.items():
-        target = pack / file
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(textwrap.dedent(source), encoding="utf-8")
+    rule_files, rubric_files, check_files = rules or {}, rubrics or {}, checks or {}
+    for file, source in {**rule_files, **rubric_files, **check_files}.items():
+        if source is not None:
+            target = pack / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(textwrap.dedent(source), encoding="utf-8")
     if manifest is None:
         manifest = f"name: {name}\nversion: {version!r}\n"
-        for key, files in (("rules", rule_files), ("rubrics", rubric_files)):
+        for key, files in (("rules", rule_files), ("rubrics", rubric_files), ("checks", check_files)):
             if files:
                 manifest += f"{key}:\n" + "".join(f"  - {file}\n" for file in files)
     (pack / "mcph-pack.yaml").write_text(manifest, encoding="utf-8")
     return pack
+

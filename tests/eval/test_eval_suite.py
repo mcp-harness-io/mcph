@@ -84,7 +84,7 @@ def test_a_whole_suite_is_read(tmp_path):
     assert [(e.tool, e.args) for e in task.expect_args] == [("orders.get_order", {"order_id": 1042})]
     assert task.answer is not None and task.answer.contains == ["in transit"]
     assert task.answer.matches == "T-\\d+"
-    assert task.checks.latency_under is None
+    assert suite.settings_for(task).latency_under is None
 
 
 # --- what is wrong with a file -----------------------------------------------------------------------------------------

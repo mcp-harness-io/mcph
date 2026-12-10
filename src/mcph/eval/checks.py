@@ -11,6 +11,7 @@ suite file and are only run for the ones the task gives. A **rubric** that a tas
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping
@@ -40,6 +41,47 @@ from mcph.trace.text import (
 
 _FEW = 8
 """How many tool names are listed as a hint."""
+
+EVAL_CHECK_ATTRIBUTE = "__mcph_eval_check__"
+
+_RULE_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_]*")
+
+
+@dataclass(frozen=True)
+class EvalCheck:
+    """A custom deterministic eval check defined in a pack."""
+
+    id: str
+    description: str
+    check: Callable[..., Any]
+
+
+def eval_check(
+    *,
+    id: str,
+    description: str = "",
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Mark a function as a custom eval check hook for packs.
+
+    The function takes a session trace (:class:`~mcph.trace.SessionTrace` or
+    :class:`~mcph.trace.Analysis`) or :class:`Subject` and returns a :class:`CheckResult`,
+    a list of problem strings, a bool, or raises :class:`SkipCheck`.
+    """
+    if not _RULE_ID_RE.fullmatch(id):
+        raise ValueError(
+            f"check id {id!r} must look like 'namespace.name': lowercase letters, "
+            "digits and '_' (and '-' in the namespace)"
+        )
+
+    def decorate(function: Callable[..., Any]) -> Callable[..., Any]:
+        if hasattr(function, EVAL_CHECK_ATTRIBUTE):
+            raise ValueError(f"{function.__name__} is already an eval check")
+        eval_check_obj = EvalCheck(id=id, description=description, check=function)
+        setattr(function, EVAL_CHECK_ATTRIBUTE, eval_check_obj)
+        return function
+
+    return decorate
+
 
 
 class Verdict(StrEnum):
@@ -101,26 +143,62 @@ class JudgeRecord:
     """No judgment was asked for this: the answer was known from the cache, or from an identical request of this run."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class CheckResult:
     id: str
     verdict: Verdict
-    problems: tuple[str, ...] = ()
+    problems: tuple[str, ...]
     """What a failed check found, one message each."""
-    reason: str = ""
+    reason: str
     """Why a check was skipped."""
-    score: float | None = None
+    score: float | None
     """For a rubric that was answered: the weight of the criteria that were met, as a share of the weight of
     those that were answered."""
-    threshold: float | None = None
+    threshold: float | None
     """For a rubric: the share of the weight that had to be met, if it asked for one."""
-    criteria: tuple[CriterionResult, ...] = ()
+    criteria: tuple[CriterionResult, ...]
     """For a rubric that was answered: how each of its criteria ended."""
-    rubric: RubricOrigin | None = None
+    rubric: RubricOrigin | None
     """For a rubric: which rubric it is the result of (its hash, and its pack when it is a pack's), also when it was
     left off with ``--no-judge``."""
-    judge: JudgeRecord | None = None
+    judge: JudgeRecord | None
     """For a rubric that a judge was asked about, or failed to answer: who judged it, and what it took."""
+
+    def __init__(
+        self,
+        id: str = "",
+        verdict: Verdict | None = None,
+        problems: tuple[str, ...] | list[str] = (),
+        reason: str = "",
+        score: float | None = None,
+        threshold: float | None = None,
+        criteria: tuple[CriterionResult, ...] | list[CriterionResult] = (),
+        rubric: RubricOrigin | None = None,
+        judge: JudgeRecord | None = None,
+        *,
+        passed: bool | None = None,
+        message: str | None = None,
+    ) -> None:
+        if passed is not None:
+            if verdict is None:
+                verdict = Verdict.PASS if passed else Verdict.FAIL
+            if message and not problems:
+                problems = (message,)
+        elif verdict is None:
+            verdict = Verdict.PASS
+        if isinstance(problems, list):
+            problems = tuple(problems)
+        if isinstance(criteria, list):
+            criteria = tuple(criteria)
+        object.__setattr__(self, "id", id)
+        object.__setattr__(self, "verdict", verdict)
+        object.__setattr__(self, "problems", problems)
+        object.__setattr__(self, "reason", reason)
+        object.__setattr__(self, "score", score)
+        object.__setattr__(self, "threshold", threshold)
+        object.__setattr__(self, "criteria", criteria)
+        object.__setattr__(self, "rubric", rubric)
+        object.__setattr__(self, "judge", judge)
 
 
 class SkipCheck(Exception):
@@ -136,6 +214,19 @@ class Subject:
     """The final text of the agent. A recorded trace has none: it is not part of the traffic."""
     run: RunRecord | None = None
     """How the agent was run, when it was run for this (and the trace is not a recording)."""
+
+    @property
+    def calls(self) -> tuple[Call, ...]:
+        return self.analysis.calls
+
+    @property
+    def tool_calls(self) -> tuple[Call, ...]:
+        return self.analysis.calls
+
+    @property
+    def tools(self) -> tuple[Any, ...]:
+        return self.analysis.tools
+
 
 
 class _Named(Protocol):
@@ -495,6 +586,7 @@ def run_checks(
     no_judge: bool = False,
     rubrics: Mapping[str, ResolvedRubric] | None = None,
     scored: Mapping[str, CheckResult] | None = None,
+    custom_checks: Mapping[str, EvalCheck] | None = None,
 ) -> list[CheckResult]:
     """Hold a trace against the checks: first ``agent_finished`` when the agent was run for it, then
     those of the ``task``, then the session checks, then the rubrics of the task.
@@ -513,26 +605,80 @@ def run_checks(
             results.append(CheckResult("agent_finished", Verdict.OFF, reason="switched off in the suite"))
     if task is not None:
         results += [_run(check.id, check.check, subject, task) for check in TASK_CHECKS if check.given(task)]
+        if task.custom_checks:
+            loaded_checks = custom_checks or {}
+            for check_id in task.custom_checks:
+                if check_id in loaded_checks:
+                    results.append(_run_custom_check(loaded_checks[check_id], subject))
+                else:
+                    results.append(
+                        CheckResult(check_id, Verdict.SKIPPED, reason=f"custom check {check_id!r} not loaded")
+                    )
     for session in SESSION_CHECKS:
         if session.on(settings):
             results.append(_run(session.id, session.check, subject, settings))
         else:
             results.append(CheckResult(session.id, Verdict.OFF, reason="switched off in the suite"))
-    if task is not None and task.rubrics:
+    task_rubrics = [
+        name for name in (task.rubrics if task else []) if custom_checks is None or name not in custom_checks
+    ]
+    if task_rubrics:
         found = rubrics or {}
         if no_judge:
             results += [
                 CheckResult(
                     rubric_id(name), Verdict.OFF, reason=NO_JUDGE, rubric=found[name].origin if name in found else None
                 )
-                for name in task.rubrics
+                for name in task_rubrics
             ]
         else:
             answered = scored or {}
-            if any(name not in answered for name in task.rubrics):
+            if any(name not in answered for name in task_rubrics):
                 require_judge([(None, task)])
-            results += [answered[name] for name in task.rubrics]
+            results += [answered[name] for name in task_rubrics]
     return results
+
+
+def _run_custom_check(eval_check_obj: EvalCheck, subject: Subject) -> CheckResult:
+    try:
+        sig = inspect.signature(eval_check_obj.check)
+        params = list(sig.parameters.values())
+        if params and params[0].name in ("subject",):
+            out = eval_check_obj.check(subject)
+        else:
+            out = eval_check_obj.check(subject.analysis)
+    except SkipCheck as skip:
+        return CheckResult(eval_check_obj.id, Verdict.SKIPPED, reason=str(skip))
+    except Exception as exc:
+        return CheckResult(
+            eval_check_obj.id,
+            Verdict.FAIL,
+            problems=(f"the check failed: {type(exc).__name__}: {exc}",),
+        )
+
+    if isinstance(out, CheckResult):
+        if not out.id:
+            object.__setattr__(out, "id", eval_check_obj.id)
+        return out
+    if isinstance(out, bool):
+        return CheckResult(
+            eval_check_obj.id,
+            Verdict.PASS if out else Verdict.FAIL,
+            problems=() if out else ("check failed",),
+        )
+    if isinstance(out, (list, tuple)):
+        problems = tuple(out)
+        return CheckResult(
+            eval_check_obj.id,
+            Verdict.FAIL if problems else Verdict.PASS,
+            problems=problems,
+        )
+    if out is None:
+        return CheckResult(eval_check_obj.id, Verdict.PASS)
+    if isinstance(out, str):
+        return CheckResult(eval_check_obj.id, Verdict.FAIL, problems=(out,))
+    return CheckResult(eval_check_obj.id, Verdict.PASS)
+
 
 
 def _run(check_id: str, check: Callable[[Subject, Any], Iterable[str]], subject: Subject, what: Any) -> CheckResult:

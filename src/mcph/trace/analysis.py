@@ -188,6 +188,11 @@ class Analysis:
     structure: tuple[str, ...]
     """What ``check_trace`` finds wrong with the structure of the trace."""
 
+    @property
+    def tool_calls(self) -> tuple[Call, ...]:
+        """Alias for ``calls``, for eval check hooks."""
+        return self.calls
+
 
 def _ref(server: str | None, tool: str) -> str:
     return f"{server}.{tool}" if server else tool

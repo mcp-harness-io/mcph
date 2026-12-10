@@ -21,4 +21,5 @@ acme 1.0.0 (./packs/acme)
   acme.describe_parameters
   acme.tool_count
   acme.https_only
+  check acme.no_unredacted_keys
   rubric acme.session_hygiene

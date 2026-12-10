@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mcph.eval.cell import Cell
-from mcph.eval.checks import CheckResult, Subject, Verdict, require_judge, run_checks
+from mcph.eval.checks import CheckResult, EvalCheck, Subject, Verdict, require_judge, run_checks
 from mcph.eval.judge_cache import CACHE_DIR
 from mcph.eval.judging import Chosen, ToJudge, judge_runs
 from mcph.eval.outcome import Repetition
@@ -68,6 +68,7 @@ def check_traces(
     suite_name: str | None = None,
     no_judge: bool = False,
     pack_rubrics: Mapping[str, ResolvedRubric] | None = None,
+    custom_checks: Mapping[str, EvalCheck] | None = None,
     judge: Chosen | None = None,
     cache_dir: Path | None = None,
     use_cache: bool = True,
@@ -97,7 +98,17 @@ def check_traces(
         items = [ToJudge(subject, task, rubrics, judge, label=str(path)) for path, subject in subjects]
         scored = asyncio.run(judge_runs(items, cache_dir or Path.cwd() / CACHE_DIR, use_cache=use_cache, progress=progress))
     return [
-        check_subject(str(path), subject, settings, task, suite=suite_name, no_judge=no_judge, rubrics=rubrics, scored=answers)
+        check_subject(
+            str(path),
+            subject,
+            settings,
+            task,
+            suite=suite_name,
+            no_judge=no_judge,
+            rubrics=rubrics,
+            scored=answers,
+            custom_checks=custom_checks,
+        )
         for (path, subject), answers in zip(subjects, scored, strict=True)
     ]
 
@@ -123,6 +134,7 @@ def check_subject(
     no_judge: bool = False,
     rubrics: Mapping[str, ResolvedRubric] | None = None,
     scored: Mapping[str, CheckResult] | None = None,
+    custom_checks: Mapping[str, EvalCheck] | None = None,
 ) -> TraceResult:
     """Hold what one trace says (and the run that made it, if there was one) against the checks.
 
@@ -136,9 +148,20 @@ def check_subject(
         duration_ms=analysis.duration_ms,
         task=task.id if task is not None else None,
         settings=settings,
-        checks=tuple(run_checks(subject, settings, task, no_judge=no_judge, rubrics=rubrics, scored=scored)),
+        checks=tuple(
+            run_checks(
+                subject,
+                settings,
+                task,
+                no_judge=no_judge,
+                rubrics=rubrics,
+                scored=scored,
+                custom_checks=custom_checks,
+            )
+        ),
         run=subject.run,
         suite=suite,
         cell=cell,
         repetition=repetition,
     )
+

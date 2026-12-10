@@ -47,7 +47,24 @@ def two_servers(project) -> list:
 
 
 def task(task_id: str = "lookup", **fields) -> dict:
-    return {"id": task_id, "prompt": "Where is order 1042?", **fields}
+    prompt = fields.pop("prompt", "Where is order 1042?")
+    repeat = fields.pop("repeat", None)
+    pass_rate = fields.pop("pass_rate", None)
+    checks = fields.pop("checks", None)
+    if checks is None:
+        checks_list = []
+        for k, v in list(fields.items()):
+            checks_list.append({k: v})
+        checks = checks_list
+    res = {"id": task_id, "prompt": prompt}
+    if repeat is not None:
+        res["repeat"] = repeat
+    if pass_rate is not None:
+        res["pass_rate"] = pass_rate
+    if checks:
+        res["checks"] = checks
+    return res
+
 
 
 def traces(project) -> list[Path]:

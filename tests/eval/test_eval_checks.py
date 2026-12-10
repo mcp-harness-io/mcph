@@ -1190,6 +1190,119 @@ def test_the_refusal_says_what_to_do_with_the_judges_that_there_are():
     )
 
 
+# --- custom pack eval checks --------------------------------------------------------------------------------------------------
+
+
+def test_custom_check_passing(tmp_path):
+    from mcph.eval.checks import CheckResult, EvalCheck
+
+    subject = subject_of(tmp_path, *order_tools(), *calls(("get_order", {"id": 1})))
+
+    def my_check(trace):
+        return CheckResult(passed=True)
+
+    check = EvalCheck("acme.no_secrets", "No secrets in args.", my_check)
+    task = Task(id="t", checks=["acme.no_secrets"])
+    results = run_checks(subject, CheckSettings(), task, custom_checks={"acme.no_secrets": check})
+
+    (res,) = [r for r in results if r.id == "acme.no_secrets"]
+    assert res.verdict is Verdict.PASS
+    assert res.problems == ()
+
+
+def test_custom_check_failing_with_message(tmp_path):
+    from mcph.eval.checks import CheckResult, EvalCheck
+
+    subject = subject_of(tmp_path, *order_tools(), *calls(("get_order", {"key": "sk-secret"})))
+
+    def my_check(trace):
+        for call in trace.tool_calls:
+            if "sk-" in str(call.arguments):
+                return CheckResult(passed=False, message=f"Secret leak in {call.name}")
+        return CheckResult(passed=True)
+
+    check = EvalCheck("acme.no_secrets", "No secrets in args.", my_check)
+    task = Task(id="t", checks=["acme.no_secrets"])
+    results = run_checks(subject, CheckSettings(), task, custom_checks={"acme.no_secrets": check})
+
+    (res,) = [r for r in results if r.id == "acme.no_secrets"]
+    assert res.verdict is Verdict.FAIL
+    assert res.problems == ("Secret leak in get_order",)
+
+
+
+def test_custom_check_returning_list_of_problems(tmp_path):
+    from mcph.eval.checks import EvalCheck
+
+    subject = subject_of(tmp_path, *order_tools(), *calls(("pay", {})))
+
+    def my_check(trace):
+        return ["problem 1", "problem 2"]
+
+    check = EvalCheck("acme.list_check", "List of problems.", my_check)
+    task = Task(id="t", checks=["acme.list_check"])
+    results = run_checks(subject, CheckSettings(), task, custom_checks={"acme.list_check": check})
+
+    (res,) = [r for r in results if r.id == "acme.list_check"]
+    assert res.verdict is Verdict.FAIL
+    assert res.problems == ("problem 1", "problem 2")
+
+
+def test_custom_check_returning_bool(tmp_path):
+    from mcph.eval.checks import EvalCheck
+
+    subject = subject_of(tmp_path, *order_tools())
+    pass_check = EvalCheck("acme.bool_pass", "Bool pass.", lambda t: True)
+    fail_check = EvalCheck("acme.bool_fail", "Bool fail.", lambda t: False)
+
+    task = Task(id="t", checks=["acme.bool_pass", "acme.bool_fail"])
+    results = run_checks(
+        subject,
+        CheckSettings(),
+        task,
+        custom_checks={"acme.bool_pass": pass_check, "acme.bool_fail": fail_check},
+    )
+
+    by_id = {r.id: r for r in results}
+    assert by_id["acme.bool_pass"].verdict is Verdict.PASS
+    assert by_id["acme.bool_fail"].verdict is Verdict.FAIL
+
+
+def test_custom_check_raising_skip(tmp_path):
+    from mcph.eval.checks import EvalCheck, SkipCheck
+
+    subject = subject_of(tmp_path, *order_tools())
+
+    def skipping_check(trace):
+        raise SkipCheck("no tool calls to inspect")
+
+    check = EvalCheck("acme.skip", "Skipping.", skipping_check)
+    task = Task(id="t", checks=["acme.skip"])
+    results = run_checks(subject, CheckSettings(), task, custom_checks={"acme.skip": check})
+
+    (res,) = [r for r in results if r.id == "acme.skip"]
+    assert res.verdict is Verdict.SKIPPED
+    assert res.reason == "no tool calls to inspect"
+
+
+def test_custom_check_raising_unexpected_exception(tmp_path):
+    from mcph.eval.checks import EvalCheck
+
+    subject = subject_of(tmp_path, *order_tools())
+
+    def buggy_check(trace):
+        raise RuntimeError("database unreachable")
+
+    check = EvalCheck("acme.buggy", "Buggy.", buggy_check)
+    task = Task(id="t", checks=["acme.buggy"])
+    results = run_checks(subject, CheckSettings(), task, custom_checks={"acme.buggy": check})
+
+    (res,) = [r for r in results if r.id == "acme.buggy"]
+    assert res.verdict is Verdict.FAIL
+    assert "the check failed: RuntimeError: database unreachable" in res.problems[0]
+
+
+
 def test_the_refusal_says_that_without_an_mcph_yaml_there_is_nowhere_to_name_a_judge():
     with pytest.raises(EvalError) as caught:
         require_judge([("s.yaml", Task(id="a", rubrics=["r"]))], config=False)

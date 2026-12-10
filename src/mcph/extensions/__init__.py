@@ -10,6 +10,7 @@ Without any pack there is no rule: even the rules that ship with mcph are the
 bundled ``core`` pack. Pack authors need only :func:`doctor_rule`.
 """
 
+from mcph.eval.checks import EvalCheck, eval_check
 from mcph.extensions.pack import (
     MANIFEST_NAME,
     PackError,
@@ -46,6 +47,7 @@ __all__ = [
     "MANIFEST_NAME",
     "BuiltinResolver",
     "DirectoryResolver",
+    "EvalCheck",
     "GitResolver",
     "LoadedPack",
     "PackError",
@@ -59,6 +61,7 @@ __all__ = [
     "RubricIndex",
     "default_cache_dir",
     "doctor_rule",
+    "eval_check",
     "format_packs",
     "format_verification",
     "load_extensions",

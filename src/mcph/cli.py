@@ -42,14 +42,14 @@ from mcph.eval import (
     run_failed,
     write_file,
 )
-from mcph.eval.checks import require_judge
+from mcph.eval.checks import EvalCheck, require_judge
 from mcph.eval.config import SuiteConfig
 from mcph.eval.judge_backend import check_installed
 from mcph.eval.judge_cache import CACHE_DIR
 from mcph.eval.judging import Chosen, choose_judge, collect_batch_report
 from mcph.eval.json_report import BatchEntry
 from mcph.eval.live import chosen_suites, plan_prompt, plan_run, run_plan
-from mcph.eval.packs import pack_rubrics
+from mcph.eval.packs import pack_eval_checks, pack_rubrics
 from mcph.eval.rubric import ResolvedRubric
 from mcph.extensions import (
     Registry,
@@ -1006,6 +1006,7 @@ def eval(
                 raise EvalError("a trace is held against one suite: give one name or one file")
             suite, suite_name, entry = _suite_to_hold(ctx, given[0]) if given else (None, None, None)
             packs = _pack_rubrics_to_hold(ctx, suite, task)
+            custom_checks = _pack_eval_checks_to_hold(ctx, suite, task)
             judge_of, cache_dir = _judge_to_hold(ctx, suite, suite_name, task, entry, packs, judge, no_judge)
             results = check_traces(
                 trace,
@@ -1014,6 +1015,7 @@ def eval(
                 suite_name=suite_name,
                 no_judge=no_judge,
                 pack_rubrics=packs,
+                custom_checks=custom_checks,
                 judge=judge_of,
                 cache_dir=cache_dir,
                 use_cache=not no_cache,
@@ -1371,6 +1373,17 @@ def _pack_rubrics_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str 
     if task is None or not suite.pack_rubrics_for(task):
         return {}
     return pack_rubrics(_load_config_if_present(ctx), [task], suites=[suite])
+
+
+def _pack_eval_checks_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str | None) -> dict[str, EvalCheck]:
+    """The custom eval checks of the packs that the task a trace is held against names, found in the packs of mcph.yaml."""
+    if suite is None:
+        return {}
+    task = suite.task_named(task_id)
+    if task is None or not task.custom_checks:
+        return {}
+    return pack_eval_checks(_load_config_if_present(ctx), [task])
+
 
 
 def _judge_to_hold(
