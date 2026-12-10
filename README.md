@@ -49,7 +49,11 @@
 | src/mcph/extensions/pack.py                                              |       83 |        0 |    100% |           |
 | src/mcph/extensions/registry.py                                          |      142 |        0 |    100% |           |
 | src/mcph/extensions/report.py                                            |       52 |        0 |    100% |           |
-| src/mcph/extensions/resolver.py                                          |       56 |        0 |    100% |           |
+| src/mcph/extensions/resolver/\_\_init\_\_.py                             |       23 |        0 |    100% |           |
+| src/mcph/extensions/resolver/base.py                                     |       10 |        0 |    100% |           |
+| src/mcph/extensions/resolver/builtin.py                                  |       22 |        0 |    100% |           |
+| src/mcph/extensions/resolver/directory.py                                |       21 |        0 |    100% |           |
+| src/mcph/extensions/resolver/git.py                                      |      102 |        4 |     96% |28, 95, 119, 178 |
 | src/mcph/extensions/rubrics.py                                           |       99 |        0 |    100% |           |
 | src/mcph/mcp\_client.py                                                  |      172 |        0 |    100% |           |
 | src/mcph/oauth\_audit.py                                                 |       72 |        0 |    100% |           |
@@ -87,7 +91,7 @@
 | src/mcph/trace/show.py                                                   |      110 |        0 |    100% |           |
 | src/mcph/trace/storage.py                                                |      197 |        0 |    100% |           |
 | src/mcph/trace/text.py                                                   |       39 |        0 |    100% |           |
-| **TOTAL**                                                                | **9214** |  **132** | **99%** |           |
+| **TOTAL**                                                                | **9336** |  **136** | **99%** |           |
 
 
 ## Setup coverage badge
