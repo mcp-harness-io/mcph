@@ -7,15 +7,15 @@
 | src/mcph/\_\_init\_\_.py                     |        3 |        0 |    100% |           |
 | src/mcph/\_\_main\_\_.py                     |        2 |        0 |    100% |           |
 | src/mcph/auth\_probe.py                      |       88 |        0 |    100% |           |
-| src/mcph/cli.py                              |      443 |        1 |     99% |       382 |
+| src/mcph/cli.py                              |      451 |        1 |     99% |       382 |
 | src/mcph/config.py                           |      531 |       11 |     98% |330, 403, 407, 434, 446-447, 449, 453, 457-458, 460 |
 | src/mcph/doctor.py                           |      167 |        0 |    100% |           |
 | src/mcph/environment.py                      |       58 |        0 |    100% |           |
-| src/mcph/eval/\_\_init\_\_.py                |       17 |        0 |    100% |           |
+| src/mcph/eval/\_\_init\_\_.py                |       18 |        0 |    100% |           |
 | src/mcph/eval/\_\_main\_\_.py                |        3 |        0 |    100% |           |
 | src/mcph/eval/agent.py                       |      140 |        0 |    100% |           |
 | src/mcph/eval/cell.py                        |       26 |        0 |    100% |           |
-| src/mcph/eval/checks.py                      |      302 |        0 |    100% |           |
+| src/mcph/eval/checks.py                      |      382 |       13 |     97% |188, 190, 192, 220, 224, 228, 614, 647, 676-680 |
 | src/mcph/eval/claude.py                      |      109 |        0 |    100% |           |
 | src/mcph/eval/codex.py                       |      119 |        0 |    100% |           |
 | src/mcph/eval/config.py                      |      153 |        0 |    100% |           |
@@ -31,22 +31,22 @@
 | src/mcph/eval/judge\_totals.py               |       31 |        0 |    100% |           |
 | src/mcph/eval/judging.py                     |      348 |       19 |     95% |509-526, 561 |
 | src/mcph/eval/junit.py                       |       55 |        0 |    100% |           |
-| src/mcph/eval/live.py                        |      334 |       11 |     97% |241, 402-403, 451-464 |
+| src/mcph/eval/live.py                        |      337 |       11 |     97% |249, 429-430, 480-493 |
 | src/mcph/eval/outcome.py                     |       66 |        0 |    100% |           |
 | src/mcph/eval/output.py                      |       16 |        0 |    100% |           |
-| src/mcph/eval/packs.py                       |       26 |        0 |    100% |           |
+| src/mcph/eval/packs.py                       |       53 |        2 |     96% |     47-48 |
 | src/mcph/eval/record.py                      |       20 |        0 |    100% |           |
 | src/mcph/eval/report.py                      |      168 |        0 |    100% |           |
 | src/mcph/eval/rubric.py                      |      162 |        1 |     99% |       198 |
 | src/mcph/eval/run.py                         |       69 |        0 |    100% |           |
 | src/mcph/eval/runner.py                      |       55 |        0 |    100% |           |
 | src/mcph/eval/score.py                       |      104 |        0 |    100% |           |
-| src/mcph/eval/suite.py                       |      317 |        1 |     99% |       271 |
-| src/mcph/extensions/\_\_init\_\_.py          |        7 |        0 |    100% |           |
-| src/mcph/extensions/loading.py               |       39 |        0 |    100% |           |
-| src/mcph/extensions/pack.py                  |       83 |        0 |    100% |           |
-| src/mcph/extensions/registry.py              |      150 |        0 |    100% |           |
-| src/mcph/extensions/report.py                |       52 |        0 |    100% |           |
+| src/mcph/eval/suite.py                       |      530 |       34 |     94% |197, 206-209, 236, 279, 283, 290, 293-296, 301-304, 307, 311-314, 363, 372, 384-385, 387, 398-399, 402, 423, 503, 597-598, 610-612 |
+| src/mcph/extensions/\_\_init\_\_.py          |        8 |        0 |    100% |           |
+| src/mcph/extensions/loading.py               |       42 |        0 |    100% |           |
+| src/mcph/extensions/pack.py                  |       89 |        0 |    100% |           |
+| src/mcph/extensions/registry.py              |      199 |        5 |     97% |223, 226-228, 340 |
+| src/mcph/extensions/report.py                |       60 |        0 |    100% |           |
 | src/mcph/extensions/resolver/\_\_init\_\_.py |       23 |        0 |    100% |           |
 | src/mcph/extensions/resolver/base.py         |       10 |        0 |    100% |           |
 | src/mcph/extensions/resolver/builtin.py      |       57 |        2 |     96% |     10-11 |
@@ -82,15 +82,15 @@
 | src/mcph/schema.py                           |       26 |        0 |    100% |           |
 | src/mcph/server\_process.py                  |      147 |        7 |     95% |153-155, 163, 167-169 |
 | src/mcph/token\_store.py                     |      107 |        0 |    100% |           |
-| src/mcph/trace/\_\_init\_\_.py               |        6 |        0 |    100% |           |
+| src/mcph/trace/\_\_init\_\_.py               |        7 |        0 |    100% |           |
 | src/mcph/trace/\_\_main\_\_.py               |        3 |        0 |    100% |           |
-| src/mcph/trace/analysis.py                   |      322 |        0 |    100% |           |
+| src/mcph/trace/analysis.py                   |      325 |        0 |    100% |           |
 | src/mcph/trace/redact.py                     |       54 |        0 |    100% |           |
-| src/mcph/trace/schema.py                     |       78 |        0 |    100% |           |
+| src/mcph/trace/schema.py                     |       83 |        0 |    100% |           |
 | src/mcph/trace/show.py                       |      110 |        0 |    100% |           |
 | src/mcph/trace/storage.py                    |      197 |        0 |    100% |           |
 | src/mcph/trace/text.py                       |       39 |        0 |    100% |           |
-| **TOTAL**                                    | **9671** |   **69** | **99%** |           |
+| **TOTAL**                                    | **10079** |  **122** | **99%** |           |
 
 
 ## Setup coverage badge
