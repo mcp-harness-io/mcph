@@ -267,10 +267,10 @@ class Suite(_Strict):
                     if target in visited:
                         cycle = " -> ".join([*visited, target])
                         raise ValueError(f"circular rubric extends in {name!r}: {cycle}")
+                    if target not in self.rubrics:
+                        raise ValueError(_unknown_rubric(name, target, list(self.rubrics), extending_rubric=name))
                     visited.append(target)
-                    curr = self.rubrics.get(target)
-                    if curr is None:
-                        break
+                    curr = self.rubrics[target]
         return self
 
     @model_validator(mode="after")

@@ -969,3 +969,91 @@ def test_error_when_all_criteria_weights_are_zero(tmp_path):
 
     assert "the rubric 'all_zero': no criterion has a weight above 0, so the rubric could never be scored" in str(caught.value)
 
+
+@pytest.mark.parametrize("invalid_extends", ["invalid space", "bad/slash", "bad.dot.id.extra"])
+def test_invalid_extends_field_format_raises_validation_error(invalid_extends):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        Rubric.model_validate({"extends": invalid_extends})
+
+
+def test_rubric_direct_instantiation_validation():
+    from mcph.eval import Criterion
+    from pydantic import ValidationError
+
+    with pytest.raises(ValueError, match="must have a question"):
+        Rubric(criteria=[Criterion(id="a", question=None)])
+
+    with pytest.raises(ValueError, match="cannot be disabled in a rubric that does not extend"):
+        Rubric(criteria=[Criterion(id="a", question="q", disabled=True)])
+
+    with pytest.raises(ValidationError):
+        Rubric(criteria=[])
+
+
+def test_unknown_pack_rubric_when_extending_and_no_packs_exist(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          r:
+            extends: acme.session_hygiene
+        tasks:
+          - id: t1
+            rubrics: [r]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("t1"), {})
+
+    assert "scored by the rubric 'r', which extends 'acme.session_hygiene', which no pack under `extends` provides (no pack has a rubric)" in str(caught.value)
+
+
+def test_pack_rubrics_for_iterable_and_visited_cycles():
+    from mcph.eval import Task
+    suite = Suite(
+        rubrics={
+            "r1": Rubric(extends="acme.tone"),
+        },
+        tasks=[Task(id="t1", rubrics=["r1"]), Task(id="t2", rubrics=["r1"])],
+    )
+    # Generator
+    assert suite.pack_rubrics_for((t for t in suite.tasks)) == ["acme.tone"]
+
+
+def test_resolve_rubric_runtime_edge_cases():
+    from mcph.eval.suite import _unknown_rubric
+    msg = _unknown_rubric("t1", "missing", [], extending_rubric="derived")
+    assert "and the file defines no rubrics" in msg
+
+    suite = Suite.model_construct(
+        rubrics={
+            "broken": Rubric(extends="missing"),
+            "loop": Rubric(extends="loop"),
+            "r1": Rubric(extends="r2"),
+            "r2": Rubric(extends="r1"),
+        },
+    )
+    with pytest.raises(EvalError, match="which the file does not define"):
+        suite._resolve_rubric("t1", "broken", {})
+
+    with pytest.raises(EvalError, match="which the file does not define"):
+        suite._resolve_rubric("t1", "not_in_rubrics_at_all", {})
+
+    with pytest.raises(EvalError, match="has circular rubric extends in 'loop'"):
+        suite._resolve_rubric("t1", "loop", {}, resolving={"loop"})
+
+    # pack_rubrics_for cycle detection
+    from mcph.eval import Task
+    assert suite.pack_rubrics_for((Task(id="t1", rubrics=["r1"]),)) == []
+
+
+def test_rubric_criteria_structure_non_dict_item():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        Rubric.model_validate({"criteria": ["not-a-dict"]})
+
+
+
+
+
