@@ -307,6 +307,83 @@ def test_a_dataclass_in_a_rule_file_works(write_pack, context):
     assert asyncio.run(run_rule(rule, context("a", "b"))).findings[0].message == "too many"
 
 
+# --- eval checks in packs -----------------------------------------------------------------------------------------------------
+
+
+def eval_check_file(*ids: str) -> str:
+    """The source of a check file that defines one check per id."""
+    parts = ["from mcph.eval.checks import CheckResult, eval_check\n"]
+    for check_id in ids:
+        function = check_id.replace(".", "_").replace("-", "_")
+        parts.append(
+            f'\n@eval_check(id="{check_id}", description="Check {check_id}.")\n'
+            f"def {function}(trace):\n    return CheckResult(passed=True)\n"
+        )
+    return "".join(parts)
+
+
+def test_eval_check_decorator_validation():
+    from mcph.eval.checks import eval_check
+
+    @eval_check(id="acme.valid_check", description="Valid description")
+    def my_check(trace):
+        return True
+
+    assert my_check.__mcph_eval_check__.id == "acme.valid_check"
+    assert my_check.__mcph_eval_check__.description == "Valid description"
+
+    with pytest.raises(ValueError, match="must look like 'namespace.name'"):
+        eval_check(id="invalid_id_no_dot")
+
+    with pytest.raises(ValueError, match="already an eval check"):
+        eval_check(id="acme.another")(my_check)
+
+
+def test_pack_with_eval_checks(write_pack):
+    pack = load(
+        write_pack(
+            checks={
+                "checks/security.py": eval_check_file("acme.no_unredacted_keys"),
+                "checks/extra.py": eval_check_file("acme.extra_check"),
+            }
+        )
+    )
+
+    assert [c.id for c in pack.checks] == ["acme.no_unredacted_keys", "acme.extra_check"]
+    assert pack.rules == ()
+
+
+def test_pack_with_missing_check_file(write_pack):
+    with pytest.raises(PackError, match="checks/missing.py, listed under checks in mcph-pack.yaml, does not exist"):
+        load(write_pack(checks={"checks/missing.py": None}))
+
+
+def test_pack_with_check_file_defining_no_check(write_pack):
+    with pytest.raises(PackError, match="checks/empty.py defines no check"):
+        load(write_pack(checks={"checks/empty.py": "# empty\n"}))
+
+
+def test_same_check_id_in_two_files_of_a_pack(write_pack):
+    with pytest.raises(PackError, match="the check id 'acme.thing' is defined in checks/a.py and in checks/b.py"):
+        load(
+            write_pack(
+                checks={
+                    "checks/a.py": eval_check_file("acme.thing"),
+                    "checks/b.py": eval_check_file("acme.thing"),
+                }
+            )
+        )
+
+
+def test_two_packs_defining_same_check_id(write_pack, tmp_path):
+    first = write_pack("one", name="one", checks={"checks/a.py": eval_check_file("one.check")})
+    second = write_pack("two", name="two", checks={"checks/a.py": eval_check_file("one.check")})
+
+    with pytest.raises(PackError, match="the check 'one.check' is defined by two packs"):
+        load_registry(["./one", "./two"], tmp_path)
+
+
+
 def test_a_pack_with_declarative_yaml_rules(write_pack, context):
     yaml_rules = """
     rules:

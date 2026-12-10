@@ -29,6 +29,13 @@
       },
       "title": "Rubrics",
       "type": "array"
+    },
+    "checks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Checks",
+      "type": "array"
     }
   },
   "required": [

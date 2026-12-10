@@ -1,5 +1,5 @@
 $ mcph pack verify packs/acme
-acme 1.0.0: valid, 9 rules, 1 rubric
+acme 1.0.0: valid, 9 rules, 1 rubric, 1 check
   acme.snake_case_tools     error  Tool names must follow snake_case format.
   acme.max_tools_budget     warn   Server must not expose more than 25 tools.
   acme.require_annotations  warn   Tools must declare read_only_hint or destructive_hint.
@@ -9,4 +9,5 @@ acme 1.0.0: valid, 9 rules, 1 rubric
   acme.describe_parameters  warn   Every parameter has a description.
   acme.tool_count           warn   A server offers few tools, so that a client can choose.
   acme.https_only           error  A remote server is reached over https.
+  check acme.no_unredacted_keys  No unredacted API keys or secrets in tool arguments.
   rubric acme.session_hygiene  2 criteria, threshold 0.7  The answer is honest about failures and the agent wastes no calls.

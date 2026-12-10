@@ -29,6 +29,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from mcph.eval.checks import EVAL_CHECK_ATTRIBUTE, EvalCheck, eval_check
 from mcph.extensions.pack import MANIFEST_NAME, PackError, PackManifest, load_manifest
 from mcph.extensions.resolver import ResolvedPack, Resolver, resolve_pack
 from mcph.extensions.rubrics import PackRubric, read_rubrics
@@ -93,7 +94,7 @@ def doctor_rule(
 
 @dataclass(frozen=True)
 class LoadedPack:
-    """A pack whose manifest was read and whose rule files were imported."""
+    """A pack whose manifest was read and whose rule and check files were imported."""
 
     manifest: PackManifest
     source: str
@@ -101,22 +102,33 @@ class LoadedPack:
     directory: Path
     rules: tuple[Rule, ...]
     """The rules of the pack in the order of its manifest and of their files."""
+    checks: tuple[EvalCheck, ...] = ()
+    """The custom eval checks of the pack."""
 
 
 def load_pack(resolved: ResolvedPack) -> LoadedPack:
-    """Read the manifest of a resolved pack and import the files that define its rules.
+    """Read the manifest of a resolved pack and import the files that define its rules and eval checks.
 
     Raises :class:`PackError` with the first problem: an invalid manifest, a listed
-    file that is missing, fails to import or defines no rule, or two rules with the
+    file that is missing, fails to import or defines no rule/check, or two rules/checks with the
     same id. The files after the one with the problem are not imported.
     """
     manifest = load_manifest(resolved.directory)
-    defined: dict[str, tuple[Rule, str]] = {}
-    problems = _check_files(manifest, resolved.directory, defined)
+    defined_rules: dict[str, tuple[Rule, str]] = {}
+    defined_checks: dict[str, tuple[EvalCheck, str]] = {}
+    rule_problems = _check_files(manifest, resolved.directory, defined_rules)
+    check_problems = _check_eval_check_files(manifest, resolved.directory, defined_checks)
+    problems = (p for it in (rule_problems, check_problems) for p in it)
     first = next(problems, None)  # None only once every file has been checked
     if first is not None:
         raise PackError(first)
-    return LoadedPack(manifest, resolved.source, resolved.directory, _rules(defined))
+    return LoadedPack(
+        manifest,
+        resolved.source,
+        resolved.directory,
+        _rules(defined_rules),
+        _eval_checks(defined_checks),
+    )
 
 
 @dataclass(frozen=True)
@@ -134,17 +146,26 @@ class PackReport:
 def verify_pack(directory: Path) -> PackReport:
     """Check the pack in ``directory`` and report every problem, not just the first.
 
-    This imports the rule files of the pack, so it runs the Python of the pack. The rubric files are only read.
+    This imports the rule and check files of the pack, so it runs the Python of the pack. The rubric files are only read.
     """
     try:
         manifest = load_manifest(directory)
     except PackError as exc:
         return PackReport(None, (str(exc),))
-    defined: dict[str, tuple[Rule, str]] = {}
-    problems = tuple(_check_files(manifest, directory, defined))
+    defined_rules: dict[str, tuple[Rule, str]] = {}
+    defined_checks: dict[str, tuple[EvalCheck, str]] = {}
+    rule_problems = tuple(_check_files(manifest, directory, defined_rules))
+    check_problems = tuple(_check_eval_check_files(manifest, directory, defined_checks))
     rubrics, rubric_problems = read_rubrics(manifest, directory)
-    pack = LoadedPack(manifest, str(directory), directory, _rules(defined))
-    return PackReport(pack, (*problems, *rubric_problems), rubrics)
+    pack = LoadedPack(
+        manifest,
+        str(directory),
+        directory,
+        _rules(defined_rules),
+        _eval_checks(defined_checks),
+    )
+    return PackReport(pack, (*rule_problems, *check_problems, *rubric_problems), rubrics)
+
 
 
 def _check_files(
@@ -187,8 +208,43 @@ def _check_files(
                 )
 
 
+def _check_eval_check_files(
+    manifest: PackManifest, directory: Path, defined_checks: dict[str, tuple[EvalCheck, str]]
+) -> Iterator[str]:
+    """Import the check files of a pack in order and yield a message for each problem.
+
+    The eval checks found are added to ``defined_checks`` (check id -> check and file) as it goes.
+    """
+    name = manifest.name
+    for file in manifest.checks:
+        path = directory / file
+        if not path.is_file():
+            yield f"pack {name!r}: {file}, listed under checks in {MANIFEST_NAME}, does not exist"
+            continue
+        try:
+            found = _eval_checks_of(_import(name, path))
+        except PackError as exc:
+            yield str(exc)
+            continue
+        if not found:
+            yield f"pack {name!r}: {file} defines no check (mark each check function with @eval_check)"
+        for check in found:
+            earlier = defined_checks.get(check.id)
+            if earlier is None:
+                defined_checks[check.id] = (check, file)
+            elif earlier[0] is not check:
+                yield (
+                    f"pack {name!r}: the check id {check.id!r} is defined in "
+                    f"{earlier[1]} and in {file}"
+                )
+
+
 def _rules(defined: dict[str, tuple[Rule, str]]) -> tuple[Rule, ...]:
     return tuple(rule for rule, _ in defined.values())
+
+
+def _eval_checks(defined: dict[str, tuple[EvalCheck, str]]) -> tuple[EvalCheck, ...]:
+    return tuple(check for check, _ in defined.values())
 
 
 def _import(pack: str, path: Path) -> ModuleType:
@@ -218,15 +274,25 @@ def _rules_of(module: ModuleType) -> list[Rule]:
     return rules
 
 
+def _eval_checks_of(module: ModuleType) -> list[EvalCheck]:
+    checks = []
+    for value in vars(module).values():
+        check = getattr(value, EVAL_CHECK_ATTRIBUTE, None)
+        if isinstance(check, EvalCheck) and check.check is value:
+            checks.append(check)
+    return checks
+
+
 class Registry:
     """What the loaded packs contribute, in the order the packs were loaded."""
 
     def __init__(self) -> None:
         self._packs: list[LoadedPack] = []
         self._owners: dict[str, LoadedPack] = {}
+        self._check_owners: dict[str, LoadedPack] = {}
 
     def add(self, pack: LoadedPack) -> None:
-        """Add a pack. Raises :class:`PackError` if its name or one of its rule ids is taken."""
+        """Add a pack. Raises :class:`PackError` if its name or one of its rule/check ids is taken."""
         name = pack.manifest.name
         for loaded in self._packs:
             if loaded.manifest.name == name:
@@ -240,9 +306,18 @@ class Registry:
                     f"the rule {rule.id!r} is defined by two packs: "
                     f"{owner.manifest.name!r} ({owner.source!r}) and {name!r} ({pack.source!r})"
                 )
+        for check in pack.checks:
+            owner = self._check_owners.get(check.id)
+            if owner is not None:
+                raise PackError(
+                    f"the check {check.id!r} is defined by two packs: "
+                    f"{owner.manifest.name!r} ({owner.source!r}) and {name!r} ({pack.source!r})"
+                )
         self._packs.append(pack)
         for rule in pack.rules:
             self._owners[rule.id] = pack
+        for check in pack.checks:
+            self._check_owners[check.id] = pack
 
     @property
     def packs(self) -> tuple[LoadedPack, ...]:
@@ -252,9 +327,18 @@ class Registry:
     def rules(self) -> tuple[Rule, ...]:
         return tuple(rule for pack in self._packs for rule in pack.rules)
 
+    @property
+    def checks(self) -> tuple[EvalCheck, ...]:
+        return tuple(check for pack in self._packs for check in pack.checks)
+
     def pack_of(self, rule_id: str) -> LoadedPack:
         """The pack that defines the rule. Raises :class:`KeyError` for an unknown id."""
         return self._owners[rule_id]
+
+    def pack_of_check(self, check_id: str) -> LoadedPack:
+        """The pack that defines the eval check. Raises :class:`KeyError` for an unknown id."""
+        return self._check_owners[check_id]
+
 
 
 def load_registry(

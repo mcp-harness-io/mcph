@@ -204,3 +204,46 @@ def test_a_rubric_file_must_not_be_listed_twice_even_spelled_differently(pack):
 
     assert "  rubrics: './rubrics/a.yaml' is listed twice" in message
 
+
+# --- the eval check files -----------------------------------------------------------------------------------------------------
+
+
+def test_a_manifest_lists_the_eval_check_files_of_the_pack(pack):
+    (pack / "mcph-pack.yaml").write_text(
+        'name: acme\nversion: "1"\nchecks:\n  - checks/security.py\n  - ./checks/pii.py\n'
+    )
+
+    manifest = load_manifest(pack)
+
+    assert manifest.checks == ["checks/security.py", "./checks/pii.py"]
+
+
+def test_a_manifest_without_checks_has_none(pack):
+    (pack / "mcph-pack.yaml").write_text('name: acme\nversion: "1"\n')
+
+    assert load_manifest(pack).checks == []
+
+
+def test_checks_must_be_a_list(pack):
+    message = manifest_error(pack, 'name: acme\nversion: "1"\nchecks: checks/a.py\n')
+
+    assert "  checks: Input should be a valid list" in message
+
+
+@pytest.mark.parametrize(
+    "file", ["/etc/check.py", "../outside.py", "checks/../../outside.py", "checks/a.json", "checks/a.yaml", "checks/a", "checks"]
+)
+def test_a_check_file_must_be_a_py_file_inside_the_pack(pack, file):
+    message = manifest_error(pack, f'name: acme\nversion: "1"\nchecks:\n  - "{file}"\n')
+
+    assert f"  checks: {file!r} must be a relative path to a .py file inside the pack" in message
+
+
+def test_a_check_file_must_not_be_listed_twice_even_spelled_differently(pack):
+    message = manifest_error(
+        pack, 'name: acme\nversion: "1"\nchecks:\n  - checks/a.py\n  - ./checks/a.py\n'
+    )
+
+    assert "  checks: './checks/a.py' is listed twice" in message
+
+

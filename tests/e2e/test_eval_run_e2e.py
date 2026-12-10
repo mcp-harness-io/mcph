@@ -14,6 +14,7 @@ How a suite is run is its entry in ``eval.suites`` of ``mcph.yaml``; the suite f
 import json
 import re
 import sys
+import textwrap
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -755,6 +756,74 @@ def test_a_task_scored_by_a_local_rubric_extending_a_pack_rubric_records_overrid
     assert "hash" in check["rubric"]
     # Verify hash differs from un-extended base rubric hash
     assert check["rubric"]["hash"] != rubric_hash(rubric_of_the_pack(HYGIENE))
+
+
+def test_a_task_with_custom_pack_eval_check_runs_and_passes(project):
+    pack = project.root / "packs" / "acme"
+    (pack / "checks").mkdir(parents=True, exist_ok=True)
+    (pack / "checks" / "security.py").write_text(
+        textwrap.dedent(
+            """
+            from mcph.eval.checks import CheckResult, eval_check
+
+            @eval_check(id="acme.no_secrets", description="No secrets in args.")
+            def no_secrets(trace):
+                for call in trace.tool_calls:
+                    if "sk-" in str(call.arguments):
+                        return CheckResult(passed=False, message=f"Secret leak in {call.name}")
+                return CheckResult(passed=True)
+            """
+        )
+    )
+    (pack / "mcph-pack.yaml").write_text('name: acme\nversion: "1.0.0"\nchecks:\n  - checks/security.py\n')
+    write_suite(project, tasks=[task(checks=[{"expect_tools": ["orders.get_order"]}, "acme.no_secrets"])])
+    project.write_config(
+        project.demo_server("orders"),
+        suites=[entry({"agent": agent("--call", "get_order")})],
+        extends=["./packs/acme"],
+    )
+
+    result, report = report_of(project, SUITE)
+
+    assert result.exit_code == 0, result.output
+    assert "  OK     expect_tools" in result.output
+    assert "  OK     acme.no_secrets" in result.output
+    check_entry = next(c for c in report["results"][0]["checks"] if c["id"] == "acme.no_secrets")
+    assert check_entry["verdict"] == "pass"
+
+
+def test_a_task_with_custom_pack_eval_check_failing(project):
+    pack = project.root / "packs" / "acme"
+    (pack / "checks").mkdir(parents=True, exist_ok=True)
+    (pack / "checks" / "security.py").write_text(
+        textwrap.dedent(
+            """
+            from mcph.eval.checks import CheckResult, eval_check
+
+            @eval_check(id="acme.no_secrets", description="No secrets in args.")
+            def no_secrets(trace):
+                for call in trace.tool_calls:
+                    return CheckResult(passed=False, message="Leaked token")
+                return CheckResult(passed=True)
+            """
+        )
+    )
+    (pack / "mcph-pack.yaml").write_text('name: acme\nversion: "1.0.0"\nchecks:\n  - checks/security.py\n')
+    write_suite(project, tasks=[task(checks=[{"expect_tools": ["orders.get_order"]}, "acme.no_secrets"])])
+    project.write_config(
+        project.demo_server("orders"),
+        suites=[entry({"agent": agent("--call", "get_order")})],
+        extends=["./packs/acme"],
+    )
+
+    result, report = report_of(project, SUITE)
+
+    assert result.exit_code == 1, result.output
+    assert "  FAIL   acme.no_secrets: Leaked token" in result.output
+    check_entry = next(c for c in report["results"][0]["checks"] if c["id"] == "acme.no_secrets")
+    assert check_entry["verdict"] == "fail"
+    assert check_entry["problems"] == ["Leaked token"]
+
 
 
 def test_a_rubric_that_no_pack_provides_stops_the_eval_before_the_agent_is_started(project):

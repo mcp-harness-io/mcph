@@ -76,7 +76,7 @@ Only `reads_before_writes` was asked, and the judge found that the first call wa
 
 ## Rubrics of a pack
 
-A rubric can be shared. A [pack](../extending/authoring.md#a-rubric) has rubrics as well as rules: a YAML file each, with an id made of the name of the pack and of the rubric (`acme.session_hygiene`), which a task names ([Using Packs](../extending/packs.md#rubrics-of-a-pack)). The pack has to be under `extends` in `mcph.yaml`. `mcph eval` reads only the manifest and that file, and **runs no code of the pack**.
+A rubric can be shared. A [pack](../extending/rubrics.md) has rubrics as well as rules: a YAML file each, with an id made of the name of the pack and of the rubric (`acme.session_hygiene`), which a task names ([Using Packs](../extending/packs.md#rubrics-of-a-pack)). The pack has to be under `extends` in `mcph.yaml`. `mcph eval` reads only the manifest and that file, and **runs no code of the pack**.
 
 ### The rubric that ships with `mcph`
 
@@ -86,7 +86,8 @@ A rubric can be shared. A [pack](../extending/authoring.md#a-rubric) has rubrics
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042, and has it shipped?
-    rubrics: [core.mcp_session]
+    checks:
+      - core.mcp_session
 ```
 
 Its threshold is 0.7, and it asks seven questions:

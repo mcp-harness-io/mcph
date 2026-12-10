@@ -94,6 +94,10 @@ nav:
   - Extending:
       - Using Packs: extending/packs.md
       - Authoring Packs: extending/authoring.md
+      - Pack Rules: extending/rules.md
+      - Pack Rubrics: extending/rubrics.md
+      - Pack Eval Checks: extending/checks.md
+
   - Reference:
       - Trace Format: reference/trace-format.md
       - Run Report: reference/run-report.md

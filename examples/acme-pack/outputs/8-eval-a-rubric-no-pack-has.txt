@@ -1,2 +1,2 @@
 $ mcph eval suites/typo.yaml --task cancel-order --trace ../client-test/traces/cancel-order.jsonl --no-judge
-Error: the task 'cancel-order' is scored by the rubric 'acme.session_hygine', which no pack under `extends` provides (the rubrics of the packs are: core.mcp_session, acme.session_hygiene): did you mean 'acme.session_hygiene'? To use the rubric of another pack, add the pack to `extends` in mcph.yaml.
+Error: the task 'cancel-order' asks for the check 'acme.session_hygine', which no pack under `extends` provides (the checks of the packs are: acme.no_unredacted_keys). To use the check of another pack, add the pack to `extends` in mcph.yaml.

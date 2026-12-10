@@ -17,6 +17,8 @@ from mcph.trace.analysis import (
     analyze,
     result_text,
 )
+SessionTrace = Analysis
+
 from mcph.trace.redact import REDACTED, Redactor
 from mcph.trace.schema import (
     SCHEMA_VERSION,
@@ -56,6 +58,7 @@ __all__ = [
     "ServerFacts",
     "SessionEnd",
     "SessionStart",
+    "SessionTrace",
     "TraceError",
     "TraceEvent",
     "TraceWriter",

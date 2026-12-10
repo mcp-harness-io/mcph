@@ -2,7 +2,7 @@ $ mcph -c local.yaml doctor run
 Checking 2 servers from /path/to/examples/acme-pack/local.yaml
 
 orders
-  OK     started in 369 ms (orders-server, MCP 2026-07-28), 3 tools
+  OK     started in 304 ms (orders-server, MCP 2026-07-28), 3 tools
   WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
   ERROR  acme.snake_case_tools: tool 'cancelOrder' does not match pattern '^[a-z0-9_]{1,64}$'
   OK     acme.max_tools_budget

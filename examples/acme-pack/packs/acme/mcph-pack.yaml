@@ -9,3 +9,6 @@ rules:
   - rules/transport.py
 rubrics:
   - rubrics/session_hygiene.yaml
+checks:
+  - checks/security.py
+

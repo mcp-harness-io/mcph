@@ -38,6 +38,8 @@ class PackManifest(BaseModel):
     """The Python or YAML files of the pack that define rules, relative to the pack."""
     rubrics: list[str] = Field(default_factory=list)
     """The YAML files of the pack that each define a rubric (no Python), relative to the pack."""
+    checks: list[str] = Field(default_factory=list)
+    """The Python files of the pack that define eval checks, relative to the pack."""
 
     @field_validator("name")
     @classmethod
@@ -58,6 +60,11 @@ class PackManifest(BaseModel):
     @classmethod
     def _check_rubrics(cls, files: list[str]) -> list[str]:
         return _check_listed(files, "a .yaml or .yml file", (".yaml", ".yml"))
+
+    @field_validator("checks")
+    @classmethod
+    def _check_checks(cls, files: list[str]) -> list[str]:
+        return _check_listed(files, "a .py file", (".py",))
 
 
 def _check_listed(files: list[str], description: str, suffixes: tuple[str, ...]) -> list[str]:

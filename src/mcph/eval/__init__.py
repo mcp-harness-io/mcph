@@ -24,10 +24,12 @@ from mcph.eval.checks import (
     CheckResult,
     CriterionResult,
     CriterionVerdict,
+    EvalCheck,
     JudgeRecord,
     SkipCheck,
     Subject,
     Verdict,
+    eval_check,
     matches,
     run_checks,
 )
@@ -58,10 +60,11 @@ from mcph.eval.judge_totals import JudgeTotal, judge_totals
 from mcph.eval.junit import format_junit
 from mcph.eval.outcome import Outcome, Repetition, RubricScore, outcomes, run_failed
 from mcph.eval.output import default_report_path, write_file
+from mcph.eval.packs import pack_eval_checks, pack_rubrics
 from mcph.eval.record import RunRecord
 from mcph.eval.report import format_prompt_result, format_results
-from mcph.eval.run import TraceResult, check_traces, fail_unscored
 from mcph.eval.rubric import Criterion, Need, ResolvedRubric, Rubric, RubricOrigin, merge_rubric, rubric_hash
+from mcph.eval.run import TraceResult, check_traces, fail_unscored
 from mcph.eval.runner import Runner
 from mcph.eval.score import Judgment, missing_material, score_rubric
 from mcph.eval.suite import (
@@ -94,6 +97,7 @@ __all__ = [
     "CriterionResult",
     "CriterionVerdict",
     "Diff",
+    "EvalCheck",
     "EvalError",
     "ExpectedArgs",
     "Judge",
@@ -129,6 +133,7 @@ __all__ = [
     "build_run_report",
     "check_traces",
     "diff_reports",
+    "eval_check",
     "fail_unscored",
     "format_diff",
     "format_diff_markdown",
@@ -141,6 +146,8 @@ __all__ = [
     "matches",
     "merge_rubric",
     "missing_material",
+    "pack_eval_checks",
+    "pack_rubrics",
     "read_run_report",
     "report_json_schema",
     "report_results",

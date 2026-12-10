@@ -7,7 +7,13 @@ truth, and ``schemas/trace-event.schema.json`` is generated from them.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
+
+if TYPE_CHECKING:
+    from mcph.trace.analysis import Analysis
+
+    SessionTrace = Analysis
+
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_serializer, model_validator
 
@@ -121,3 +127,12 @@ def parse_event(line: str | bytes) -> SessionStart | Message | SessionEnd:
 def event_json_schema() -> dict[str, Any]:
     """The JSON Schema of one event (one line of a trace)."""
     return _ADAPTER.json_schema()
+
+
+def __getattr__(name: str) -> Any:
+    if name == "SessionTrace":
+        from mcph.trace.analysis import Analysis
+
+        return Analysis
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+

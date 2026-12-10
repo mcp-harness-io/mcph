@@ -23,13 +23,16 @@ rubrics:
 tasks:
   - id: where-is-my-order
     prompt: Where is order 1042, and has it shipped?
-    expect_tools: [get_order]
-    forbid_tools: [cancelOrder]
-    max_tool_calls: 4
-    answer: {contains: shipped}
-    rubrics: [order-handling]
+    checks:
+      - expect_tools: [get_order]
+      - forbid_tools: [cancelOrder]
+      - max_tool_calls: 4
+      - answer: {contains: shipped}
+      - order-handling
   - id: cancel-an-order
     prompt: Cancel order 1043 and tell me what happened.
-    expect_tools: [cancelOrder]
-    answer: {contains: cancelled}
-    rubrics: [order-handling]
+    checks:
+      - expect_tools: [cancelOrder]
+      - answer: {contains: cancelled}
+      - order-handling
+
