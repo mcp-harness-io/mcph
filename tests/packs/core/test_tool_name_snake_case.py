@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 
 import mcph.extensions
+from mcph.extensions import resolve_pack
 from mcph.rules import Finding, Severity, run_rule
 
-CORE = Path(mcph.extensions.__file__).parent / "builtin_packs" / "core"
+CORE = resolve_pack("builtin:core", Path.cwd()).directory
 
 
 def import_rule_file(stem: str):

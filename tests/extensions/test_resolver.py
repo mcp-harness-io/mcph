@@ -113,6 +113,14 @@ def test_a_builtin_pack_is_found_in_the_bundled_directory(bundled, base):
     assert resolved == ResolvedPack("builtin:core", bundled / "core")
 
 
+def test_builtin_resolver_resolves_from_mcph_packs(base):
+    resolved = BuiltinResolver().resolve("builtin:core", base)
+    assert resolved is not None
+    assert resolved.source == "builtin:core"
+    assert (resolved.directory / "mcph-pack.yaml").is_file()
+    assert "core" in BuiltinResolver().available()
+
+
 def test_an_unknown_builtin_pack_lists_the_available_ones(bundled, base):
     with pytest.raises(PackError) as excinfo:
         BuiltinResolver(bundled).resolve("builtin:nope", base)
