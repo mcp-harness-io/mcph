@@ -45,7 +45,7 @@
 | src/mcph/extensions/\_\_init\_\_.py          |        7 |        0 |    100% |           |
 | src/mcph/extensions/loading.py               |       39 |        0 |    100% |           |
 | src/mcph/extensions/pack.py                  |       83 |        0 |    100% |           |
-| src/mcph/extensions/registry.py              |      142 |        0 |    100% |           |
+| src/mcph/extensions/registry.py              |      150 |        0 |    100% |           |
 | src/mcph/extensions/report.py                |       52 |        0 |    100% |           |
 | src/mcph/extensions/resolver/\_\_init\_\_.py |       23 |        0 |    100% |           |
 | src/mcph/extensions/resolver/base.py         |       10 |        0 |    100% |           |
@@ -74,8 +74,9 @@
 | src/mcph/proxy/stdio.py                      |       73 |        0 |    100% |           |
 | src/mcph/proxy/tap.py                        |       39 |        0 |    100% |           |
 | src/mcph/proxy/upstream.py                   |      155 |        0 |    100% |           |
-| src/mcph/rules/\_\_init\_\_.py               |        3 |        0 |    100% |           |
+| src/mcph/rules/\_\_init\_\_.py               |        4 |        0 |    100% |           |
 | src/mcph/rules/base.py                       |       84 |        0 |    100% |           |
+| src/mcph/rules/declarative.py                |      212 |        8 |     96% |75-76, 96, 152, 227, 244, 325-326 |
 | src/mcph/rules/settings.py                   |       15 |        0 |    100% |           |
 | src/mcph/scaffold.py                         |       68 |        0 |    100% |           |
 | src/mcph/schema.py                           |       26 |        0 |    100% |           |
@@ -89,7 +90,7 @@
 | src/mcph/trace/show.py                       |      110 |        0 |    100% |           |
 | src/mcph/trace/storage.py                    |      197 |        0 |    100% |           |
 | src/mcph/trace/text.py                       |       39 |        0 |    100% |           |
-| **TOTAL**                                    | **9450** |   **61** | **99%** |           |
+| **TOTAL**                                    | **9671** |   **69** | **99%** |           |
 
 
 ## Setup coverage badge
