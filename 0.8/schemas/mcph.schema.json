@@ -1,0 +1,886 @@
+{
+  "$defs": {
+    "AgentConfig": {
+      "additionalProperties": false,
+      "description": "An agent definition that can be used as an eval runner, judge, or in client-test.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "codex",
+                "openai",
+                "anthropic",
+                "ollama"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preset"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "batch": {
+          "default": false,
+          "title": "Batch",
+          "type": "boolean"
+        },
+        "timeout": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout",
+          "type": "number"
+        },
+        "max_turns": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "max_budget_usd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Budget Usd"
+        },
+        "samples": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Samples",
+          "type": "integer"
+        },
+        "concurrency": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "max_result_chars": {
+          "default": 2000,
+          "minimum": 1,
+          "title": "Max Result Chars",
+          "type": "integer"
+        }
+      },
+      "title": "AgentConfig",
+      "type": "object"
+    },
+    "BearerAuthConfig": {
+      "additionalProperties": false,
+      "description": "Send a bearer token that mcph takes from environment variables.\n\nThe token itself never goes into ``mcph.yaml``: ``token`` is a reference such as\n``${DOCS_TOKEN}``, written like the references in ``env`` values.",
+      "properties": {
+        "type": {
+          "const": "bearer",
+          "title": "Type",
+          "type": "string"
+        },
+        "token": {
+          "title": "Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "token"
+      ],
+      "title": "BearerAuthConfig",
+      "type": "object"
+    },
+    "CellSpec": {
+      "additionalProperties": false,
+      "description": "Some of what makes a cell: an entry of ``exclude`` or ``include``.",
+      "properties": {
+        "runner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runner"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "title": "CellSpec",
+      "type": "object"
+    },
+    "ClientCredentialsAuthConfig": {
+      "additionalProperties": false,
+      "description": "Sign in headlessly with OAuth 2.1 client_credentials grant.",
+      "properties": {
+        "type": {
+          "const": "client_credentials",
+          "default": "client_credentials",
+          "title": "Type",
+          "type": "string"
+        },
+        "client_id": {
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_secret": {
+          "title": "Client Secret",
+          "type": "string"
+        },
+        "token_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Endpoint"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "ignore_issuer_trailing_slash": {
+          "default": false,
+          "title": "Ignore Issuer Trailing Slash",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_secret"
+      ],
+      "title": "ClientCredentialsAuthConfig",
+      "type": "object"
+    },
+    "DoctorConfig": {
+      "additionalProperties": false,
+      "description": "Settings of ``mcph doctor``.",
+      "properties": {
+        "rules": {
+          "additionalProperties": {
+            "enum": [
+              "error",
+              "warn",
+              "off"
+            ],
+            "type": "string"
+          },
+          "title": "Rules",
+          "type": "object"
+        }
+      },
+      "title": "DoctorConfig",
+      "type": "object"
+    },
+    "EvalConfig": {
+      "additionalProperties": false,
+      "description": "The ``eval:`` section of ``mcph.yaml``. Without it, or with no ``suites``, there is nothing to run.",
+      "properties": {
+        "suites": {
+          "items": {
+            "$ref": "#/$defs/SuiteConfig"
+          },
+          "title": "Suites",
+          "type": "array"
+        },
+        "judges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Judge"
+          },
+          "title": "Judges",
+          "type": "object"
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judge"
+        }
+      },
+      "title": "EvalConfig",
+      "type": "object"
+    },
+    "HttpServerConfig": {
+      "additionalProperties": false,
+      "description": "A server that speaks Streamable HTTP: an external server, or a local server that\nmcph starts as a subprocess and stops when finished.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "primary": {
+          "default": false,
+          "title": "Primary",
+          "type": "boolean"
+        },
+        "env_file": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Env File",
+          "type": "array"
+        },
+        "transport": {
+          "const": "http",
+          "title": "Transport",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "auth": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "bearer": "#/$defs/BearerAuthConfig",
+                  "client_credentials": "#/$defs/ClientCredentialsAuthConfig",
+                  "oauth": "#/$defs/OAuthAuthConfig"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/BearerAuthConfig"
+                },
+                {
+                  "$ref": "#/$defs/OAuthAuthConfig"
+                },
+                {
+                  "$ref": "#/$defs/ClientCredentialsAuthConfig"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auth"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Args",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "transport",
+        "url"
+      ],
+      "title": "HttpServerConfig",
+      "type": "object"
+    },
+    "Judge": {
+      "additionalProperties": false,
+      "description": "How a rubric is judged: a preset, or a command.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "codex",
+                "openai",
+                "anthropic",
+                "ollama"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preset"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "api_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "batch": {
+          "default": false,
+          "title": "Batch",
+          "type": "boolean"
+        },
+        "timeout": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout",
+          "type": "number"
+        },
+        "samples": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Samples",
+          "type": "integer"
+        },
+        "concurrency": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "max_budget_usd": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Max Budget Usd",
+          "type": "number"
+        },
+        "max_result_chars": {
+          "default": 2000,
+          "minimum": 1,
+          "title": "Max Result Chars",
+          "type": "integer"
+        }
+      },
+      "title": "Judge",
+      "type": "object"
+    },
+    "Matrix": {
+      "additionalProperties": false,
+      "description": "The axes: every task is run for each combination, except what ``exclude`` leaves out.",
+      "properties": {
+        "runner": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Runner",
+          "type": "array"
+        },
+        "model": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Model",
+          "type": "array"
+        },
+        "target": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "type": "string"
+          },
+          "title": "Target",
+          "type": "array"
+        },
+        "exclude": {
+          "items": {
+            "$ref": "#/$defs/CellSpec"
+          },
+          "title": "Exclude",
+          "type": "array"
+        },
+        "include": {
+          "items": {
+            "$ref": "#/$defs/CellSpec"
+          },
+          "title": "Include",
+          "type": "array"
+        }
+      },
+      "title": "Matrix",
+      "type": "object"
+    },
+    "OAuthAuthConfig": {
+      "additionalProperties": false,
+      "description": "Sign in through the browser with ``mcph server auth login`` or headlessly with client credentials.",
+      "properties": {
+        "type": {
+          "const": "oauth",
+          "default": "oauth",
+          "title": "Type",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Id"
+        },
+        "client_secret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Secret"
+        },
+        "token_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Endpoint"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "ignore_issuer_trailing_slash": {
+          "default": false,
+          "title": "Ignore Issuer Trailing Slash",
+          "type": "boolean"
+        }
+      },
+      "title": "OAuthAuthConfig",
+      "type": "object"
+    },
+    "Runner": {
+      "additionalProperties": false,
+      "description": "How an agent is run: a preset, or a command.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "codex"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preset"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "timeout": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout",
+          "type": "number"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "max_turns": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "max_budget_usd": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Max Budget Usd",
+          "type": "number"
+        }
+      },
+      "title": "Runner",
+      "type": "object"
+    },
+    "StdioServerConfig": {
+      "additionalProperties": false,
+      "description": "A server that mcph starts as a subprocess and talks to over stdio.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "primary": {
+          "default": false,
+          "title": "Primary",
+          "type": "boolean"
+        },
+        "env_file": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Env File",
+          "type": "array"
+        },
+        "transport": {
+          "const": "stdio",
+          "title": "Transport",
+          "type": "string"
+        },
+        "command": {
+          "minLength": 1,
+          "title": "Command",
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Args",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "transport",
+        "command"
+      ],
+      "title": "StdioServerConfig",
+      "type": "object"
+    },
+    "SuiteConfig": {
+      "additionalProperties": false,
+      "description": "One suite of ``eval: suites:``: its file, and how it is run.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "runners": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Runner"
+          },
+          "title": "Runners",
+          "type": "object"
+        },
+        "runner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runner"
+        },
+        "matrix": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Matrix"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "repeat": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Repeat",
+          "type": "integer"
+        },
+        "pass_rate": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Pass Rate",
+          "type": "number"
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judge"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "title": "SuiteConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The contents of ``mcph.yaml``.",
+  "properties": {
+    "version": {
+      "const": "1",
+      "default": "1",
+      "title": "Version",
+      "type": "string"
+    },
+    "servers": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "http": "#/$defs/HttpServerConfig",
+            "stdio": "#/$defs/StdioServerConfig"
+          },
+          "propertyName": "transport"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/StdioServerConfig"
+          },
+          {
+            "$ref": "#/$defs/HttpServerConfig"
+          }
+        ]
+      },
+      "minItems": 1,
+      "title": "Servers",
+      "type": "array"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentConfig"
+      },
+      "title": "Agents",
+      "type": "object"
+    },
+    "extends": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Extends",
+      "type": "array"
+    },
+    "doctor": {
+      "$ref": "#/$defs/DoctorConfig"
+    },
+    "eval": {
+      "$ref": "#/$defs/EvalConfig"
+    }
+  },
+  "required": [
+    "servers"
+  ],
+  "title": "Config",
+  "type": "object"
+}

@@ -1,0 +1,2393 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Check MCP servers, watch a real client use them, and measure whether an agent succeeds">
+      
+      
+      
+        <link rel="canonical" href="https://mcp-harness-io.github.io/mcph/0.8/checks/auth/">
+      
+      
+        <link rel="prev" href="../rules/">
+      
+      
+        <link rel="next" href="../../proxy/proxy/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Authentication & OAuth - mcph</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#authentication-oauth" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="mcph" class="md-header__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            mcph
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Authentication & OAuth
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../.." class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../doctor/" class="md-tabs__link">
+          
+  
+  
+  Server Checks
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../proxy/proxy/" class="md-tabs__link">
+          
+  
+  
+  Proxy & Gateway
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../agents/configuring/" class="md-tabs__link">
+          
+  
+  
+  Agents
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../evals/running/" class="md-tabs__link">
+          
+  
+  
+  Evals
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../extending/packs/" class="md-tabs__link">
+          
+  
+  
+  Extending
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/trace-format/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="mcph" class="md-nav__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    mcph
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environment & Secrets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Checks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server Checks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doctor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Doctor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & OAuth
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & OAuth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#oauth-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OAuth checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#signing-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signing in
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Signing in">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#access-and-refresh-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Access and refresh tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#token-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Token storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scopes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scopes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#machine-to-machine-m2m-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Machine-to-Machine (M2M) &amp; CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#issuer-mismatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Issuer mismatch
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Proxy & Gateway
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Proxy & Gateway
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/proxy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Relays
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication Through the Proxy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/traces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inspecting Traces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/configuring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuring Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/client-test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interactive Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Sandbox & Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evals
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Evals
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Evals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Suite Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/repeats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeats & Matrix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/runners/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Eval Runners
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/rubrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rubrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/judges/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Judges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/report-print/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Printing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/report-diff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Extending
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/packs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/authoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authoring Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pack Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/rubrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pack Rubrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pack Eval Checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/trace-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/run-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/mcp-harness-io/mcph/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#oauth-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OAuth checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#signing-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signing in
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Signing in">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#access-and-refresh-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Access and refresh tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#token-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Token storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scopes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scopes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#machine-to-machine-m2m-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Machine-to-Machine (M2M) &amp; CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#issuer-mismatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Issuer mismatch
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="authentication-oauth">Authentication &amp; OAuth<a class="headerlink" href="#authentication-oauth" title="Permanent link">&para;</a></h1>
+<p>A server that needs authentication refuses a client that has no token. This page explains what <code>mcph doctor run</code> says when that happens, how it checks the OAuth setup a server announces, and how to sign in to a server that uses OAuth. The rules and the exit codes of <code>doctor</code> are on <a href="../doctor/">Running Doctor</a>.</p>
+<h2 id="refusals">Refusals<a class="headerlink" href="#refusals" title="Permanent link">&para;</a></h2>
+<p>When an <code>http</code> server answers <code>401</code> (or <code>403</code>, for a token that lacks a scope), <code>doctor</code> says why instead of a generic error. The first line says what happened, and the lines under it say what the server announced about its authentication:</p>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>challenge:</code></td>
+<td>The <code>WWW-Authenticate</code> header of the refusal.</td>
+</tr>
+<tr>
+<td><code>error:</code>, <code>server says:</code></td>
+<td>The error code and the explanation the server gave, when it gave them.</td>
+</tr>
+<tr>
+<td><code>scope the server asks for:</code></td>
+<td>The scope the server says the token needs.</td>
+</tr>
+<tr>
+<td><code>metadata:</code></td>
+<td>The URL of the server's protected resource metadata (<a href="https://www.rfc-editor.org/rfc/rfc9728">RFC 9728</a>).</td>
+</tr>
+<tr>
+<td><code>authorization server:</code></td>
+<td>The authorization server the resource announces.</td>
+</tr>
+<tr>
+<td><code>scopes:</code></td>
+<td>The scopes the resource says it supports.</td>
+</tr>
+</tbody>
+</table>
+<p>What the first line says depends on how the server is set up in <code>mcph.yaml</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>auth</code> of the server</th>
+<th>The first line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>none</td>
+<td><code>authentication required: the server answered 401 (add `auth` to this server in mcph.yaml)</code></td>
+</tr>
+<tr>
+<td><code>bearer</code>, the token is rejected</td>
+<td><code>the server rejected the token in $DOCS_TOKEN (HTTP 401)</code></td>
+</tr>
+<tr>
+<td><code>bearer</code>, the token lacks a scope</td>
+<td><code>the token in $DOCS_TOKEN lacks a scope the server requires</code></td>
+</tr>
+<tr>
+<td><code>oauth</code>, not logged in</td>
+<td><code>not logged in (run `mcph server auth login docs`)</code></td>
+</tr>
+<tr>
+<td><code>oauth</code>, the token expired and cannot be renewed</td>
+<td><code>the stored token expired 3 min ago (run `mcph server auth login docs`)</code></td>
+</tr>
+<tr>
+<td><code>oauth</code>, the server rejects the stored token</td>
+<td><code>the server rejected the stored token (HTTP 401); run `mcph server auth login docs` again</code></td>
+</tr>
+<tr>
+<td><code>oauth</code>, the token lacks a scope</td>
+<td><code>the stored token lacks a scope the server requires (add it to `scopes`, then run `mcph server auth login docs` again)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The <code>bearer</code> cases with their output are on <a href="../../getting-started/configuration/#bearer-token">Configuration &amp; Auth</a>. The scope cases are the ones with no live example here: a server has to answer <code>403</code> with <code>insufficient_scope</code>, and the messages above are those of the code, which its tests check. (With the MCP SDK that <code>mcph</code> uses, <code>scopes</code> does not change what a sign-in asks for: see <a href="#scopes">below</a>.)</p>
+<p>A server that sends the details looks like this (this is the test server of the <code>mcph</code> repository, <code>tests/e2e/demo_server.py</code>, which requires a scope that the token does not have; the lines about the authorization server are cut):</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span><span class="nv">DOCS_TOKEN</span><span class="o">=</span>e2e-secret-token<span class="w"> </span>mcph<span class="w"> </span>doctor<span class="w"> </span>run
+<span class="go">docs</span>
+<span class="go">  ERROR  the server rejected the token in $DOCS_TOKEN (HTTP 401)</span>
+<span class="go">         error: invalid_token</span>
+<span class="go">         server says: Authentication failed. The provided bearer token is invalid, expired, or no longer recognized by the server. To resolve: clear authentication tokens in your MCP client and reconnect. Your client should automatically re-register and obtain new tokens.</span>
+<span class="go">         scope the server asks for: api.write</span>
+<span class="go">         metadata: http://127.0.0.1:8081/.well-known/oauth-protected-resource/mcp</span>
+<span class="go">         authorization server: http://127.0.0.1:8081/</span>
+<span class="go">         scopes: api.read, api.write</span>
+</code></pre></div>
+<h2 id="oauth-checks">OAuth checks<a class="headerlink" href="#oauth-checks" title="Permanent link">&para;</a></h2>
+<p>A server that needs authentication announces how to get a token: its protected resource metadata names an authorization server, and that server has metadata of its own. A mistake there stops a client from signing in at all, so <code>doctor</code> checks it, before anyone tries. The checks are four rules of the <code>core</code> pack, and you can set each of them like any other rule (see <a href="../rules/">Rules</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Severity</th>
+<th>Looks for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>oauth.metadata</code></td>
+<td>error</td>
+<td>The authorization server's metadata can be found and has an authorization and a token endpoint.</td>
+</tr>
+<tr>
+<td><code>oauth.issuer</code></td>
+<td>error (warning if only a trailing slash differs)</td>
+<td>The metadata's <code>issuer</code> is the authorization server the resource announced.</td>
+</tr>
+<tr>
+<td><code>oauth.pkce</code></td>
+<td>error</td>
+<td>PKCE with <code>S256</code> is advertised.</td>
+</tr>
+<tr>
+<td><code>oauth.registration</code></td>
+<td>warning</td>
+<td>Dynamic client registration is offered.</td>
+</tr>
+</tbody>
+</table>
+<p>They only send unauthenticated requests, and only for a server that needs authentication. For a server that accepted the connection they are listed as <code>SKIP: not needed, the server accepted the connection</code>, as in the outputs on <a href="../doctor/#reading-the-output">Running Doctor</a>.</p>
+<p>This is the <a href="https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server"><code>oauth-server</code></a> example before anyone signed in. The server refused, so the tools could not be listed, but the OAuth setup is fine:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>doctor<span class="w"> </span>run
+<span class="go">Checking 1 server from /path/to/examples/oauth-server/mcph.yaml</span>
+
+<span class="go">docs</span>
+<span class="go">  ERROR  not logged in (run `mcph server auth login docs`)</span>
+<span class="go">         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"</span>
+<span class="go">         authorization server: http://127.0.0.1:8080/</span>
+<span class="go">         scopes: api.read, api.write</span>
+<span class="go">  SKIP   core.tool_name_snake_case: mcph could not connect to the server</span>
+<span class="go">  OK     oauth.metadata</span>
+<span class="go">  OK     oauth.issuer</span>
+<span class="go">  OK     oauth.pkce</span>
+<span class="go">  OK     oauth.registration</span>
+
+<span class="go">1 of 1 server failed.</span>
+</code></pre></div>
+<p>When the setup is wrong, the rule says what and where. Here the authorization server's metadata cannot be found (again the test server, which has no such metadata):</p>
+<div class="highlight"><pre><span></span><code><span class="go">  ERROR  oauth.metadata: cannot find the metadata of the authorization server http://127.0.0.1:8081/ (tried: http://127.0.0.1:8081/.well-known/oauth-authorization-server (404); http://127.0.0.1:8081/.well-known/openid-configuration (404))</span>
+<span class="go">  SKIP   oauth.issuer, oauth.pkce, oauth.registration: the authorization server's metadata was not found</span>
+</code></pre></div>
+<p>The other rules are skipped because they need that metadata.</p>
+<h2 id="signing-in">Signing in<a class="headerlink" href="#signing-in" title="Permanent link">&para;</a></h2>
+<p>A server that uses OAuth has <code>auth: {type: oauth}</code> in <code>mcph.yaml</code> (see <a href="../../getting-started/configuration/#oauth-and-client_credentials">Configuration &amp; Auth</a>), and you sign in once with <code>mcph server auth login</code>. To try it on your machine, use the <code>oauth-server</code> example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying <code>mcph</code> and nothing else:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"mcph[gateway]"</span><span class="w">       </span><span class="c1"># the example uses the server part of FastMCP</span>
+git<span class="w"> </span>clone<span class="w"> </span>https://github.com/mcp-harness-io/mcph
+<span class="nb">cd</span><span class="w"> </span>mcph/examples/oauth-server
+python<span class="w"> </span>server.py<span class="w"> </span><span class="p">&amp;</span><span class="w">                </span><span class="c1"># http://127.0.0.1:8080/mcp</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">MCPH_STATE_DIR</span><span class="o">=</span>/tmp/mcph-state<span class="w">   </span><span class="c1"># keep the example's login apart from your own</span>
+</code></pre></div>
+<details class="example">
+<summary>The example server and its <code>mcph.yaml</code></summary>
+<div class="highlight"><span class="filename">examples/oauth-server/server.py</span><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">uvicorn</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastmcp</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastMCP</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fastmcp.server.auth.providers.in_memory</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryOAuthProvider</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mcp.server.auth.settings</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClientRegistrationOptions</span>
+
+<span class="n">PORT</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PORT"</span><span class="p">,</span> <span class="s2">"8080"</span><span class="p">))</span>
+<span class="n">BASE_URL</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"http://127.0.0.1:</span><span class="si">{</span><span class="n">PORT</span><span class="si">}</span><span class="s2">"</span>
+
+<span class="c1"># A complete OAuth server in memory: it registers clients, signs in (without asking for a</span>
+<span class="c1"># password: it approves at once) and issues tokens. For trying mcph, never for real use.</span>
+<span class="n">auth</span> <span class="o">=</span> <span class="n">InMemoryOAuthProvider</span><span class="p">(</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="n">BASE_URL</span><span class="p">,</span>
+    <span class="n">client_registration_options</span><span class="o">=</span><span class="n">ClientRegistrationOptions</span><span class="p">(</span>
+        <span class="n">enabled</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">valid_scopes</span><span class="o">=</span><span class="p">[</span><span class="s2">"api.read"</span><span class="p">,</span> <span class="s2">"api.write"</span><span class="p">],</span>
+        <span class="n">default_scopes</span><span class="o">=</span><span class="p">[</span><span class="s2">"api.read"</span><span class="p">],</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+<span class="n">mcp</span> <span class="o">=</span> <span class="n">FastMCP</span><span class="p">(</span><span class="s2">"docs-server"</span><span class="p">,</span> <span class="n">auth</span><span class="o">=</span><span class="n">auth</span><span class="p">)</span>
+
+
+<span class="nd">@mcp</span><span class="o">.</span><span class="n">tool</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">search_docs</span><span class="p">(</span><span class="n">query</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Search the documentation."""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"3 results for </span><span class="si">{</span><span class="n">query</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="nd">@mcp</span><span class="o">.</span><span class="n">tool</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_page</span><span class="p">(</span><span class="n">page_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Read one page of the documentation."""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"Page </span><span class="si">{</span><span class="n">page_id</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">IssuerWithoutSlash</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""With ISSUER_WITHOUT_SLASH=1: the metadata of the authorization server says its issuer</span>
+<span class="sd">    without the trailing slash, while the server announces it with one. Real servers do this,</span>
+<span class="sd">    and the standard wants the two to be identical (see `ignore_issuer_trailing_slash`)."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"http"</span> <span class="ow">or</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"/.well-known/oauth-authorization-server"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+
+        <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">rewrite</span><span class="p">(</span><span class="n">message</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">message</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"http.response.start"</span><span class="p">:</span>
+                <span class="n">message</span><span class="p">[</span><span class="s2">"headers"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[(</span><span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">message</span><span class="p">[</span><span class="s2">"headers"</span><span class="p">]</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="sa">b</span><span class="s2">"content-length"</span><span class="p">]</span>
+            <span class="k">elif</span> <span class="n">message</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"http.response.body"</span><span class="p">:</span>
+                <span class="n">metadata</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">message</span><span class="p">[</span><span class="s2">"body"</span><span class="p">])</span>
+                <span class="n">metadata</span><span class="p">[</span><span class="s2">"issuer"</span><span class="p">]</span> <span class="o">=</span> <span class="n">metadata</span><span class="p">[</span><span class="s2">"issuer"</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+                <span class="n">message</span><span class="p">[</span><span class="s2">"body"</span><span class="p">]</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">metadata</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
+            <span class="k">await</span> <span class="n">send</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+
+        <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">rewrite</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">mcp</span><span class="o">.</span><span class="n">http_app</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ISSUER_WITHOUT_SLASH"</span><span class="p">):</span>
+        <span class="n">app</span> <span class="o">=</span> <span class="n">IssuerWithoutSlash</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+    <span class="n">uvicorn</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="s2">"127.0.0.1"</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="n">PORT</span><span class="p">,</span> <span class="n">log_level</span><span class="o">=</span><span class="s2">"warning"</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><span class="filename">examples/oauth-server/mcph.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
+
+<span class="nt">servers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docs</span>
+<span class="w">    </span><span class="nt">transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http</span>
+<span class="w">    </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://127.0.0.1:8080/mcp</span>
+<span class="w">    </span><span class="nt">auth</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oauth</span>
+</code></pre></div>
+</details>
+<p>Then:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>login<span class="w"> </span>docs
+<span class="go">Signing in to docs (http://127.0.0.1:8080/mcp)</span>
+<span class="go">Opening your browser. If it does not open, visit:</span>
+<span class="go">  http://127.0.0.1:8080/authorize?response_type=code&amp;client_id=...&amp;redirect_uri=...&amp;scope=api.read+api.write</span>
+<span class="go">Logged in to docs; the token expires in 60 min.</span>
+<span class="go">mcph renews it with the refresh token that the server issued.</span>
+</code></pre></div>
+<p>(<code>record.sh</code> shortens the URL: its client id, state and code challenge are random. It signs in with <code>approve.sh</code> in place of a browser, which approves at once.) <code>login</code> opens your browser on the server's sign-in page. With a real server you sign in there, and the page sends the browser back to a small web server that <code>mcph</code> runs on your machine for the purpose, which hands over the code. If the browser does not open, the URL is printed to visit by hand. <code>--timeout SECONDS</code> is how long to wait for you (default 300). A server that is unknown, or does not use <code>auth: {type: oauth}</code>, exits with <code>2</code>, and a sign-in that fails exits with <code>1</code>.</p>
+<p>From then on every command uses the token:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>status
+<span class="go">docs  logged in; the token expires in 60 min; refresh token stored</span>
+<span class="gp">$ </span>mcph<span class="w"> </span>doctor<span class="w"> </span>run
+<span class="go">Checking 1 server from /path/to/examples/oauth-server/mcph.yaml</span>
+
+<span class="go">docs</span>
+<span class="go">  OK     connected in 20 ms (docs-server 4.2.6, MCP 2026-07-28), 2 tools</span>
+<span class="go">  OK     core.tool_name_snake_case</span>
+<span class="go">  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection</span>
+
+<span class="go">All servers OK.</span>
+</code></pre></div>
+<p><code>mcph server auth status</code> lists every OAuth server of the file (or the one you name), with when its token expires and whether a refresh token is kept. <code>mcph server auth logout docs</code> deletes the stored token:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span><span class="nb">logout</span><span class="w"> </span>docs
+<span class="go">Logged out of docs.</span>
+<span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span><span class="nb">logout</span><span class="w"> </span>docs
+<span class="go">docs was not logged in.</span>
+<span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>status
+<span class="go">docs  not logged in</span>
+</code></pre></div>
+<h3 id="access-and-refresh-tokens">Access and refresh tokens<a class="headerlink" href="#access-and-refresh-tokens" title="Permanent link">&para;</a></h3>
+<p>An access token usually expires after a few minutes or an hour. When the server issued a <strong>refresh token</strong> too, <code>mcph</code> uses it to get a new access token as soon as the old one has expired, or is about to, so <code>doctor</code> and the other commands keep working without another sign-in for as long as the authorization server accepts the refresh token.</p>
+<p>To see it without waiting an hour, <code>tamper.py</code> of the example changes the expiry of the stored token to three minutes ago (and, in the second case below, deletes the refresh token):</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>status
+<span class="go">docs  logged in; the token expires in 60 min; refresh token stored</span>
+<span class="gp">$ </span>python<span class="w"> </span>tamper.py<span class="w"> </span>expire
+<span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>status
+<span class="go">docs  logged in; the token expired 3 min ago; refresh token stored</span>
+<span class="gp">$ </span>mcph<span class="w"> </span>doctor<span class="w"> </span>run
+<span class="go">Checking 1 server from /path/to/examples/oauth-server/mcph.yaml</span>
+
+<span class="go">docs</span>
+<span class="go">  OK     connected in 3 ms (docs-server 4.2.6, MCP 2026-07-28), 2 tools</span>
+<span class="go">  OK     core.tool_name_snake_case</span>
+<span class="go">  SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed, the server accepted the connection</span>
+
+<span class="go">All servers OK.</span>
+<span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>status
+<span class="go">docs  logged in; the token expires in 60 min; refresh token stored</span>
+</code></pre></div>
+<p><code>doctor</code> renewed the token on its own. When the server issued no refresh token, or the authorization server no longer accepts it (it expired or was revoked), <code>doctor</code> says so and asks you to sign in again:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>python<span class="w"> </span>tamper.py<span class="w"> </span>expire<span class="w"> </span>--no-refresh-token
+<span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>status
+<span class="go">docs  logged in; the token expired 3 min ago; no refresh token</span>
+<span class="gp">$ </span>mcph<span class="w"> </span>doctor<span class="w"> </span>run
+<span class="go">Checking 1 server from /path/to/examples/oauth-server/mcph.yaml</span>
+
+<span class="go">docs</span>
+<span class="go">  ERROR  the stored token expired 3 min ago (run `mcph server auth login docs`)</span>
+<span class="go">         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"</span>
+<span class="go">         authorization server: http://127.0.0.1:8080/</span>
+<span class="go">         scopes: api.read, api.write</span>
+<span class="go">  SKIP   core.tool_name_snake_case: mcph could not connect to the server</span>
+<span class="go">  OK     oauth.metadata</span>
+<span class="go">  OK     oauth.issuer</span>
+<span class="go">  OK     oauth.pkce</span>
+<span class="go">  OK     oauth.registration</span>
+
+<span class="go">1 of 1 server failed.</span>
+</code></pre></div>
+<p><code>login</code> tells you which case you are in right after signing in: either <code>mcph renews it with the refresh token that the server issued.</code>, or <code>The server issued no refresh token, so you will have to log in again then.</code></p>
+<p>Some authorization servers issue a refresh token only to a client that asks for the <code>offline_access</code> scope. The sign-in asks for it when the server's metadata lists it. A login made with a version of <code>mcph</code> before 0.3.0 kept no refresh token: sign in once more to get one.</p>
+<h3 id="token-storage">Token storage<a class="headerlink" href="#token-storage" title="Permanent link">&para;</a></h3>
+<p>In files that only you can read, in the state directory of <code>mcph</code>: <code>~/Library/Application Support/mcph</code> on macOS, <code>~/.local/state/mcph</code> on Linux (the user state directory of <a href="https://pypi.org/project/platformdirs/">platformdirs</a>). Set <code>MCPH_STATE_DIR</code> to put it elsewhere. A server has a folder of its own there, named after the server and a hash of its URL and <code>scopes</code>:</p>
+<div class="highlight"><pre><span></span><code>$MCPH_STATE_DIR/oauth/docs-3fbcc92eecd0/
+</code></pre></div>
+<p>So a changed URL or changed <code>scopes</code> is a new login, and the old one stays where it was until you log out. A refresh token stays valid much longer than an access token, so that directory deserves the care you give your other credentials.</p>
+<h3 id="scopes"><code>scopes</code><a class="headerlink" href="#scopes" title="Permanent link">&para;</a></h3>
+<p><code>scopes</code> is accepted, but with the MCP SDK that <code>mcph</code> uses today it does not change what a sign-in asks for: the SDK takes the scope from what the server announces (its <code>WWW-Authenticate</code> header, then its protected resource metadata, then the authorization server's metadata). With the example, which announces <code>api.read</code> and <code>api.write</code>, the sign-in asked for both whether <code>scopes</code> was left out, <code>[api.read]</code> or <code>[api.write]</code>. Changing <code>scopes</code> does make <code>mcph</code> forget the stored login, as the folder name above says.</p>
+<h3 id="machine-to-machine-m2m-ci">Machine-to-Machine (M2M) &amp; CI<a class="headerlink" href="#machine-to-machine-m2m-ci" title="Permanent link">&para;</a></h3>
+<p>Nobody can sign in through a browser in an automated CI job. For non-interactive machine-to-machine authentication against OAuth 2.1 servers, configure <code>client_id</code> and <code>client_secret</code> (either with <code>type: client_credentials</code> or under <code>type: oauth</code>):</p>
+<div class="highlight"><pre><span></span><code><span class="nt">servers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">billing</span>
+<span class="w">    </span><span class="nt">transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http</span>
+<span class="w">    </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://billing.internal.corp/mcp</span>
+<span class="w">    </span><span class="nt">auth</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">client_credentials</span>
+<span class="w">      </span><span class="nt">client_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${BILLING_CLIENT_ID}</span>
+<span class="w">      </span><span class="nt">client_secret</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${BILLING_CLIENT_SECRET}</span>
+<span class="w">      </span><span class="nt">scopes</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">billing.read</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">billing.write</span><span class="p p-Indicator">]</span>
+<span class="w">      </span><span class="nt">token_endpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://auth.internal.corp/oauth/token</span><span class="w">  </span><span class="c1"># optional override</span>
+</code></pre></div>
+<p><code>mcph</code> acquires access tokens automatically without opening a browser and renews them when expired. With <code>type: oauth</code>, omitting <code>client_secret</code> in local development uses the interactive browser sign-in, while providing <code>client_secret</code> in CI runs the headless <code>client_credentials</code> exchange.</p>
+<p>A static <a href="../../getting-started/configuration/#bearer-token"><code>bearer</code> token</a> from an environment variable is also supported for servers that accept one.</p>
+<h2 id="issuer-mismatch">Issuer mismatch<a class="headerlink" href="#issuer-mismatch" title="Permanent link">&para;</a></h2>
+<p>An authorization server is announced twice: by the resource (in its protected resource metadata), and by itself (the <code>issuer</code> of its own metadata). The standard (<a href="https://www.rfc-editor.org/rfc/rfc8414">RFC 8414</a>) wants the two to be identical. Some servers differ by a trailing slash, <code>https://auth.example.com/</code> against <code>https://auth.example.com</code>, and a strict client refuses to sign in.</p>
+<p>The <code>oauth-server</code> example does it on request: start it with <code>ISSUER_WITHOUT_SLASH=1</code>. <code>doctor</code> sees it before anyone signs in, as a warning that says what to set:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>doctor<span class="w"> </span>run
+<span class="go">Checking 1 server from /path/to/examples/oauth-server/mcph.yaml</span>
+
+<span class="go">docs</span>
+<span class="go">  ERROR  not logged in (run `mcph server auth login docs`)</span>
+<span class="go">         challenge: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"</span>
+<span class="go">         authorization server: http://127.0.0.1:8080/</span>
+<span class="go">         scopes: api.read, api.write</span>
+<span class="go">  SKIP   core.tool_name_snake_case: mcph could not connect to the server</span>
+<span class="go">  OK     oauth.metadata</span>
+<span class="go">  WARN   oauth.issuer: the resource announces its authorization server as http://127.0.0.1:8080/ but that server's metadata says http://127.0.0.1:8080; they differ only by a trailing slash, which strict clients refuse (RFC 8414); set `ignore_issuer_trailing_slash: true` under `auth` to have mcph accept it</span>
+<span class="go">  OK     oauth.pkce</span>
+<span class="go">  OK     oauth.registration</span>
+
+<span class="go">1 of 1 server failed, 1 warning.</span>
+</code></pre></div>
+<p>and the sign-in stops:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>login<span class="w"> </span>docs
+<span class="go">Signing in to docs (http://127.0.0.1:8080/mcp)</span>
+<span class="go">Error: Authorization server metadata issuer mismatch: http://127.0.0.1:8080 != http://127.0.0.1:8080/ (if the two differ only by a trailing slash, set `ignore_issuer_trailing_slash: true` under `auth` to accept that)</span>
+</code></pre></div>
+<p>The right fix is on the server. Until it is fixed, you can have <code>mcph</code> accept the difference, and only that difference:</p>
+<div class="highlight"><span class="filename">examples/oauth-server/slash.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
+
+<span class="nt">servers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docs</span>
+<span class="w">    </span><span class="nt">transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http</span>
+<span class="w">    </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://127.0.0.1:8080/mcp</span>
+<span class="w">    </span><span class="nt">auth</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oauth</span>
+<span class="w">      </span><span class="nt">ignore_issuer_trailing_slash</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span>-c<span class="w"> </span>slash.yaml<span class="w"> </span>server<span class="w"> </span>auth<span class="w"> </span>login<span class="w"> </span>docs
+<span class="go">Signing in to docs (http://127.0.0.1:8080/mcp)</span>
+<span class="go">Opening your browser. If it does not open, visit:</span>
+<span class="go">  http://127.0.0.1:8080/authorize?response_type=code&amp;client_id=...&amp;redirect_uri=...&amp;scope=api.read+api.write</span>
+<span class="go">Logged in to docs; the token expires in 60 min.</span>
+<span class="go">mcph renews it with the refresh token that the server issued.</span>
+</code></pre></div>
+<p>An issuer that differs in any other way is still refused.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.top", "content.code.copy", "content.tabs.link", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
