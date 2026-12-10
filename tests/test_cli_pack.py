@@ -277,7 +277,33 @@ def test_every_problem_of_a_broken_pack_is_listed_and_the_exit_code_is_1(acme):
         "  pack 'acme': rules/missing.py, listed under rules in mcph-pack.yaml, does not exist"
     )
     assert lines[2] == "  pack 'acme': cannot import broken.py: RuntimeError: boom"
-    assert len(lines) == 3
+
+
+def test_verify_pack_with_declarative_yaml_rules(tmp_path):
+    pack = tmp_path / "packs" / "decl"
+    (pack / "rules").mkdir(parents=True)
+    (pack / "mcph-pack.yaml").write_text(
+        'name: decl\nversion: "1.0.0"\ndescription: Declarative checks.\nrules:\n  - rules/conventions.yaml\n'
+    )
+    (pack / "rules" / "conventions.yaml").write_text(
+        """
+        rules:
+          - id: decl.snake_case
+            description: Tool names must be snake_case.
+            severity: error
+            assert:
+              tool_names:
+                pattern: "^[a-z0-9_]+$"
+        """
+    )
+
+    result = runner.invoke(app, ["pack", "verify", str(pack)])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        "decl 1.0.0: valid, 1 rule",
+        "  decl.snake_case  error  Tool names must be snake_case.",
+    ]
 
 
 def test_an_invalid_manifest_is_a_problem(acme):

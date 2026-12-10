@@ -299,6 +299,42 @@ def test_an_author_adds_rubrics_to_a_pack_and_sees_them_verified_and_listed(proj
     ]
 
 
+def test_a_local_pack_with_declarative_yaml_rules(project):
+    pack = project.root / "packs" / "conventions"
+    (pack / "rules").mkdir(parents=True)
+    (pack / "mcph-pack.yaml").write_text(
+        'name: conventions\nversion: "1.0.0"\ndescription: Declarative rules.\nrules:\n  - rules/conventions.yaml\n'
+    )
+    (pack / "rules" / "conventions.yaml").write_text(
+        """
+        rules:
+          - id: conventions.snake_case
+            description: Tools must be snake_case.
+            severity: error
+            assert:
+              tool_names:
+                pattern: "^[a-z0-9_]+$"
+
+          - id: conventions.max_tools
+            description: Tool count limit.
+            severity: warn
+            assert:
+              tool_count:
+                max: 1
+        """
+    )
+    project.write_config(
+        project.demo_server("orders", tools="getOrder,list_items"),
+        extends=["./packs/conventions"],
+    )
+
+    result = project.doctor()
+
+    assert result.exit_code == 1, result.output
+    assert "  ERROR  conventions.snake_case: tool 'getOrder' does not match pattern '^[a-z0-9_]+$'" in result.output
+    assert "  WARN   conventions.max_tools: server exposes 2 tools (maximum 1)" in result.output
+
+
 def test_a_pack_with_rubrics_still_works_for_doctor_which_has_no_use_for_them(project, write_pack):
     add_rubrics(write_pack(), hygiene=HYGIENE)
     project.write_config(project.demo_server("orders", tools="get_order,delete_order"), extends=["./packs/acme"])

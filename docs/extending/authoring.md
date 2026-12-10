@@ -89,6 +89,62 @@ The function may be `async`, which a rule that asks the network needs.
 
 A rule that raises an exception is reported as an error finding, and the other rules still run. A pack file is imported on its own, so it can import `mcph` and the packages that are installed, but **not the other files of the pack**: put what several rules share in a package that you install, or in the file that needs it.
 
+## Declarative YAML rules
+
+For simple conventions and static assertions (naming patterns, maximum tool budgets, required annotations, or schema nesting depth), packs can declare rules directly in YAML files (e.g., `rules/conventions.yaml`) without writing any Python code:
+
+```yaml title="packs/acme/rules/conventions.yaml"
+rules:
+  - id: acme.snake_case_tools
+    description: Tool names must follow snake_case format.
+    severity: error
+    assert:
+      tool_names:
+        pattern: "^[a-z0-9_]{1,64}$"
+
+  - id: acme.max_tools_budget
+    description: Server must not expose more than 25 tools.
+    severity: warn
+    assert:
+      tool_count:
+        max: 25
+
+  - id: acme.require_annotations
+    description: Tools must declare read_only_hint or destructive_hint.
+    severity: warn
+    assert:
+      tool_annotations:
+        require_any: [read_only_hint, destructive_hint]
+
+  - id: acme.max_schema_depth
+    description: Tool input schemas must not exceed 4 nesting levels.
+    severity: warn
+    assert:
+      schema_depth:
+        max: 4
+```
+
+List the `.yaml` file under `rules:` in `mcph-pack.yaml` alongside or in place of Python rule files:
+
+```yaml title="mcph-pack.yaml"
+name: acme
+version: "1.0.0"
+rules:
+  - rules/conventions.yaml
+  - rules/custom_check.py
+```
+
+### Supported assertions
+
+| Assertion | Keys | Description |
+|---|---|---|
+| `tool_names` | `pattern` | Regular expression string that every tool name must match. |
+| `tool_count` | `min`, `max` | Bounds on the total number of tools exposed by the server. |
+| `tool_annotations` | `require_any`, `require_all` | List of annotation hints (e.g., `read_only_hint`, `destructive_hint`, `title`) that tools must declare. |
+| `schema_depth` | `min`, `max` | Bounds on the maximum JSON Schema nesting depth of tool input schemas. |
+
+Declarative rules support the same optional fields as Python rules: `severity` (`warn` or `error`), `transports` (`["stdio", "http"]`), and `needs_connection` (`true` by default).
+
 ## A rubric
 
 What a rubric is, its keys (`criteria`, `threshold`, and `weight`, `required` and `needs` of a criterion) and how it is scored is on [Rubrics](../evals/rubrics.md). A rubric of a pack is the same thing in a file of its own: a YAML file with those keys, and an `id` made like the id of a rule (`namespace.name`):

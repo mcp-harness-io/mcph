@@ -121,6 +121,36 @@ def test_a_local_pack_is_listed_after_the_core_pack_and_can_be_configured(
     assert shown["acme.no_delete"] == "warn (default: error)"
 
 
+def test_declarative_yaml_rules_listed_and_configurable(config_path, tmp_path):
+    pack = tmp_path / "packs" / "conventions"
+    (pack / "rules").mkdir(parents=True)
+    (pack / "mcph-pack.yaml").write_text('name: conventions\nversion: "1.0"\nrules:\n  - rules/rules.yaml\n')
+    (pack / "rules" / "rules.yaml").write_text(
+        """
+        rules:
+          - id: conventions.max_tools
+            description: Max 15 tools allowed.
+            severity: warn
+            assert:
+              tool_count:
+                max: 15
+        """
+    )
+    config_path.write_text(
+        SERVERS
+        + "extends:\n  - ./packs/conventions\n"
+        + "doctor:\n  rules:\n    conventions.max_tools: error\n"
+    )
+
+    result = runner.invoke(app, ["-c", str(config_path), "doctor", "rules"])
+
+    assert result.exit_code == 0, result.output
+    assert groups_shown(result.output) == ["conventions (./packs/conventions)"]
+    shown = settings_shown(result.output)
+    assert shown["conventions.max_tools"] == "error (default: warn)"
+
+
+
 def test_a_config_without_extends_has_no_rule_and_says_how_to_get_some(config_path):
     config_path.write_text(SERVERS)
 

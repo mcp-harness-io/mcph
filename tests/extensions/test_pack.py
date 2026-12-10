@@ -125,10 +125,20 @@ def test_rules_must_be_a_list(pack):
 @pytest.mark.parametrize(
     "file", ["/etc/rules.py", "../outside.py", "rules/../../outside.py", "rules/a.txt", "rules"]
 )
-def test_a_rule_file_must_be_a_python_file_inside_the_pack(pack, file):
+def test_a_rule_file_must_be_a_supported_file_inside_the_pack(pack, file):
     message = manifest_error(pack, f'name: acme\nversion: "1"\nrules:\n  - "{file}"\n')
 
-    assert f"  rules: {file!r} must be a relative path to a .py file inside the pack" in message
+    assert f"  rules: {file!r} must be a relative path to a .py, .yaml or .yml file inside the pack" in message
+
+
+def test_a_rule_file_can_be_yaml_or_yml(pack):
+    (pack / "mcph-pack.yaml").write_text(
+        'name: acme\nversion: "1"\nrules:\n  - rules/conventions.yaml\n  - rules/extra.yml\n'
+    )
+
+    manifest = load_manifest(pack)
+
+    assert manifest.rules == ["rules/conventions.yaml", "rules/extra.yml"]
 
 
 def test_a_rule_file_must_not_be_listed_twice_even_spelled_differently(pack):
@@ -180,10 +190,10 @@ def test_a_rubric_file_must_be_a_yaml_file_inside_the_pack(pack, file):
     assert f"  rubrics: {file!r} must be a relative path to a .yaml or .yml file inside the pack" in message
 
 
-def test_a_rule_file_cannot_be_listed_as_a_rubric_file_and_the_other_way_round(pack):
-    message = manifest_error(pack, 'name: acme\nversion: "1"\nrules:\n  - rules/a.yaml\nrubrics:\n  - rubrics/a.py\n')
+def test_an_unsupported_file_cannot_be_listed_as_a_rule_or_rubric(pack):
+    message = manifest_error(pack, 'name: acme\nversion: "1"\nrules:\n  - rules/a.json\nrubrics:\n  - rubrics/a.py\n')
 
-    assert "  rules: 'rules/a.yaml' must be a relative path to a .py file inside the pack" in message
+    assert "  rules: 'rules/a.json' must be a relative path to a .py, .yaml or .yml file inside the pack" in message
     assert "  rubrics: 'rubrics/a.py' must be a relative path to a .yaml or .yml file inside the pack" in message
 
 
