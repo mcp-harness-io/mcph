@@ -14,7 +14,7 @@ mcph pack verify packs/acme
 |---|---|
 | `mcph.yaml` | Two servers: `orders` (the `stdio` server of [`../orders-server`](../orders-server)) and `partner` (an `http` server that is not there), and the two packs under `extends`. |
 | `local.yaml` | The same, with `partner` on `localhost`, where a rule that skips itself says so. Use it with `mcph -c local.yaml doctor run`. |
-| `packs/acme/` | The pack: its manifest, five rules (`rules/`) and a rubric (`rubrics/`). |
+| `packs/acme/` | The pack: its manifest, nine rules (`rules/`, both Python and declarative YAML) and a rubric (`rubrics/`). |
 | `packs/broken/` | A pack with two mistakes, for `mcph pack verify packs/broken`. |
 | `suites/hygiene.yaml` | A task that names the rubric of the pack. `suites/typo.yaml` names one that does not exist. |
 | `outputs/` | What `mcph` printed, as `record.sh` recorded it. The first line of each is the command. |

@@ -2,8 +2,14 @@ $ mcph -c local.yaml doctor run
 Checking 2 servers from /path/to/examples/acme-pack/local.yaml
 
 orders
-  OK     started in 328 ms (orders-server, MCP 2026-07-28), 3 tools
+  OK     started in 369 ms (orders-server, MCP 2026-07-28), 3 tools
   WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
+  ERROR  acme.snake_case_tools: tool 'cancelOrder' does not match pattern '^[a-z0-9_]{1,64}$'
+  OK     acme.max_tools_budget
+  WARN   acme.require_annotations: tool 'get_order' does not declare any of: read_only_hint, destructive_hint
+  WARN   acme.require_annotations: tool 'list_orders' does not declare any of: read_only_hint, destructive_hint
+  WARN   acme.require_annotations: tool 'cancelOrder' does not declare any of: read_only_hint, destructive_hint
+  OK     acme.max_schema_depth
   OK     acme.no_delete
   WARN   acme.say_read_only: get_order does not say whether it is read-only
   WARN   acme.say_read_only: list_orders does not say whether it is read-only
@@ -14,7 +20,7 @@ orders
   OK     acme.tool_count
 partner
   ERROR  failed while connecting to http://localhost:8099/mcp: Client failed to connect: All connection attempts failed
-  SKIP   core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration, acme.no_delete, acme.say_read_only, acme.describe_parameters, acme.tool_count: mcph could not connect to the server
+  SKIP   core.tool_name_snake_case, oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration, acme.snake_case_tools, acme.max_tools_budget, acme.require_annotations, acme.max_schema_depth, acme.no_delete, acme.say_read_only, acme.describe_parameters, acme.tool_count: mcph could not connect to the server
   SKIP   acme.https_only: a server on this machine needs no https
 
-1 of 2 servers failed, 7 warnings.
+2 of 2 servers failed, 10 warnings.

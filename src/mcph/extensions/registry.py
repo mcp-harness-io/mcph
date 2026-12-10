@@ -32,7 +32,7 @@ from typing import Any
 from mcph.extensions.pack import MANIFEST_NAME, PackError, PackManifest, load_manifest
 from mcph.extensions.resolver import ResolvedPack, Resolver, resolve_pack
 from mcph.extensions.rubrics import PackRubric, read_rubrics
-from mcph.rules import Rule, Severity
+from mcph.rules import Rule, Severity, read_declarative_rules
 
 RULE_ATTRIBUTE = "__mcph_rule__"
 
@@ -160,13 +160,22 @@ def _check_files(
         if not path.is_file():
             yield f"pack {name!r}: {file}, listed under rules in {MANIFEST_NAME}, does not exist"
             continue
-        try:
-            found = _rules_of(_import(name, path))
-        except PackError as exc:
-            yield str(exc)
-            continue
-        if not found:
-            yield f"pack {name!r}: {file} defines no rule (mark each rule function with @doctor_rule)"
+        if path.suffix in (".yaml", ".yml"):
+            try:
+                found = read_declarative_rules(path)
+            except PackError as exc:
+                yield str(exc)
+                continue
+            if not found:
+                yield f"pack {name!r}: {file} defines no rule"
+        else:
+            try:
+                found = _rules_of(_import(name, path))
+            except PackError as exc:
+                yield str(exc)
+                continue
+            if not found:
+                yield f"pack {name!r}: {file} defines no rule (mark each rule function with @doctor_rule)"
         for rule in found:
             earlier = defined.get(rule.id)
             if earlier is None:

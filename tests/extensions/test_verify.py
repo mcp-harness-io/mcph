@@ -2,6 +2,7 @@ import pytest
 from pack_builders import HYGIENE, TONE
 
 from mcph.extensions import PackError, ResolvedPack, load_pack, verify_pack
+from mcph.rules import Severity
 
 
 def rule_source(*ids: str) -> str:
@@ -147,3 +148,46 @@ def test_a_manifest_that_is_not_valid_has_no_rubrics_to_report(write_pack):
     report = verify_pack(write_pack(manifest='name: "Bad Name"\nrubrics:\n  - r.yaml\n'))
 
     assert report.pack is None and report.rubrics == ()
+
+
+# --- declarative YAML rule files --------------------------------------------------------------------------------------------
+
+
+def test_verify_pack_with_declarative_yaml_rules(write_pack):
+    yaml_rules = """
+    rules:
+      - id: acme.snake_case
+        description: Snake case.
+        assert:
+          tool_names:
+            pattern: "^[a-z0-9_]+$"
+      - id: acme.count_budget
+        description: Count bounds.
+        severity: error
+        assert:
+          tool_count:
+            max: 20
+    """
+    report = verify_pack(write_pack(rules={"rules/conventions.yaml": yaml_rules}))
+
+    assert report.problems == ()
+    assert [rule.id for rule in report.pack.rules] == ["acme.snake_case", "acme.count_budget"]
+    assert report.pack.rules[1].severity == Severity.ERROR
+
+
+def test_verify_pack_reports_declarative_yaml_problems(write_pack):
+    directory = write_pack(
+        rules={
+            "rules/broken_syntax.yaml": "rules: [unclosed",
+            "rules/bad_schema.yaml": "rules:\n  - id: bad_id\n    description: test\n    assert: {tool_count: {max: 5}}\n",
+            "rules/empty_rules.yaml": "rules: []\n",
+        }
+    )
+
+    report = verify_pack(directory)
+
+    assert len(report.problems) == 3
+    assert report.problems[0].startswith("invalid YAML in ")
+    assert "rule id 'bad_id' must look like" in report.problems[1]
+    assert "pack 'acme': rules/empty_rules.yaml defines no rule" == report.problems[2]
+

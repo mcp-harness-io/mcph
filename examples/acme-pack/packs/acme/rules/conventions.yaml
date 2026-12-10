@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph-pack.schema.json
+rules:
+  - id: acme.snake_case_tools
+    description: Tool names must follow snake_case format.
+    severity: error
+    assert:
+      tool_names:
+        pattern: "^[a-z0-9_]{1,64}$"
+
+  - id: acme.max_tools_budget
+    description: Server must not expose more than 25 tools.
+    severity: warn
+    assert:
+      tool_count:
+        max: 25
+
+  - id: acme.require_annotations
+    description: Tools must declare read_only_hint or destructive_hint.
+    severity: warn
+    assert:
+      tool_annotations:
+        require_any: [read_only_hint, destructive_hint]
+
+  - id: acme.max_schema_depth
+    description: Tool input schemas must not exceed 4 nesting levels.
+    severity: warn
+    assert:
+      schema_depth:
+        max: 4

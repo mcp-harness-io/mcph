@@ -307,11 +307,12 @@ def test_the_acme_pack_checks_a_server_that_runs_and_one_that_does_not_exist(tmp
     assert result.exit_code == 1, result.output
     assert re.search(r"OK +started in \d+ ms \(orders-server, MCP \S+\), 3 tools", result.output)
     assert "  OK     acme.no_delete\n" in result.output
+    assert "  ERROR  acme.snake_case_tools: tool 'cancelOrder' does not match pattern '^[a-z0-9_]{1,64}$'\n" in result.output
     assert "  WARN   acme.say_read_only: get_order does not say whether it is read-only\n" in result.output
     assert "  WARN   acme.describe_parameters: cancelOrder: parameter 'order_id' has no description\n" in result.output
     assert "  ERROR  acme.https_only: http://partner.invalid/mcp does not use https\n" in result.output
     assert "acme.https_only" not in result.output.split("partner")[0]  # a rule for http servers does not run on orders
-    assert result.output.rstrip().endswith("1 of 2 servers failed, 7 warnings.")
+    assert result.output.rstrip().endswith("2 of 2 servers failed, 10 warnings.")
 
 
 def test_the_acme_pack_skips_the_https_rule_for_a_server_on_this_machine(tmp_path):

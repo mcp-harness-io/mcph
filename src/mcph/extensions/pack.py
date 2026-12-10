@@ -35,7 +35,7 @@ class PackManifest(BaseModel):
     """The version of the pack, as a string (``"1.0.0"``)."""
     description: str = ""
     rules: list[str] = Field(default_factory=list)
-    """The Python files of the pack that define rules, relative to the pack."""
+    """The Python or YAML files of the pack that define rules, relative to the pack."""
     rubrics: list[str] = Field(default_factory=list)
     """The YAML files of the pack that each define a rubric (no Python), relative to the pack."""
 
@@ -52,7 +52,7 @@ class PackManifest(BaseModel):
     @field_validator("rules")
     @classmethod
     def _check_rules(cls, files: list[str]) -> list[str]:
-        return _check_listed(files, "a .py file", (".py",))
+        return _check_listed(files, "a .py, .yaml or .yml file", (".py", ".yaml", ".yml"))
 
     @field_validator("rubrics")
     @classmethod

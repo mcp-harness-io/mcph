@@ -307,6 +307,84 @@ def test_a_dataclass_in_a_rule_file_works(write_pack, context):
     assert asyncio.run(run_rule(rule, context("a", "b"))).findings[0].message == "too many"
 
 
+def test_a_pack_with_declarative_yaml_rules(write_pack, context):
+    yaml_rules = """
+    rules:
+      - id: acme.snake_case
+        description: Tool names must be snake_case.
+        severity: error
+        assert:
+          tool_names:
+            pattern: "^[a-z0-9_]+$"
+      - id: acme.max_tools
+        description: Max 2 tools.
+        severity: warn
+        assert:
+          tool_count:
+            max: 2
+    """
+    pack = load(write_pack(rules={"rules/conventions.yaml": yaml_rules}))
+
+    assert [rule.id for rule in pack.rules] == ["acme.snake_case", "acme.max_tools"]
+    rule_snake, rule_max = pack.rules
+    assert rule_snake.severity == Severity.ERROR
+    assert rule_max.severity == Severity.WARN
+
+    res = asyncio.run(run_rule(rule_snake, context("getOrder", "list_all")))
+    assert len(res.findings) == 1
+    assert res.findings[0].message == "tool 'getOrder' does not match pattern '^[a-z0-9_]+$'"
+
+
+def test_a_pack_with_mixed_python_and_yaml_rules(write_pack):
+    yaml_rules = """
+    rules:
+      - id: acme.yaml_rule
+        description: From YAML.
+        assert:
+          tool_count: {max: 5}
+    """
+    pack = load(
+        write_pack(
+            rules={
+                "rules/py_rule.py": rule_file("acme.py_rule"),
+                "rules/yaml_rule.yaml": yaml_rules,
+            }
+        )
+    )
+
+    assert [rule.id for rule in pack.rules] == ["acme.py_rule", "acme.yaml_rule"]
+
+
+def test_duplicate_rule_id_between_python_and_yaml(write_pack):
+    yaml_rules = """
+    rules:
+      - id: acme.same_id
+        description: From YAML.
+        assert:
+          tool_count: {max: 5}
+    """
+    with pytest.raises(PackError) as excinfo:
+        load(
+            write_pack(
+                rules={
+                    "rules/a.py": rule_file("acme.same_id"),
+                    "rules/b.yaml": yaml_rules,
+                }
+            )
+        )
+
+    assert str(excinfo.value) == (
+        "pack 'acme': the rule id 'acme.same_id' is defined in rules/a.py and in rules/b.yaml"
+    )
+
+
+def test_declarative_yaml_file_defining_no_rules_is_reported(write_pack):
+    with pytest.raises(PackError) as excinfo:
+        load(write_pack(rules={"rules/empty.yaml": "rules: []\n"}))
+
+    assert str(excinfo.value) == "pack 'acme': rules/empty.yaml defines no rule"
+
+
 # --- the registry -----------------------------------------------------------------------------
 
 

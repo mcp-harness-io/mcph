@@ -3,6 +3,7 @@ name: acme
 version: "1.0.0"
 description: Our checks.
 rules:
+  - rules/conventions.yaml
   - rules/no_delete.py
   - rules/documentation.py
   - rules/transport.py

@@ -1,10 +1,11 @@
 # Authoring Packs
 
-A pack is a directory with a manifest. This page writes one: [`examples/acme-pack/packs/acme`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack/packs/acme), which has five rules and a rubric, and shows how to check it. [Using Packs](packs.md) is about naming a pack in `mcph.yaml` and running it. The outputs below are files of [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack), recorded by its `record.sh`.
+A pack is a directory with a manifest. This page writes one: [`examples/acme-pack/packs/acme`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack/packs/acme), which has nine rules and a rubric, and shows how to check it. [Using Packs](packs.md) is about naming a pack in `mcph.yaml` and running it. The outputs below are files of [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack), recorded by its `record.sh`.
 
 ```text
 packs/acme/
   mcph-pack.yaml
+  rules/conventions.yaml
   rules/no_delete.py
   rules/documentation.py
   rules/transport.py
@@ -88,6 +89,36 @@ The function may be `async`, which a rule that asks the network needs.
 ### When a rule goes wrong
 
 A rule that raises an exception is reported as an error finding, and the other rules still run. A pack file is imported on its own, so it can import `mcph` and the packages that are installed, but **not the other files of the pack**: put what several rules share in a package that you install, or in the file that needs it.
+
+## Declarative YAML rules
+
+For simple conventions and static assertions (naming patterns, maximum tool budgets, required annotations, or schema nesting depth), packs can declare rules directly in YAML files (e.g., `rules/conventions.yaml`) without writing any Python code:
+
+```yaml title="examples/acme-pack/packs/acme/rules/conventions.yaml"
+--8<-- "examples/acme-pack/packs/acme/rules/conventions.yaml"
+```
+
+List the `.yaml` file under `rules:` in `mcph-pack.yaml` alongside or in place of Python rule files:
+
+```yaml title="mcph-pack.yaml"
+name: acme
+version: "1.0.0"
+rules:
+  - rules/conventions.yaml
+  - rules/no_delete.py
+```
+```
+
+### Supported assertions
+
+| Assertion | Keys | Description |
+|---|---|---|
+| `tool_names` | `pattern` | Regular expression string that every tool name must match. |
+| `tool_count` | `min`, `max` | Bounds on the total number of tools exposed by the server. |
+| `tool_annotations` | `require_any`, `require_all` | List of annotation hints (e.g., `read_only_hint`, `destructive_hint`, `title`) that tools must declare. |
+| `schema_depth` | `min`, `max` | Bounds on the maximum JSON Schema nesting depth of tool input schemas. |
+
+Declarative rules support the same optional fields as Python rules: `severity` (`warn` or `error`), `transports` (`["stdio", "http"]`), and `needs_connection` (`true` by default).
 
 ## A rubric
 
