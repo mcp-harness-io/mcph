@@ -121,6 +121,50 @@ def test_builtin_resolver_resolves_from_mcph_packs(base):
     assert "core" in BuiltinResolver().available()
 
 
+def test_builtin_resolver_resolves_from_entry_points(tmp_path, base, monkeypatch):
+    custom_dir = tmp_path / "custom_pack"
+    custom_dir.mkdir()
+    (custom_dir / "mcph-pack.yaml").write_text("name: custom_ep\nversion: '1.0'\n")
+
+    class DummyEP:
+        name = "custom_ep"
+        def load(self):
+            return lambda: custom_dir
+
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda group="": [DummyEP()] if group == "mcph.packs" else [])
+
+    resolver = BuiltinResolver()
+    resolved = resolver.resolve("builtin:custom_ep", base)
+    assert resolved is not None
+    assert resolved.directory == custom_dir
+    assert "custom_ep" in resolver.available()
+
+
+def test_builtin_resolver_exception_resilience_in_available(monkeypatch):
+    import mcph_packs
+    monkeypatch.setattr(mcph_packs, "list_packs", lambda: (_ for _ in ()).throw(RuntimeError("broken list_packs")))
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda group="": (_ for _ in ()).throw(RuntimeError("broken eps")))
+
+    resolver = BuiltinResolver()
+    assert resolver.available() == []
+
+
+def test_builtin_resolver_when_mcph_packs_is_none(tmp_path, base, monkeypatch):
+    import mcph.extensions.resolver.builtin as builtin_mod
+    monkeypatch.setattr(builtin_mod, "mcph_packs", None)
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda group="": [])
+
+    resolver = BuiltinResolver()
+    with pytest.raises(PackError, match="no built-in pack named 'nope'"):
+        resolver.resolve("builtin:nope", base)
+    assert resolver.available() == []
+
+
+
+
 def test_an_unknown_builtin_pack_lists_the_available_ones(bundled, base):
     with pytest.raises(PackError) as excinfo:
         BuiltinResolver(bundled).resolve("builtin:nope", base)
