@@ -2,7 +2,7 @@ $ mcph pack list
 Packs (from /path/to/examples/orders-server/mcph.yaml)
 
 core 1.1.0 (builtin:core)
-  The rules and the rubric that ship with mcph.
+  The core rules and session rubric that ship with mcph.
   core.tool_name_snake_case
   oauth.metadata
   oauth.issuer

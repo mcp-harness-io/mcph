@@ -76,7 +76,7 @@ def test_the_loaded_packs_are_listed_with_their_rules(config_path, acme, core_pa
         f"Packs (from {config_path})",
         "",
         f"core {core_pack.manifest.version} (builtin:core)",
-        "  The rules and the rubric that ship with mcph.",
+        f"  {core_pack.manifest.description}",
         "  core.tool_name_snake_case",
         "  oauth.metadata",
         "  oauth.issuer",

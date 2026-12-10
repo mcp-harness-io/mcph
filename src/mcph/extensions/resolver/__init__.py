@@ -14,7 +14,6 @@ from pathlib import Path
 from mcph.extensions.pack import PackError
 from mcph.extensions.resolver.base import ResolvedPack, Resolver
 from mcph.extensions.resolver.builtin import (
-    BUILTIN_PACKS_DIR,
     BUILTIN_PREFIX,
     BuiltinResolver,
 )
@@ -62,7 +61,6 @@ def resolve_pack(
 
 
 __all__ = [
-    "BUILTIN_PACKS_DIR",
     "BUILTIN_PREFIX",
     "CACHE_DIR_ENV",
     "BuiltinResolver",
