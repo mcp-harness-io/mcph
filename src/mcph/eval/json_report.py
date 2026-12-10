@@ -83,6 +83,8 @@ class RubricEntry(_Model):
     """For a rubric that a pack provides: the name of the pack. Left out for a rubric of a suite file."""
     pack_version: str | None = None
     """For a rubric that a pack provides: the version of the pack."""
+    extends: str | None = None
+    """The id of the rubric that this rubric extends, if any."""
 
 
 class JudgeEntry(_Model):

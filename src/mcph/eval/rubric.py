@@ -68,7 +68,7 @@ class Criterion(_Strict):
 
     id: str
     """Told apart from the others of its rubric by this: letters, digits, ``_`` and ``-``."""
-    question: str
+    question: str | None = None
     """Something that can be answered with yes or no from the session. Say what holds when nothing happened that
     it is about ("Met if it never tried to change one"): then the answer does not have to be guessed."""
     weight: int | float = 1
@@ -77,6 +77,8 @@ class Criterion(_Strict):
     """Not met, the rubric fails whatever the score; not decided, the rubric is not passed on a guess."""
     needs: list[Need] = Field(default_factory=list)
     """What it cannot be answered without (``answer``, ``prompt``, ``calls``): without it the criterion is skipped."""
+    disabled: bool = False
+    """When extending a base rubric: whether this criterion is disabled (removed)."""
 
     @field_validator("id")
     @classmethod
@@ -87,8 +89,8 @@ class Criterion(_Strict):
 
     @field_validator("question")
     @classmethod
-    def _question(cls, value: str) -> str:
-        if not value.strip():
+    def _question(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
             raise ValueError("must be a question that a judge can answer with yes or no")
         return value
 
@@ -103,11 +105,13 @@ class Criterion(_Strict):
 class Rubric(_Strict):
     """Criteria that together say what a good run is, and how much of the weight has to be met."""
 
+    extends: str | None = None
+    """The id of another rubric this rubric extends or overrides: a local rubric name, or a pack rubric id (with a dot)."""
     description: str | None = None
     threshold: float | None = None
     """The share of the weight of the answered criteria that has to be met (above 0, up to 1). Without it the
     rubric only measures: it fails only when a ``required`` criterion is not met."""
-    criteria: list[Criterion] = Field(min_length=1)
+    criteria: list[Criterion] = Field(default_factory=list)
 
     @field_validator("threshold", mode="before")
     @classmethod
@@ -121,6 +125,61 @@ class Rubric(_Strict):
             )
         return value
 
+    @field_validator("extends")
+    @classmethod
+    def _extends(cls, value: str | None) -> str | None:
+        if value is not None:
+            if not is_pack_rubric(value) and not NAME.fullmatch(value):
+                raise ValueError(
+                    f"must be a valid rubric name (letters, digits, '_' and '-') "
+                    "or pack rubric id ('namespace.name')"
+                )
+            if is_pack_rubric(value) and not PACK_RUBRIC_ID.fullmatch(value):
+                raise ValueError(
+                    "must look like 'namespace.name': lowercase letters, digits and '_' (and '-' in the namespace)"
+                )
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_criteria_structure(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            errors = []
+            if "extends" not in data and "criteria" not in data:
+                errors.append({
+                    "type": "missing",
+                    "loc": ("criteria",),
+                    "input": data,
+                })
+            elif "extends" not in data and "criteria" in data and len(data["criteria"]) == 0:
+                errors.append({
+                    "type": "too_short",
+                    "loc": ("criteria",),
+                    "input": data["criteria"],
+                    "ctx": {"field_type": "List", "min_length": 1, "actual_length": 0},
+                })
+            if "id" in cls.model_fields and "id" not in data:
+                errors.append({
+                    "type": "missing",
+                    "loc": ("id",),
+                    "input": data,
+                })
+            if "extends" not in data and "criteria" in data and isinstance(data["criteria"], list):
+                for idx, item in enumerate(data["criteria"]):
+                    if isinstance(item, dict) and "question" not in item:
+                        errors.append({
+                            "type": "missing",
+                            "loc": ("criteria", idx, "question"),
+                            "input": item,
+                        })
+            if errors:
+                from pydantic import ValidationError
+                raise ValidationError.from_exception_data(
+                    title=cls.__name__,
+                    line_errors=errors,
+                )
+        return data
+
     @model_validator(mode="after")
     def _criteria_make_sense(self) -> Rubric:
         seen: set[str] = set()
@@ -128,9 +187,93 @@ class Rubric(_Strict):
             if criterion.id in seen:
                 raise ValueError(f"the criterion id {criterion.id!r} is used twice")
             seen.add(criterion.id)
-        if not any(criterion.weight > 0 for criterion in self.criteria):
-            raise ValueError("no criterion has a weight above 0, so the rubric could never be scored")
+            if self.extends is None and criterion.question is None:
+                raise ValueError(f"the criterion {criterion.id!r} must have a question")
+            if self.extends is None and criterion.disabled:
+                raise ValueError(
+                    f"the criterion {criterion.id!r} cannot be disabled in a rubric that does not extend another"
+                )
+        if self.extends is None:
+            if not self.criteria:
+                raise ValueError("at least one criterion is required")
+            if not any(criterion.weight > 0 for criterion in self.criteria):
+                raise ValueError("no criterion has a weight above 0, so the rubric could never be scored")
         return self
+
+
+def merge_rubric(extending: Rubric, base: Rubric, *, rubric_name: str = "") -> Rubric:
+    """Merge an extending rubric with its base rubric.
+
+    Threshold and description from extending override base when provided.
+    Criteria with matching IDs in base are updated (or disabled/removed if disabled is True).
+    Criteria without matching IDs in base are appended as new criteria (and must define a question).
+    """
+    prefix = f"the rubric {rubric_name!r}: " if rubric_name else ""
+    base_id = extending.extends or "base"
+    base_map = {c.id: c for c in base.criteria}
+    override_map = {c.id: c for c in extending.criteria}
+
+    # Verify that disabled criteria exist in base
+    for c in extending.criteria:
+        if c.id not in base_map:
+            if c.disabled:
+                raise ValueError(
+                    f"{prefix}cannot disable criterion {c.id!r}: no criterion with this id exists in base rubric {base_id!r}"
+                )
+            if c.question is None or not c.question.strip():
+                raise ValueError(
+                    f"{prefix}criterion {c.id!r} is not in base rubric {base_id!r} and does not define a `question`"
+                )
+
+    merged_criteria: list[Criterion] = []
+    # 1. Process base criteria in base order
+    for base_c in base.criteria:
+        if base_c.id in override_map:
+            override = override_map[base_c.id]
+            if override.disabled:
+                continue
+            # Note: override model fields that were explicitly set
+            merged_criteria.append(
+                Criterion(
+                    id=base_c.id,
+                    question=override.question if override.question is not None else base_c.question,
+                    weight=override.weight if "weight" in override.model_fields_set else base_c.weight,
+                    required=override.required if "required" in override.model_fields_set else base_c.required,
+                    needs=override.needs if "needs" in override.model_fields_set else list(base_c.needs or ()),
+                    disabled=False,
+                )
+            )
+        else:
+            merged_criteria.append(base_c.model_copy())
+
+    # 2. Append new criteria
+    for c in extending.criteria:
+        if c.id not in base_map and not c.disabled:
+            merged_criteria.append(
+                Criterion(
+                    id=c.id,
+                    question=c.question,
+                    weight=c.weight if "weight" in c.model_fields_set else 1,
+                    required=c.required if "required" in c.model_fields_set else False,
+                    needs=c.needs if "needs" in c.model_fields_set else [],
+                    disabled=False,
+                )
+            )
+
+    if not merged_criteria:
+        raise ValueError(f"{prefix}has no criteria after applying overrides (all were disabled)")
+
+    if not any(c.weight > 0 for c in merged_criteria):
+        raise ValueError(f"{prefix}no criterion has a weight above 0, so the rubric could never be scored")
+
+    description = extending.description if extending.description is not None else base.description
+    threshold = extending.threshold if extending.threshold is not None else base.threshold
+
+    return Rubric(
+        description=description,
+        threshold=threshold,
+        criteria=merged_criteria,
+    )
 
 
 def rubric_hash(rubric: Rubric) -> str:
@@ -167,6 +310,8 @@ class RubricOrigin:
     """The name of the pack, for a rubric that a pack provides; ``None`` for one that a suite file defines."""
     pack_version: str | None = None
     """The version of that pack."""
+    extends: str | None = None
+    """The id of the rubric that this rubric extends, if any."""
 
 
 @dataclass(frozen=True)
@@ -177,6 +322,13 @@ class ResolvedRubric:
     origin: RubricOrigin
 
     @classmethod
-    def of(cls, rubric: Rubric, *, pack: str | None = None, pack_version: str | None = None) -> ResolvedRubric:
+    def of(
+        cls,
+        rubric: Rubric,
+        *,
+        pack: str | None = None,
+        pack_version: str | None = None,
+        extends: str | None = None,
+    ) -> ResolvedRubric:
         """The rubric with its origin made from it: its hash, and the pack when it is a pack's."""
-        return cls(rubric, RubricOrigin(rubric_hash(rubric), pack, pack_version))
+        return cls(rubric, RubricOrigin(rubric_hash(rubric), pack, pack_version, extends))

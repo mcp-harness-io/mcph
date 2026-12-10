@@ -17,15 +17,32 @@ from mcph.extensions import PackError, load_rubrics
 
 if TYPE_CHECKING:  # ``mcph.config`` imports ``mcph.eval``: this module must not need it to be imported
     from mcph.config import Config
+    from mcph.eval.suite import Suite
 
 
-def pack_rubrics(config: Config | None, tasks: Iterable[Task]) -> dict[str, ResolvedRubric]:
-    """The rubrics of the packs under ``extends`` in ``config``, by id, when one of the ``tasks`` names one of them.
+def pack_rubrics(
+    config: Config | None,
+    tasks: Iterable[Task],
+    suites: Iterable[Suite] | Suite | None = None,
+) -> dict[str, ResolvedRubric]:
+    """The rubrics of the packs under ``extends`` in ``config``, by id, when one of the ``tasks`` names one of them,
+    or a rubric in ``suites`` extends one of them.
 
-    Nothing is read, and the result is empty, when no task names a rubric of a pack (a name with a dot). Raises
-    :class:`EvalError` when one does and there is no ``config`` to name packs in, or a pack cannot be read.
+    Nothing is read, and the result is empty, when no task names a rubric of a pack (a name with a dot) and no
+    rubric extends one. Raises :class:`EvalError` when one does and there is no ``config`` to name packs in, or a
+    pack cannot be read.
     """
-    asked = [(task, name) for task in tasks for name in task.pack_rubrics]
+    tasks_list = list(tasks)
+    asked: list[tuple[Task, str]] = []
+    if suites is not None:
+        suites_list = [suites] if hasattr(suites, "pack_rubrics_for") else list(suites)
+        for suite in suites_list:
+            for task in tasks_list:
+                for name in suite.pack_rubrics_for(task):
+                    asked.append((task, name))
+    else:
+        asked = [(task, name) for task in tasks_list for name in task.pack_rubrics]
+
     if not asked:
         return {}
     if config is None:

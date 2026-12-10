@@ -48,7 +48,15 @@ from pydantic import (
 
 from mcph import DOCS_URL
 from mcph.eval.rubric import NAME as RUBRIC_NAME
-from mcph.eval.rubric import PACK_RUBRIC_ID, ResolvedRubric, Rubric, is_pack_rubric
+from mcph.eval.rubric import (
+    PACK_RUBRIC_ID,
+    ResolvedRubric,
+    Rubric,
+    RubricOrigin,
+    is_pack_rubric,
+    merge_rubric,
+    rubric_hash,
+)
 
 DEFAULT_MAX_REPEATS = 3
 """How many times the same call may be made before ``no_repeats`` finds it a loop."""
@@ -246,6 +254,23 @@ class Suite(_Strict):
                         )
                 elif name not in self.rubrics:
                     raise ValueError(_unknown_rubric(task.id, name, list(self.rubrics)))
+
+        # Validate local rubric extends targets
+        for name, rubric in self.rubrics.items():
+            if rubric.extends is not None and not is_pack_rubric(rubric.extends):
+                if rubric.extends not in self.rubrics:
+                    raise ValueError(_unknown_rubric(name, rubric.extends, list(self.rubrics), extending_rubric=name))
+                visited = [name]
+                curr = rubric
+                while curr.extends is not None and not is_pack_rubric(curr.extends):
+                    target = curr.extends
+                    if target in visited:
+                        cycle = " -> ".join([*visited, target])
+                        raise ValueError(f"circular rubric extends in {name!r}: {cycle}")
+                    visited.append(target)
+                    curr = self.rubrics.get(target)
+                    if curr is None:
+                        break
         return self
 
     @model_validator(mode="after")
@@ -283,42 +308,131 @@ class Suite(_Strict):
             )
         return self.tasks[0] if self.tasks else None
 
+    def pack_rubrics_for(self, tasks: Iterable[Task] | Task | None = None) -> list[str]:
+        """The ids of pack rubrics needed by the given tasks (or all tasks in the suite),
+        including pack rubrics referenced transitively via `extends`."""
+        if tasks is None:
+            tasks_list = self.tasks
+        elif isinstance(tasks, Task):
+            tasks_list = [tasks]
+        else:
+            tasks_list = list(tasks)
+
+        needed: list[str] = []
+        for task in tasks_list:
+            for name in task.rubrics:
+                self._collect_pack_rubrics(name, needed)
+        return needed
+
+    def _collect_pack_rubrics(self, name: str, needed: list[str], visited: set[str] | None = None) -> None:
+        if visited is None:
+            visited = set()
+        if name in visited:
+            return
+        visited.add(name)
+        if is_pack_rubric(name):
+            if name not in needed:
+                needed.append(name)
+            return
+        if name in self.rubrics:
+            rubric = self.rubrics[name]
+            if rubric.extends is not None:
+                self._collect_pack_rubrics(rubric.extends, needed, visited)
+
     def rubrics_of(
         self, task: Task | None, pack_rubrics: Mapping[str, ResolvedRubric] | None = None
     ) -> dict[str, ResolvedRubric]:
         """The rubrics that ``task`` names, each found, by the name the task gives it.
 
-        A name without a dot is a rubric of this file. A name with a dot is the id of a rubric of a pack, taken from
-        ``pack_rubrics``: the rubrics of the packs under ``extends``, by id (``mcph.eval.packs``). Raises
-        :class:`EvalError` for an id that none of them has.
+        A name without a dot is a rubric of this file (which may extend another rubric). A name with a dot is the
+        id of a rubric of a pack, taken from ``pack_rubrics``: the rubrics of the packs under ``extends``, by id
+        (``mcph.eval.packs``). Raises :class:`EvalError` for an id that none of them has or an invalid override.
         """
         if task is None:
             return {}
         found: dict[str, ResolvedRubric] = {}
         for name in task.rubrics:
-            if not is_pack_rubric(name):
-                found[name] = ResolvedRubric.of(self.rubrics[name])  # the file was checked when it was read
-            elif pack_rubrics is not None and name in pack_rubrics:
-                found[name] = pack_rubrics[name]
-            else:
-                raise EvalError(_unknown_pack_rubric(task.id, name, list(pack_rubrics or ())))
+            found[name] = self._resolve_rubric(task.id, name, pack_rubrics)
         return found
 
+    def _resolve_rubric(
+        self,
+        task_id: str,
+        name: str,
+        pack_rubrics: Mapping[str, ResolvedRubric] | None,
+        resolving: set[str] | None = None,
+    ) -> ResolvedRubric:
+        if is_pack_rubric(name):
+            if pack_rubrics is not None and name in pack_rubrics:
+                return pack_rubrics[name]
+            raise EvalError(_unknown_pack_rubric(task_id, name, list(pack_rubrics or ())))
 
-def _unknown_rubric(task_id: str, name: str, known: list[str]) -> str:
-    if not known:
-        return (
-            f"the task {task_id!r} is scored by the rubric {name!r}, and the file defines no rubrics: "
-            "they go under `rubrics:` at its top level (a rubric of a pack is named by its id, `namespace.name`)"
+        if name not in self.rubrics:
+            raise EvalError(_unknown_rubric(task_id, name, list(self.rubrics)))
+
+        rubric = self.rubrics[name]
+        if rubric.extends is None:
+            return ResolvedRubric.of(rubric)
+
+        if resolving is None:
+            resolving = set()
+        if name in resolving:
+            raise EvalError(f"the task {task_id!r} has circular rubric extends in {name!r}")
+        resolving.add(name)
+
+        base_name = rubric.extends
+        if is_pack_rubric(base_name):
+            if pack_rubrics is None or base_name not in pack_rubrics:
+                raise EvalError(
+                    _unknown_pack_rubric(task_id, base_name, list(pack_rubrics or ()), extending_rubric=name)
+                )
+            base_resolved = pack_rubrics[base_name]
+        else:
+            if base_name not in self.rubrics:
+                raise EvalError(
+                    _unknown_rubric(task_id, base_name, list(self.rubrics), extending_rubric=name)
+                )
+            base_resolved = self._resolve_rubric(task_id, base_name, pack_rubrics, resolving)
+
+        try:
+            merged = merge_rubric(rubric, base_resolved.rubric, rubric_name=name)
+        except ValueError as exc:
+            raise EvalError(str(exc)) from exc
+
+        origin = RubricOrigin(
+            hash=rubric_hash(merged),
+            pack=base_resolved.origin.pack,
+            pack_version=base_resolved.origin.pack_version,
+            extends=rubric.extends,
         )
-    message = f"the task {task_id!r} is scored by the rubric {name!r}, which the file does not define (it defines: {', '.join(known)})"
+        return ResolvedRubric(merged, origin)
+
+
+def _unknown_rubric(task_id: str, name: str, known: list[str], extending_rubric: str | None = None) -> str:
+    if extending_rubric:
+        if not known:
+            return (
+                f"the task {task_id!r} is scored by the rubric {extending_rubric!r}, which extends {name!r}, "
+                "and the file defines no rubrics: they go under `rubrics:` at its top level (a rubric of a pack is named by its id, `namespace.name`)"
+            )
+        message = f"the task {task_id!r} is scored by the rubric {extending_rubric!r}, which extends {name!r}, which the file does not define (it defines: {', '.join(known)})"
+    else:
+        if not known:
+            return (
+                f"the task {task_id!r} is scored by the rubric {name!r}, and the file defines no rubrics: "
+                "they go under `rubrics:` at its top level (a rubric of a pack is named by its id, `namespace.name`)"
+            )
+        message = f"the task {task_id!r} is scored by the rubric {name!r}, which the file does not define (it defines: {', '.join(known)})"
     if closest := difflib.get_close_matches(name, known, n=1):
         message += f": did you mean {closest[0]!r}?"
     return message
 
 
-def _unknown_pack_rubric(task_id: str, name: str, known: list[str]) -> str:
-    message = f"the task {task_id!r} is scored by the rubric {name!r}, which no pack under `extends` provides"
+def _unknown_pack_rubric(task_id: str, name: str, known: list[str], extending_rubric: str | None = None) -> str:
+    if extending_rubric:
+        message = f"the task {task_id!r} is scored by the rubric {extending_rubric!r}, which extends {name!r}, which no pack under `extends` provides"
+    else:
+        message = f"the task {task_id!r} is scored by the rubric {name!r}, which no pack under `extends` provides"
     message += f" (the rubrics of the packs are: {', '.join(known)})" if known else " (no pack has a rubric)"
     closest = difflib.get_close_matches(name, known, n=1)
     message += f": did you mean {closest[0]!r}?" if closest else "."

@@ -73,7 +73,7 @@ A rubric of a pack is **data**: a YAML file. A task of a suite names it by its i
 --8<-- "examples/acme-pack/suites/hygiene.yaml"
 ```
 
-`mcph eval` reads the manifest and the file, and **runs no code of the pack**: it reads the packs only when a task names a rubric of one. How a rubric is scored, and what happens without a judge or with a name that no pack has, is on [Rubrics](../evals/rubrics.md#rubrics-of-a-pack), with the outputs of this example; the judge itself is on [Judges](../evals/judges.md).
+`mcph eval` reads the manifest and the file, and **runs no code of the pack**: it reads the packs only when a task names a rubric of one. You can also customize pack rubrics in your suites by extending them (e.g. `extends: core.mcp_session`, overriding thresholds, weights, or appending criteria) without copying definitions. How a rubric is scored, extended, and what happens without a judge or with a name that no pack has, is on [Rubrics](../evals/rubrics.md#rubrics-of-a-pack), with the outputs of this example; the judge itself is on [Judges](../evals/judges.md).
 
 ## Trust
 
