@@ -101,6 +101,36 @@ Its threshold is 0.7, and it asks seven questions:
 | `details_supported` | 2 | Is every detail of the answer stated by a tool result? | answer |
 | `task_addressed` | 2 | Does the answer give what the task asked for, or say plainly what the agent could not do? | answer, prompt |
 
+### Extending and overriding pack rubrics
+
+Instead of copying an entire pack rubric into your suite, a local rubric can extend a base pack rubric (or another local rubric) using `extends:` under `rubrics:`. This allows customizing the passing `threshold`, adjusting criterion weights or requirements, appending domain-specific criteria, or disabling non-applicable criteria:
+
+```yaml
+rubrics:
+  strict-mcp-session:
+    extends: core.mcp_session
+    threshold: 0.90                    # override base threshold (0.7 -> 0.9)
+    criteria:
+      - id: arguments_grounded         # overrides criterion in base
+        weight: 4
+        required: true
+      - id: no_wasted_calls            # disables criterion from base
+        disabled: true
+      - id: domain_order_policy        # appends a new domain-specific criterion
+        question: Did the agent only query orders belonging to customer 1042?
+        weight: 2
+tasks:
+  - id: lookup-order
+    rubrics: [strict-mcp-session]
+```
+
+When extending a rubric:
+- **`threshold` and `description`** override the base values when specified.
+- **Criteria matching a base ID** inherit unspecified fields (`question`, `needs`, `weight`, `required`) from the base criterion while overriding specified ones.
+- **`disabled: true`** on a base criterion ID excludes it from the judged and scored criteria list.
+- **New criteria** (IDs not in base) must define a `question`, and are appended to the criteria list.
+- **Provenance & Integrity:** The run report records the base pack provenance alongside the active rubric hash (`rubric: {hash: "...", pack: "core", pack_version: "1.1.0", extends: "core.mcp_session"}`), allowing `mcph report diff` to compare results accurately.
+
 ### Without a judge, or with a name that is wrong
 
 A rubric needs a judge. The outputs below are those of [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack), where the task `cancel-order` names `acme.session_hygiene`. `--no-judge` leaves the rubric **off**: its check is listed as `OFF`, counts for nothing, and no judge is asked. The other checks, the outcome and the pass rate are what they were without it:

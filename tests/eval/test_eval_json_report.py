@@ -38,6 +38,7 @@ from mcph.eval import (
     Need,
     Repetition,
     Rubric,
+    RubricOrigin,
     RunReport,
     Verdict,
     build_run_report,
@@ -961,9 +962,21 @@ def test_the_schema_has_the_origin_of_a_rubric_and_the_version_of_the_format_is_
 
     assert "rubric" in schema["$defs"]["CheckEntry"]["properties"]
     assert set(schema["$defs"]["CheckEntry"]["required"]) == {"id", "verdict"}  # an older report is still a report
-    assert set(schema["$defs"]["RubricEntry"]["properties"]) == {"hash", "pack", "pack_version"}
+    assert set(schema["$defs"]["RubricEntry"]["properties"]) == {"hash", "pack", "pack_version", "extends"}
     assert schema["$defs"]["RubricEntry"]["required"] == ["hash"]
     assert SCHEMA_VERSION == 1 and written(result(passed("a")))["schema_version"] == 1
+
+
+def test_the_origin_of_a_rubric_with_extends_is_recorded():
+    origin = RubricOrigin("a" * 64, pack="core", pack_version="1.1.0", extends="core.mcp_session")
+    (entry,) = checks_of(scored(origin=origin))
+
+    assert entry["rubric"] == {
+        "hash": "a" * 64,
+        "pack": "core",
+        "pack_version": "1.1.0",
+        "extends": "core.mcp_session",
+    }
 
 
 def test_the_text_of_a_rubric_is_the_same_with_and_without_its_origin():

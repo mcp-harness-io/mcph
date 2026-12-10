@@ -61,7 +61,7 @@ from mcph.eval.output import default_report_path, write_file
 from mcph.eval.record import RunRecord
 from mcph.eval.report import format_prompt_result, format_results
 from mcph.eval.run import TraceResult, check_traces, fail_unscored
-from mcph.eval.rubric import Criterion, Need, ResolvedRubric, Rubric, RubricOrigin, rubric_hash
+from mcph.eval.rubric import Criterion, Need, ResolvedRubric, Rubric, RubricOrigin, merge_rubric, rubric_hash
 from mcph.eval.runner import Runner
 from mcph.eval.score import Judgment, missing_material, score_rubric
 from mcph.eval.suite import (
@@ -139,6 +139,7 @@ __all__ = [
     "judge_totals",
     "load_suite",
     "matches",
+    "merge_rubric",
     "missing_material",
     "read_run_report",
     "report_json_schema",

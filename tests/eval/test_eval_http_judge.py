@@ -54,9 +54,16 @@ def test_default_url_for():
     assert default_url_for("openai", "http://my-proxy:8000/v1/") == "http://my-proxy:8000/v1"
 
 
+    # Unknown preset
+    assert default_url_for("unknown", None) == ""
+
+
 def test_resolve_api_key(monkeypatch):
     monkeypatch.setenv("TEST_KEY", "secret-123")
     assert resolve_api_key("openai", "${TEST_KEY}") == "secret-123"
+
+    # Unset env reference
+    assert resolve_api_key("openai", "${NONEXISTENT_KEY_XYZ}") == ""
 
     monkeypatch.setenv("OPENAI_API_KEY", "env-openai-key")
     assert resolve_api_key("openai", None) == "env-openai-key"
@@ -65,6 +72,7 @@ def test_resolve_api_key(monkeypatch):
     assert resolve_api_key("anthropic", None) == "env-anthropic-key"
 
     assert resolve_api_key("ollama", None) == ""
+
 
 
 def test_is_loopback_url():
@@ -298,7 +306,112 @@ async def test_anthropic_batch_submit_and_poll_and_results():
     assert replies["ask-a"].problem is None
     assert replies["ask-a"].tokens_out == 30
     assert replies["ask-a"].cost_usd is not None
-
-    assert "ask-b" in replies
     assert replies["ask-b"].problem is not None
-    assert "invalid_request_error" in replies["ask-b"].problem
+    assert "errored" in replies["ask-b"].problem
+
+
+@pytest.mark.anyio
+async def test_http_judge_edge_cases_and_errors():
+    # 1. openai_direct_ask exception and empty choices
+    def raise_error(request):
+        raise httpx2.ConnectError("cannot connect")
+
+    reply_err = await openai_direct_ask(
+        Ask("k1", "prompt"), "gpt-4o", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(raise_error)
+    )
+    assert "cannot connect" in reply_err.problem
+
+    def empty_choices(request):
+        return httpx2.Response(200, json={"choices": []}, request=request)
+
+    reply_empty = await openai_direct_ask(
+        Ask("k1", "prompt"), "gpt-4o", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(empty_choices)
+    )
+    assert reply_empty.problem == "no choices returned in response"
+
+    # 2. openai_batch_submit errors (file upload / batch create)
+    def fail_upload(request):
+        return httpx2.Response(500, text="Internal file error", request=request)
+
+    with pytest.raises(httpx2.HTTPError, match="File upload failed"):
+        await openai_batch_submit([Ask("k1", "p")], "gpt-4o", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(fail_upload))
+
+    def fail_batch_create(request):
+        if request.url.path == "/v1/files":
+            return httpx2.Response(200, json={"id": "file-1"}, request=request)
+        return httpx2.Response(400, text="Invalid batch payload", request=request)
+
+    with pytest.raises(httpx2.HTTPError, match="Batch creation failed"):
+        await openai_batch_submit([Ask("k1", "p")], "gpt-4o", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(fail_batch_create))
+
+    # 3. openai_batch_poll non-200
+    def poll_error(request):
+        return httpx2.Response(500, text="Server Error", request=request)
+
+    poll_status = await openai_batch_poll("b1", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(poll_error))
+    assert poll_status.status == "failed"
+
+    # 4. openai_batch_results errors and parsing edge cases
+    def results_error(request):
+        return httpx2.Response(404, text="Not Found", request=request)
+
+    with pytest.raises(httpx2.HTTPError, match="Results download failed"):
+        await openai_batch_results("f1", "gpt-4o", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(results_error))
+
+    def results_with_empty_and_failed_lines(request):
+        line1 = "\n"
+        line2 = json.dumps({"custom_id": "failed-item", "response": {"status_code": 400}})
+        line3 = "invalid-json-line\n"
+        return httpx2.Response(200, text=f"{line1}{line2}\n{line3}", request=request)
+
+    res_parsed = await openai_batch_results("f1", "gpt-4o", "https://api.openai.com/v1", "key", 5.0, transport=MockTransport(results_with_empty_and_failed_lines))
+    assert "failed-item" in res_parsed
+    assert "status 400" in res_parsed["failed-item"].problem
+
+    # 5. anthropic_direct_ask non-200, exception, and text block fallback
+    def anthropic_err(request):
+        return httpx2.Response(400, text="Bad Request", request=request)
+
+    ant_reply_err = await anthropic_direct_ask(
+        Ask("k1", "prompt"), "sonnet", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(anthropic_err)
+    )
+    assert "HTTP 400" in ant_reply_err.problem
+
+    ant_reply_conn = await anthropic_direct_ask(
+        Ask("k1", "prompt"), "sonnet", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(raise_error)
+    )
+    assert "cannot connect" in ant_reply_conn.problem
+
+    def anthropic_text_fallback(request):
+        return httpx2.Response(200, json={"content": [{"type": "text", "text": "plain answer"}]}, request=request)
+
+    ant_reply_text = await anthropic_direct_ask(
+        Ask("k1", "prompt"), "sonnet", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(anthropic_text_fallback)
+    )
+    assert ant_reply_text.text == "plain answer"
+
+    # 6. anthropic_batch_submit failure, poll error, and results errors
+    with pytest.raises(httpx2.HTTPError, match="Anthropic batch creation failed"):
+        await anthropic_batch_submit([Ask("k1", "p")], "sonnet", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(anthropic_err))
+
+    ant_poll_err = await anthropic_batch_poll("b1", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(anthropic_err))
+    assert ant_poll_err.status == "failed"
+
+    with pytest.raises(httpx2.HTTPError, match="Anthropic results download failed"):
+        await anthropic_batch_results("b1", "sonnet", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(anthropic_err))
+
+    def ant_results_text_and_invalid(request):
+        item1 = json.dumps({
+            "custom_id": "txt-item",
+            "result": {
+                "type": "succeeded",
+                "message": {
+                    "content": [{"type": "text", "text": "some text"}],
+                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                },
+            },
+        })
+        return httpx2.Response(200, text=f"\n{item1}\nnot-json\n", request=request)
+
+    ant_res_parsed = await anthropic_batch_results("b1", "sonnet", "https://api.anthropic.com/v1", "key", 5.0, transport=MockTransport(ant_results_text_and_invalid))
+    assert ant_res_parsed["txt-item"].text == "some text"

@@ -494,6 +494,15 @@ def test_a_rubric_that_changed_while_the_pack_stayed_the_same_says_no_pack():
     assert only_score(diff).differences == ("the rubric is not the same",)
 
 
+def test_scores_of_an_extended_rubric_are_compared_when_hash_matches():
+    extended = RubricOrigin("a" * 64, pack="core", pack_version="1.1.0", extends="core.mcp_session")
+
+    diff = judged_by(judge_record(), origin=extended, base_origin=extended)
+
+    assert only_score(diff).comparable is True
+    assert only_score(diff).differences == ()
+
+
 def test_everything_that_is_not_the_same_is_said_in_the_order_judge_prompt_rubric():
     diff = judged_by(dataclasses.replace(judge_record("haiku", model="claude-haiku-4-5"), prompt_version=2), origin=OF_A_PACK)
 

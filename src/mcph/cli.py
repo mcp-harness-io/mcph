@@ -1365,10 +1365,12 @@ def _pack_rubrics_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str 
     """The rubrics of the packs that the task a trace is held against names, found in the packs of mcph.yaml.
 
     mcph.yaml is read only when the task names one, so a trace is checked as before when it does not."""
-    task = suite.task_named(task_id) if suite is not None else None
-    if task is None or not task.pack_rubrics:
+    if suite is None:
         return {}
-    return pack_rubrics(_load_config_if_present(ctx), [task])
+    task = suite.task_named(task_id)
+    if task is None or not suite.pack_rubrics_for(task):
+        return {}
+    return pack_rubrics(_load_config_if_present(ctx), [task], suites=[suite])
 
 
 def _judge_to_hold(

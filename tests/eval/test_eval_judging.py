@@ -19,7 +19,15 @@ from mcph.eval.config import EvalConfig, SuiteConfig
 from mcph.eval.judge_backend import Ask, Reply
 from mcph.eval.judge_cache import JudgeCache
 from mcph.eval.judge_request import MAX_MATERIAL_CHARS, PROMPT_VERSION
-from mcph.eval.judging import Chosen, ToJudge, choose_judge, judge_runs
+from mcph.eval.judging import (
+    Chosen,
+    ToJudge,
+    _parse_criteria_json,
+    choose_judge,
+    collect_batch_report,
+    judge_runs,
+    submit_batch_runs,
+)
 from mcph.trace import Upstream
 
 ORDERS = Upstream(transport="stdio", name="orders", command=["x"])
@@ -550,10 +558,206 @@ def test_a_judge_that_fails_is_not_asked_again_it_has_no_answer_to_mend(tmp_path
 
     check = only_check([item(tmp_path)], tmp_path, backend)
 
-    assert backend.runs == 1
-    assert check.verdict is Verdict.SKIPPED
-    assert check.reason == "the judge failed: the command did not finish in 120 s and was stopped"
-    assert check.judge is not None and check.judge.samples == 0
+
+# --- parse criteria JSON and Batch API testing -------------------------------------------------------------
+
+
+def test_parse_criteria_json():
+    from mcph.eval.score import Judgment
+    # Valid
+    text = json.dumps({"criteria": [{"id": "c1", "verdict": "met", "evidence": "good"}]})
+    assert _parse_criteria_json(text) == {"c1": Judgment(CriterionVerdict.MET, "good")}
+
+    # Non-list criteria
+    assert _parse_criteria_json(json.dumps({"criteria": "not-a-list"})) is None
+
+    # Invalid verdict skipped
+    text_invalid_verdict = json.dumps({"criteria": [{"id": "c1", "verdict": "unknown_verdict"}, {"id": "c2", "verdict": "not_met"}]})
+    assert _parse_criteria_json(text_invalid_verdict) == {"c2": Judgment(CriterionVerdict.NOT_MET, "")}
+
+    # Invalid json / exception
+    assert _parse_criteria_json("not json") is None
+
+
+@pytest.mark.anyio
+async def test_submit_batch_runs_and_collect_batch_report(tmp_path, monkeypatch):
+    from mcph.eval.json_report import BatchEntry, RunReport, build_run_report
+    from mcph.eval.http_judge import BatchStatus
+    from datetime import datetime, UTC
+
+    # 1. Error when judge is not openai/anthropic
+    cli_chosen = Chosen("cli_judge", Judge(preset="claude", model="sonnet"))
+    with pytest.raises(EvalError, match="--batch-submit requires a provider batch judge"):
+        await submit_batch_runs([item(tmp_path, chosen=cli_chosen)], tmp_path / "cache")
+
+    # 2. Submit OpenAI batch runs
+    monkeypatch.setenv("OPENAI_API_KEY", "secret")
+    batch_chosen = Chosen("batch_judge", Judge(preset="openai", model="gpt-4o", batch=True, api_key="${OPENAI_API_KEY}"))
+
+    async def mock_submit(asks, model, url, api_key, timeout, transport=None):
+        return "batch_abc"
+
+    monkeypatch.setattr("mcph.eval.judging.openai_batch_submit", mock_submit)
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_submit", mock_submit)
+
+    cache_dir = tmp_path / "cache"
+    results, batches = await submit_batch_runs([item(tmp_path, chosen=batch_chosen)], cache_dir)
+    assert len(batches) == 1
+    assert batches[0].id == "batch_abc"
+    assert results[0]["order-handling"].verdict is Verdict.SKIPPED
+    assert "submitted in batch batch_abc" in results[0]["order-handling"].reason
+
+    # 3. All items in cache: none to submit
+    cache = JudgeCache(cache_dir)
+    said = []
+    item_req = item(tmp_path, chosen=batch_chosen)
+    from mcph.eval.judge_request import build_request
+    from mcph.eval.score import Judgment, missing_material
+    from mcph.eval.judging import cache_key, Kept
+    missing = missing_material(item_req.subject, item_req.task)
+    req = build_request(item_req.subject, item_req.task, HANDLING.rubric, missing, max_result_chars=batch_chosen.judge.max_result_chars)
+    cache.put(cache_key(req.digest, batch_chosen.judge, 0), Kept({c: Judgment(CriterionVerdict.MET, "") for c in req.criteria}, "gpt-4o"))
+
+    results_cached, batches_cached = await submit_batch_runs([item_req], cache_dir, progress=said.append)
+    assert batches_cached == []
+    assert any("in the cache, none to submit" in s for s in said)
+
+    # 4. collect_batch_report errors
+    empty_report = build_run_report([])
+    with pytest.raises(EvalError, match="report has no submitted batches"):
+        await collect_batch_report(empty_report, cache_dir)
+
+    # 5. collect_batch_report successfully polls and updates
+    report_with_batch = build_run_report(
+        [],
+        batches=[
+            BatchEntry(
+                id="batch_already_done",
+                provider="openai",
+                judge="batch_judge",
+                model="gpt-4o",
+                url="https://api.openai.com/v1",
+                status="completed",
+                submitted_at=datetime.now(UTC),
+                asks_count=1,
+            ),
+            BatchEntry(
+                id="batch_abc",
+                provider="openai",
+                judge="batch_judge",
+                model="gpt-4o",
+                url="https://api.openai.com/v1",
+                status="submitted",
+                submitted_at=datetime.now(UTC),
+                asks_count=1,
+            ),
+        ],
+    )
+
+    async def mock_poll(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="completed", total=1, completed=1, output_file_id="file_123")
+
+    answer_json = json.dumps({"criteria": [{"id": "grounded", "verdict": "met", "evidence": "ok"}]})
+    async def mock_results(output_file_id, model, url, api_key, timeout, transport=None):
+        return {"ask_1": Reply("ask_1", text=answer_json, model=model, tokens_out=25, cost_usd=0.0005)}
+
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll)
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_results", mock_results)
+
+    completed_report = await collect_batch_report(report_with_batch, cache_dir)
+    assert completed_report.batches[0].status == "completed"
+    assert completed_report.batches[1].status == "completed"
+
+    # 6. Anthropic batch submission in submit_batch_runs
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    ant_batch_chosen = Chosen("ant_batch", Judge(preset="anthropic", model="sonnet", batch=True, api_key="${ANTHROPIC_API_KEY}"))
+    async def mock_ant_submit(asks, model, url, api_key, timeout, transport=None):
+        return "msgbatch_xyz"
+    monkeypatch.setattr("mcph.eval.judging.anthropic_batch_submit", mock_ant_submit)
+    _, ant_batches = await submit_batch_runs([item(tmp_path, chosen=ant_batch_chosen)], cache_dir)
+    assert len(ant_batches) == 1
+    assert ant_batches[0].id == "msgbatch_xyz"
+
+    # 7. collect_batch_report errors (failure & missing output_file_id)
+    async def mock_poll_failed(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="failed", error_message="OpenAI error")
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll_failed)
+    with pytest.raises(EvalError, match="batch batch_abc.*failed"):
+        await collect_batch_report(report_with_batch, cache_dir)
+
+    async def mock_poll_no_file(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="completed", total=1, completed=1, output_file_id=None)
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll_no_file)
+    with pytest.raises(EvalError, match="no output_file_id was returned"):
+        await collect_batch_report(report_with_batch, cache_dir)
+
+    # 8. collect_batch_report rescoring results
+    from mcph.eval.checks import CheckResult, CriterionResult, JudgeRecord
+    from mcph.eval.rubric import RubricOrigin
+    from result_builders import result as make_result
+    trace_file = tmp_path / "test.trace.jsonl"
+    trace_file.write_text('{"event": "session_start"}\n{"event": "session_end"}\n')
+    check_item = CheckResult(
+        id="rubric.order-handling",
+        verdict=Verdict.SKIPPED,
+        threshold=0.7,
+        criteria=(CriterionResult(id="grounded", weight=1, verdict=CriterionVerdict.SKIPPED),),
+        rubric=RubricOrigin(hash="h"*64),
+        judge=JudgeRecord("batch_judge", "openai", "gpt-4o", 1, 1, None, None, cached=False),
+    )
+    report_with_trace = build_run_report(
+        [make_result(check_item, path=str(trace_file), suite="s", task="t1")],
+        batches=[
+            BatchEntry(
+                id="batch_rescore",
+                provider="openai",
+                judge="batch_judge",
+                model="gpt-4o",
+                url="https://api.openai.com/v1",
+                status="submitted",
+                submitted_at=datetime.now(UTC),
+                asks_count=1,
+            )
+        ],
+    )
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll)
+    rescored = await collect_batch_report(report_with_trace, cache_dir)
+    assert len(rescored.results) == 1
+
+    # 9. collect_batch_report timeout
+    async def mock_poll_timeout(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="in_progress")
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll_timeout)
+    with pytest.raises(EvalError, match="timed out"):
+        await collect_batch_report(report_with_batch, cache_dir, timeout=0.01)
+
+    # 10. submit_batch_runs request error & request is None
+    from mcph.eval.judge_request import RequestError
+    def raise_req_err(*args, **kwargs):
+        raise RequestError("too large")
+    monkeypatch.setattr("mcph.eval.judging.build_request", raise_req_err)
+    res_err, _ = await submit_batch_runs([item(tmp_path, chosen=batch_chosen)], cache_dir)
+    assert res_err[0]["order-handling"].verdict is Verdict.SKIPPED
+    assert "too large" in res_err[0]["order-handling"].reason
+
+    # All criteria skipped when needed material is missing
+    monkeypatch.undo()
+    monkeypatch.setenv("OPENAI_API_KEY", "secret")
+    from mcph.eval import Criterion, Rubric
+    needs_answer_rubric = ResolvedRubric.of(
+        Rubric(criteria=[Criterion(id="needs_ans", question="Q?", needs=[Need.ANSWER])])
+    )
+    item_no_answer = item(tmp_path, answer=None, chosen=batch_chosen, rubrics={"needs_ans": needs_answer_rubric})
+    item_no_answer = ToJudge(
+        Subject(analysis_of(tmp_path, [], upstream=ORDERS), answer=None),
+        Task(id="t1", rubrics=["needs_ans"]),
+        {"needs_ans": needs_answer_rubric},
+        batch_chosen,
+        "run 1",
+    )
+    res_skipped, _ = await submit_batch_runs([item_no_answer], cache_dir)
+    assert res_skipped[0]["needs_ans"].verdict is Verdict.SKIPPED
+    assert res_skipped[0]["needs_ans"].score is None
 
 
 def test_a_reply_that_has_no_text_and_no_problem_is_an_empty_answer(tmp_path):

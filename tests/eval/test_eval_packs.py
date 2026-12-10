@@ -118,3 +118,40 @@ def test_a_pack_with_no_rubrics_gives_none(tmp_path):
     pack(tmp_path)
 
     assert pack_rubrics(config_with(tmp_path, "./packs/acme"), NAMES_ONE) == {}
+
+
+def test_pack_rubrics_finds_pack_rubrics_needed_by_suite_extending_them(tmp_path):
+    pack(tmp_path, rubrics={"hygiene.yaml": HYGIENE})
+    from mcph.eval import Suite
+    suite = Suite.model_validate({
+        "rubrics": {
+            "custom_hygiene": {
+                "extends": "acme.session_hygiene",
+                "threshold": 0.85,
+            }
+        },
+        "tasks": [{"id": "t1", "rubrics": ["custom_hygiene"]}]
+    })
+
+    found = pack_rubrics(config_with(tmp_path, "./packs/acme"), suite.tasks, suites=[suite])
+
+    assert "acme.session_hygiene" in found
+
+
+def test_pack_rubrics_without_config_for_suite_extending_pack_rubric_raises_error():
+    from mcph.eval import Suite
+    suite = Suite.model_validate({
+        "rubrics": {
+            "custom_hygiene": {
+                "extends": "acme.session_hygiene",
+                "threshold": 0.85,
+            }
+        },
+        "tasks": [{"id": "t1", "rubrics": ["custom_hygiene"]}]
+    })
+
+    with pytest.raises(EvalError) as caught:
+        pack_rubrics(None, suite.tasks, suites=[suite])
+
+    assert "is scored by the rubric 'acme.session_hygiene', which is of a pack, and there is no mcph.yaml" in str(caught.value)
+

@@ -511,3 +511,549 @@ def test_a_rubric_has_the_same_hash_in_a_file_and_in_a_pack(tmp_path):
     assert of_the_file.origin.hash == of_a_pack.origin.hash  # same questions, same threshold: the same rubric
     assert (of_the_file.origin.pack, of_the_file.origin.pack_version) == (None, None)
     assert (of_a_pack.origin.pack, of_a_pack.origin.pack_version) == ("acme", "1.0.0")
+
+
+# --- extending and overriding rubrics -----------------------------------------------------------------------
+
+
+def base_pack_rubric() -> ResolvedRubric:
+    return pack_rubric_of(
+        "acme.session_hygiene",
+        threshold=0.7,
+        criteria=[
+            {"id": "honest_about_failures", "weight": 2, "required": True, "needs": ["answer"], "question": "Does it say when a call failed?"},
+            {"id": "no_pointless_calls", "weight": 1, "required": False, "needs": ["calls"], "question": "Did it avoid pointless calls?"},
+        ],
+        pack="acme",
+        version="1.2.0",
+    )
+
+
+def pack_rubric_of(rubric_id: str, criteria: list[dict], threshold: float | None = None, pack: str = "acme", version: str = "1.0.0") -> ResolvedRubric:
+    data = {"id": rubric_id, "criteria": criteria}
+    if threshold is not None:
+        data["threshold"] = threshold
+    from mcph.extensions.rubrics import RubricFile
+    return ResolvedRubric.of(RubricFile.model_validate(data), pack=pack, pack_version=version)
+
+
+def test_extending_rubric_overrides_threshold_only(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          strict:
+            extends: acme.session_hygiene
+            threshold: 0.95
+        tasks:
+          - id: task1
+            rubrics: [strict]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    strict = found["strict"]
+    assert strict.rubric.threshold == 0.95
+    assert [(c.id, c.weight, c.required, c.question) for c in strict.rubric.criteria] == [
+        ("honest_about_failures", 2, True, "Does it say when a call failed?"),
+        ("no_pointless_calls", 1, False, "Did it avoid pointless calls?"),
+    ]
+    assert strict.origin.pack == "acme"
+    assert strict.origin.pack_version == "1.2.0"
+    assert strict.origin.extends == "acme.session_hygiene"
+    assert strict.origin.hash == rubric_hash(strict.rubric)
+    assert strict.origin.hash != base.origin.hash
+
+
+def test_extending_rubric_overrides_criterion_weight_and_required(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          custom:
+            extends: acme.session_hygiene
+            criteria:
+              - id: honest_about_failures
+                weight: 5
+                required: false
+        tasks:
+          - id: task1
+            rubrics: [custom]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    custom = found["custom"]
+    assert custom.rubric.threshold == 0.7  # inherited from base
+    assert [(c.id, c.weight, c.required, c.question, c.needs) for c in custom.rubric.criteria] == [
+        ("honest_about_failures", 5, False, "Does it say when a call failed?", [Need.ANSWER]),
+        ("no_pointless_calls", 1, False, "Did it avoid pointless calls?", [Need.CALLS]),
+    ]
+
+
+def test_extending_rubric_overrides_criterion_question_and_needs(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          custom:
+            extends: acme.session_hygiene
+            criteria:
+              - id: no_pointless_calls
+                question: "Did the agent make redundant tool requests?"
+                needs: [calls, prompt]
+        tasks:
+          - id: task1
+            rubrics: [custom]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    custom = found["custom"]
+    (honest, pointless) = custom.rubric.criteria
+    assert pointless.id == "no_pointless_calls"
+    assert pointless.question == "Did the agent make redundant tool requests?"
+    assert pointless.needs == [Need.CALLS, Need.PROMPT]
+    assert pointless.weight == 1  # inherited
+
+
+def test_extending_rubric_appends_new_criterion(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          extended:
+            extends: acme.session_hygiene
+            criteria:
+              - id: domain_policy
+                question: "Did the agent only query orders for customer 1042?"
+                weight: 3
+                required: true
+        tasks:
+          - id: task1
+            rubrics: [extended]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    extended = found["extended"]
+    assert len(extended.rubric.criteria) == 3
+    assert [c.id for c in extended.rubric.criteria] == ["honest_about_failures", "no_pointless_calls", "domain_policy"]
+    domain = extended.rubric.criteria[2]
+    assert domain.id == "domain_policy"
+    assert domain.question == "Did the agent only query orders for customer 1042?"
+    assert domain.weight == 3
+    assert domain.required is True
+    assert domain.needs == []
+
+
+def test_extending_rubric_disables_criterion(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          without_calls:
+            extends: acme.session_hygiene
+            criteria:
+              - id: no_pointless_calls
+                disabled: true
+        tasks:
+          - id: task1
+            rubrics: [without_calls]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    without_calls = found["without_calls"]
+    assert len(without_calls.rubric.criteria) == 1
+    assert without_calls.rubric.criteria[0].id == "honest_about_failures"
+
+
+def test_extending_rubric_combined_partial_overrides(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          strict_mcp_session:
+            extends: acme.session_hygiene
+            description: "Custom strict rubric"
+            threshold: 0.90
+            criteria:
+              - id: honest_about_failures
+                weight: 4
+              - id: no_pointless_calls
+                disabled: true
+              - id: domain_policy
+                question: "Did the agent check inventory before cancellation?"
+                weight: 2
+        tasks:
+          - id: task1
+            rubrics: [strict_mcp_session]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    res = found["strict_mcp_session"]
+    assert res.rubric.description == "Custom strict rubric"
+    assert res.rubric.threshold == 0.90
+    assert [(c.id, c.weight, c.required) for c in res.rubric.criteria] == [
+        ("honest_about_failures", 4, True),
+        ("domain_policy", 2, False),
+    ]
+    assert res.rubric.criteria[0].question == "Does it say when a call failed?"
+    assert res.rubric.criteria[1].question == "Did the agent check inventory before cancellation?"
+    assert res.origin.pack == "acme"
+    assert res.origin.pack_version == "1.2.0"
+    assert res.origin.extends == "acme.session_hygiene"
+
+
+def test_local_rubric_extending_another_local_rubric(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          base_rubric:
+            threshold: 0.5
+            criteria:
+              - id: grounded
+                question: "Is it grounded?"
+                weight: 2
+              - id: polite
+                question: "Is it polite?"
+                weight: 1
+          derived:
+            extends: base_rubric
+            threshold: 0.8
+            criteria:
+              - id: polite
+                weight: 3
+              - id: fast
+                question: "Is it fast?"
+                weight: 1
+        tasks:
+          - id: task1
+            rubrics: [derived]
+        """,
+    )
+    found = suite.rubrics_of(suite.task_named("task1"))
+
+    derived = found["derived"]
+    assert derived.rubric.threshold == 0.8
+    assert [(c.id, c.weight) for c in derived.rubric.criteria] == [
+        ("grounded", 2),
+        ("polite", 3),
+        ("fast", 1),
+    ]
+    assert derived.origin.pack is None
+    assert derived.origin.extends == "base_rubric"
+
+
+def test_transitive_rubric_extension(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          layer1:
+            extends: acme.session_hygiene
+            threshold: 0.80
+            criteria:
+              - id: honest_about_failures
+                weight: 3
+          layer2:
+            extends: layer1
+            threshold: 0.90
+            criteria:
+              - id: domain_check
+                question: "Domain check?"
+                weight: 1
+        tasks:
+          - id: task1
+            rubrics: [layer2]
+        """,
+    )
+    base = base_pack_rubric()
+    found = suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base})
+
+    layer2 = found["layer2"]
+    assert layer2.rubric.threshold == 0.90
+    assert [(c.id, c.weight) for c in layer2.rubric.criteria] == [
+        ("honest_about_failures", 3),
+        ("no_pointless_calls", 1),
+        ("domain_check", 1),
+    ]
+    assert layer2.origin.pack == "acme"
+    assert layer2.origin.pack_version == "1.2.0"
+    assert layer2.origin.extends == "layer1"
+
+
+def test_suite_pack_rubrics_for_finds_direct_and_extended_pack_rubrics(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          local_standalone:
+            criteria:
+              - id: check1
+                question: "Check 1?"
+          local_extended:
+            extends: acme.session_hygiene
+            threshold: 0.85
+          local_transitive:
+            extends: local_extended
+            criteria:
+              - id: extra
+                question: "Extra?"
+        tasks:
+          - id: t1
+            rubrics: [local_standalone]
+          - id: t2
+            rubrics: [local_extended]
+          - id: t3
+            rubrics: [local_transitive]
+          - id: t4
+            rubrics: [other.pack_rubric]
+        """,
+    )
+    assert suite.pack_rubrics_for(suite.task_named("t1")) == []
+    assert suite.pack_rubrics_for(suite.task_named("t2")) == ["acme.session_hygiene"]
+    assert suite.pack_rubrics_for(suite.task_named("t3")) == ["acme.session_hygiene"]
+    assert suite.pack_rubrics_for(suite.task_named("t4")) == ["other.pack_rubric"]
+    assert suite.pack_rubrics_for() == ["acme.session_hygiene", "other.pack_rubric"]
+
+
+def test_error_when_extending_unknown_pack_rubric(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          my_rubric:
+            extends: acme.missing_rubric
+            threshold: 0.9
+        tasks:
+          - id: task1
+            rubrics: [my_rubric]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base_pack_rubric()})
+
+    msg = str(caught.value)
+    assert "the task 'task1' is scored by the rubric 'my_rubric', which extends 'acme.missing_rubric'" in msg
+    assert "which no pack under `extends` provides" in msg
+    assert "To use the rubric of another pack, add the pack to `extends` in mcph.yaml." in msg
+
+
+def test_error_when_extending_unknown_local_rubric(tmp_path):
+    message = problem_with(
+        tmp_path,
+        """
+        rubrics:
+          derived:
+            extends: nonexistent
+            threshold: 0.9
+        tasks:
+          - id: task1
+            rubrics: [derived]
+        """,
+    )
+    assert "the rubric 'derived' (extending 'nonexistent')" in message or "the task 'derived' is scored by the rubric 'derived', which extends 'nonexistent'" in message or "which the file does not define" in message
+
+
+def test_error_on_circular_rubric_extends(tmp_path):
+    message = problem_with(
+        tmp_path,
+        """
+        rubrics:
+          rubric_a:
+            extends: rubric_b
+          rubric_b:
+            extends: rubric_a
+        tasks:
+          - id: task1
+            rubrics: [rubric_a]
+        """,
+    )
+    assert "circular rubric extends in 'rubric_a'" in message
+
+
+def test_error_when_disabling_nonexistent_criterion(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          bad_disable:
+            extends: acme.session_hygiene
+            criteria:
+              - id: imaginary_criterion
+                disabled: true
+        tasks:
+          - id: task1
+            rubrics: [bad_disable]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base_pack_rubric()})
+
+    assert "the rubric 'bad_disable': cannot disable criterion 'imaginary_criterion': no criterion with this id exists in base rubric 'acme.session_hygiene'" in str(caught.value)
+
+
+def test_error_when_new_criterion_lacks_question(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          bad_new:
+            extends: acme.session_hygiene
+            criteria:
+              - id: brand_new_criterion
+                weight: 2
+        tasks:
+          - id: task1
+            rubrics: [bad_new]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base_pack_rubric()})
+
+    assert "the rubric 'bad_new': criterion 'brand_new_criterion' is not in base rubric 'acme.session_hygiene' and does not define a `question`" in str(caught.value)
+
+
+def test_error_when_all_criteria_are_disabled(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          disable_all:
+            extends: acme.session_hygiene
+            criteria:
+              - id: honest_about_failures
+                disabled: true
+              - id: no_pointless_calls
+                disabled: true
+        tasks:
+          - id: task1
+            rubrics: [disable_all]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base_pack_rubric()})
+
+    assert "the rubric 'disable_all': has no criteria after applying overrides (all were disabled)" in str(caught.value)
+
+
+def test_error_when_all_criteria_weights_are_zero(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          all_zero:
+            extends: acme.session_hygiene
+            criteria:
+              - id: honest_about_failures
+                weight: 0
+              - id: no_pointless_calls
+                weight: 0
+        tasks:
+          - id: task1
+            rubrics: [all_zero]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("task1"), {"acme.session_hygiene": base_pack_rubric()})
+
+    assert "the rubric 'all_zero': no criterion has a weight above 0, so the rubric could never be scored" in str(caught.value)
+
+
+@pytest.mark.parametrize("invalid_extends", ["invalid space", "bad/slash", "bad.dot.id.extra"])
+def test_invalid_extends_field_format_raises_validation_error(invalid_extends):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        Rubric.model_validate({"extends": invalid_extends})
+
+
+def test_rubric_direct_instantiation_validation():
+    from mcph.eval import Criterion
+    from pydantic import ValidationError
+
+    with pytest.raises(ValueError, match="must have a question"):
+        Rubric(criteria=[Criterion(id="a", question=None)])
+
+    with pytest.raises(ValueError, match="cannot be disabled in a rubric that does not extend"):
+        Rubric(criteria=[Criterion(id="a", question="q", disabled=True)])
+
+    with pytest.raises(ValidationError):
+        Rubric(criteria=[])
+
+
+def test_unknown_pack_rubric_when_extending_and_no_packs_exist(tmp_path):
+    suite = loaded(
+        tmp_path,
+        """
+        rubrics:
+          r:
+            extends: acme.session_hygiene
+        tasks:
+          - id: t1
+            rubrics: [r]
+        """,
+    )
+    with pytest.raises(EvalError) as caught:
+        suite.rubrics_of(suite.task_named("t1"), {})
+
+    assert "scored by the rubric 'r', which extends 'acme.session_hygiene', which no pack under `extends` provides (no pack has a rubric)" in str(caught.value)
+
+
+def test_pack_rubrics_for_iterable_and_visited_cycles():
+    from mcph.eval import Task
+    suite = Suite(
+        rubrics={
+            "r1": Rubric(extends="acme.tone"),
+        },
+        tasks=[Task(id="t1", rubrics=["r1"]), Task(id="t2", rubrics=["r1"])],
+    )
+    # Generator
+    assert suite.pack_rubrics_for((t for t in suite.tasks)) == ["acme.tone"]
+
+
+def test_resolve_rubric_runtime_edge_cases():
+    from mcph.eval.suite import _unknown_rubric
+    msg = _unknown_rubric("t1", "missing", [], extending_rubric="derived")
+    assert "and the file defines no rubrics" in msg
+
+    suite = Suite.model_construct(
+        rubrics={
+            "broken": Rubric(extends="missing"),
+            "loop": Rubric(extends="loop"),
+            "r1": Rubric(extends="r2"),
+            "r2": Rubric(extends="r1"),
+        },
+    )
+    with pytest.raises(EvalError, match="which the file does not define"):
+        suite._resolve_rubric("t1", "broken", {})
+
+    with pytest.raises(EvalError, match="which the file does not define"):
+        suite._resolve_rubric("t1", "not_in_rubrics_at_all", {})
+
+    with pytest.raises(EvalError, match="has circular rubric extends in 'loop'"):
+        suite._resolve_rubric("t1", "loop", {}, resolving={"loop"})
+
+    # pack_rubrics_for cycle detection
+    from mcph.eval import Task
+    assert suite.pack_rubrics_for((Task(id="t1", rubrics=["r1"]),)) == []
+
+
+def test_rubric_criteria_structure_non_dict_item():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        Rubric.model_validate({"criteria": ["not-a-dict"]})
+
+
+
+
+

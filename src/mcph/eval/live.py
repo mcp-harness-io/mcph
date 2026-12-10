@@ -227,7 +227,11 @@ def plan_run(
         raise EvalError(f"{names} {has} no tasks to run")
     if without := [f"{name}:{task.id}" for name, tasks in tasks_of.items() for task in tasks if task.prompt is None]:
         raise EvalError(f"there is nothing to ask the agent: the task {', '.join(without)} has no `prompt`")
-    packs = pack_rubrics(config, (task for tasks in tasks_of.values() for task in tasks))
+    packs = pack_rubrics(
+        config,
+        (task for tasks in tasks_of.values() for task in tasks),
+        suites=[suite.suite for suite, _, _ in planned],
+    )
     rubrics_of = {
         (suite.name, task.id): suite.suite.rubrics_of(task, packs) for suite, _, _ in planned for task in tasks_of[suite.name]
     }

@@ -555,6 +555,18 @@
           ],
           "default": null,
           "title": "Pack Version"
+        },
+        "extends": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extends"
         }
       },
       "required": [

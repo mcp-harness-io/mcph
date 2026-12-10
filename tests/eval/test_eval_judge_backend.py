@@ -473,7 +473,9 @@ async def test_http_direct_backend_run(monkeypatch):
         return Reply(ask.key, text=answer, model=model, tokens_out=42, cost_usd=0.001)
 
     monkeypatch.setattr("mcph.eval.http_judge.openai_direct_ask", mock_ask)
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_direct_ask", mock_ask)
 
+    # OpenAI direct
     judge = Judge(preset="openai", model="gpt-4o", url="http://localhost:11434/v1")
     backend = HttpDirectBackend(judge)
 
@@ -485,11 +487,24 @@ async def test_http_direct_backend_run(monkeypatch):
     assert replies[0].text == answer
     assert replies[0].tokens_out == 42
 
+    # Anthropic direct
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    judge_anthropic = Judge(preset="anthropic", model="claude-3-haiku-20240307", api_key="${ANTHROPIC_API_KEY}")
+    backend_anthropic = HttpDirectBackend(judge_anthropic)
+    replies_anthropic = await backend_anthropic.run([Ask("a3", "prompt 3")], lambda a, r: None)
+    assert len(replies_anthropic) == 1
+    assert replies_anthropic[0].key == "a3"
+
 
 @pytest.mark.anyio
 async def test_batch_backend_run(monkeypatch):
     from mcph.eval.judge_backend import BatchBackend
     from mcph.eval.http_judge import BatchStatus
+
+    # Empty asks
+    judge = Judge(preset="openai", model="gpt-4o-mini", batch=True)
+    backend = BatchBackend(judge)
+    assert await backend.run([], lambda a, r: None) == []
 
     async def mock_submit(asks, model, url, api_key, timeout, transport=None):
         return "batch-test-123"
@@ -504,15 +519,67 @@ async def test_batch_backend_run(monkeypatch):
     monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll)
     monkeypatch.setattr("mcph.eval.http_judge.openai_batch_results", mock_results)
 
-    judge = Judge(preset="openai", model="gpt-4o-mini", batch=True)
-    backend = BatchBackend(judge)
-
     done_records = []
     replies = await backend.run([Ask("a1", "prompt 1")], lambda a, r: done_records.append((a, r)))
 
     assert len(replies) == 1
     assert replies[0].key == "a1"
     assert replies[0].tokens_out == 20
+
+    # Anthropic batch run
+    async def mock_anthropic_submit(asks, model, url, api_key, timeout, transport=None):
+        return "msgbatch_123"
+    async def mock_anthropic_poll(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="ended", total=1, completed=1)
+    async def mock_anthropic_results(batch_id, model, url, api_key, timeout, transport=None):
+        return {"a2": Reply("a2", text='{"criteria": []}', model=model, tokens_out=15, cost_usd=0.0002)}
+
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_submit", mock_anthropic_submit)
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_poll", mock_anthropic_poll)
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_results", mock_anthropic_results)
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    anthropic_judge = Judge(preset="anthropic", model="claude-3-haiku-20240307", batch=True, api_key="${ANTHROPIC_API_KEY}")
+    anthropic_backend = BatchBackend(anthropic_judge)
+    ant_replies = await anthropic_backend.run([Ask("a2", "prompt 2")], lambda a, r: None)
+    assert len(ant_replies) == 1
+    assert ant_replies[0].key == "a2"
+
+    # Mock asyncio.sleep so polling loops don't block
+    async def fast_sleep(s):
+        pass
+    monkeypatch.setattr(asyncio, "sleep", fast_sleep)
+
+    # Anthropic batch failure
+    async def mock_anthropic_poll_failed(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="cancelled", error_message="Canceled by user")
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_poll", mock_anthropic_poll_failed)
+    with pytest.raises(EvalError, match="Anthropic batch msgbatch_123 cancelled"):
+        await anthropic_backend.run([Ask("a2", "prompt 2")], lambda a, r: None)
+
+    # OpenAI batch failure & timeout
+    async def mock_openai_poll_failed(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="failed", error_message="Internal error")
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_openai_poll_failed)
+    with pytest.raises(EvalError, match="OpenAI batch batch-test-123 failed"):
+        await backend.run([Ask("a1", "prompt 1")], lambda a, r: None)
+
+    # Timeouts
+    async def mock_poll_in_progress(batch_id, url, api_key, timeout, transport=None):
+        return BatchStatus(id=batch_id, status="in_progress")
+    monkeypatch.setattr("mcph.eval.http_judge.openai_batch_poll", mock_poll_in_progress)
+    timeout_judge = Judge(preset="openai", model="gpt-4o-mini", batch=True, timeout=0.01)
+    timeout_backend = BatchBackend(timeout_judge)
+    with pytest.raises(EvalError, match="timed out"):
+        await timeout_backend.run([Ask("a1", "prompt 1")], lambda a, r: None)
+
+    monkeypatch.setattr("mcph.eval.http_judge.anthropic_batch_poll", mock_poll_in_progress)
+    ant_timeout_judge = Judge(preset="anthropic", model="claude-3-haiku-20240307", batch=True, timeout=0.01, api_key="${ANTHROPIC_API_KEY}")
+    ant_timeout_backend = BatchBackend(ant_timeout_judge)
+    with pytest.raises(EvalError, match="timed out"):
+        await ant_timeout_backend.run([Ask("a2", "prompt 2")], lambda a, r: None)
+
+
 
 
 
