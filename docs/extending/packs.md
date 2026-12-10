@@ -22,6 +22,25 @@ A source is:
 | `builtin:core` | A pack that ships with `mcph`: `builtin:` and its name. |
 | `./packs/acme` | A directory, relative to the directory of `mcph.yaml`. |
 | `/opt/packs/acme`, `~/packs/acme` | A directory by its absolute path, or in your home directory. |
+| `git+https://host/org/repo.git@v1.0.0` | A remote Git repository pinned to a tag or commit SHA. |
+| `git+https://host/org/repo.git@v1.0.0#path=packs/core` | A pack in a subpath of a Git repository or monorepo. |
+
+### Git packs
+
+You can distribute and share packs across teams using Git repositories:
+
+```yaml
+extends:
+  # Load the core pack or community packs directly from Git
+  - git+https://github.com/mcp-harness-io/mcph-packs.git@v1.0.0#path=packs/core
+  # Standalone single-pack repository
+  - git+https://github.com/acme/mcp-pack.git@v2.1.0
+```
+
+- **Pinning:** Git pack sources require explicit pinning using a tag (e.g. `@v1.0.0`) or a commit SHA. Unpinned sources or branch names are rejected to guarantee reproducible evaluation and doctor checks.
+- **Monorepos & Subpaths:** Use `#path=<subpath>` (or `#subdirectory=`) to resolve a pack from a subfolder of a repository.
+- **Caching:** Cloned repositories are cached locally under `~/.cache/mcph/packs/` (customizable via `MCPH_CACHE_DIR`). Subsequent runs reuse the cached checkout without network access.
+- **Community packs:** Community and official packs are available in the [mcph-packs repository](https://github.com/mcp-harness-io/mcph-packs).
 
 **Without any pack there is no rule.** Even the rules that ship with `mcph` are the pack `builtin:core`, so a `mcph.yaml` with no `extends` makes `mcph doctor run` reach the servers and warn that nothing is checked (and the warning fails a `--strict` run). `mcph init` writes `extends: [builtin:core]` for you, and `mcph init --extend SOURCE` (repeatable) writes the packs you name instead: add `--extend builtin:core` to keep the core rules next to your own.
 

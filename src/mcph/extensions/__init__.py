@@ -29,19 +29,24 @@ from mcph.extensions.registry import (
 )
 from mcph.extensions.report import format_packs, format_verification
 from mcph.extensions.resolver import (
+    CACHE_DIR_ENV,
     BuiltinResolver,
     DirectoryResolver,
+    GitResolver,
     ResolvedPack,
     Resolver,
+    default_cache_dir,
     resolve_pack,
 )
 from mcph.extensions.rubrics import PackRubric, RubricFile, RubricIndex, load_rubrics, read_rubrics
 
 __all__ = [
     "ADD_A_PACK",
+    "CACHE_DIR_ENV",
     "MANIFEST_NAME",
     "BuiltinResolver",
     "DirectoryResolver",
+    "GitResolver",
     "LoadedPack",
     "PackError",
     "PackManifest",
@@ -52,6 +57,7 @@ __all__ = [
     "Resolver",
     "RubricFile",
     "RubricIndex",
+    "default_cache_dir",
     "doctor_rule",
     "format_packs",
     "format_verification",

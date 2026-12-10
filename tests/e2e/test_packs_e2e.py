@@ -327,3 +327,52 @@ def test_a_broken_rubric_file_is_found_by_verify_and_by_the_listing_and_fixing_i
     (pack / "rubrics" / "hygiene.yaml").write_text(HYGIENE)
     assert project.mcph("pack", "verify", str(pack)).exit_code == 0
     assert "  rubric acme.session_hygiene" in project.mcph("pack", "list").output
+
+
+def test_git_pack_e2e_doctor_and_list(project, tmp_path):
+    git_repo = tmp_path / "team-packs-repo"
+    git_repo.mkdir()
+
+    def run_git(*args: str) -> None:
+        subprocess.run(
+            ["git", *args],
+            cwd=git_repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+    run_git("init", "-b", "main")
+    run_git("config", "user.name", "Tester")
+    run_git("config", "user.email", "tester@example.com")
+    run_git("config", "commit.gpgSign", "false")
+
+    pack_dir = git_repo / "packs" / "security"
+    (pack_dir / "rules").mkdir(parents=True)
+    (pack_dir / "rules" / "rules.py").write_text(textwrap.dedent(NO_DELETE))
+    (pack_dir / "mcph-pack.yaml").write_text(
+        'name: security\nversion: "1.0.0"\ndescription: Team security pack\nrules:\n  - rules/rules.py\n'
+    )
+
+    run_git("add", ".")
+    run_git("commit", "-m", "feat: initial security pack")
+    run_git("tag", "v1.0.0")
+
+    git_source = f"git+file://{git_repo}@v1.0.0#path=packs/security"
+    project.write_config(
+        project.demo_server("orders", tools="get_order,delete_order"),
+        extends=["builtin:core", git_source],
+    )
+
+    doctor_res = project.doctor()
+    assert doctor_res.exit_code == 0, doctor_res.output
+    assert "  WARN   acme.no_delete: delete_order deletes data" in doctor_res.output
+
+    list_res = project.mcph("pack", "list")
+    assert list_res.exit_code == 0, list_res.output
+    assert f"security 1.0.0 ({git_source})" in list_res.output
+
+    rules_res = project.mcph("doctor", "rules")
+    assert rules_res.exit_code == 0, rules_res.output
+    assert f"security ({git_source})" in rules_res.output
+
