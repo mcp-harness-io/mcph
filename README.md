@@ -7,7 +7,7 @@
 | src/mcph/\_\_init\_\_.py                     |        3 |        0 |    100% |           |
 | src/mcph/\_\_main\_\_.py                     |        2 |        0 |    100% |           |
 | src/mcph/auth\_probe.py                      |       88 |        0 |    100% |           |
-| src/mcph/cli.py                              |      441 |        1 |     99% |       382 |
+| src/mcph/cli.py                              |      443 |        1 |     99% |       382 |
 | src/mcph/config.py                           |      531 |       11 |     98% |330, 403, 407, 434, 446-447, 449, 453, 457-458, 460 |
 | src/mcph/doctor.py                           |      167 |        0 |    100% |           |
 | src/mcph/environment.py                      |       58 |        0 |    100% |           |
@@ -21,27 +21,27 @@
 | src/mcph/eval/config.py                      |      153 |        0 |    100% |           |
 | src/mcph/eval/diff.py                        |      267 |        0 |    100% |           |
 | src/mcph/eval/diff\_text.py                  |      184 |        0 |    100% |           |
-| src/mcph/eval/http\_judge.py                 |      246 |       28 |     89% |95, 103-104, 176-177, 181, 238, 250, 269, 304, 310, 317-318, 333-334, 375, 377-378, 386-387, 442, 463, 508, 514, 531-532, 544-545 |
-| src/mcph/eval/json\_report.py                |      304 |        0 |    100% |           |
+| src/mcph/eval/http\_judge.py                 |      246 |        0 |    100% |           |
+| src/mcph/eval/json\_report.py                |      306 |        0 |    100% |           |
 | src/mcph/eval/judge.py                       |       83 |        0 |    100% |           |
 | src/mcph/eval/judge\_answer.py               |       78 |        0 |    100% |           |
-| src/mcph/eval/judge\_backend.py              |      169 |       18 |     89% |172, 191, 194-195, 208-219, 232-233 |
+| src/mcph/eval/judge\_backend.py              |      169 |        0 |    100% |           |
 | src/mcph/eval/judge\_cache.py                |       49 |        0 |    100% |           |
 | src/mcph/eval/judge\_request.py              |       75 |        0 |    100% |           |
 | src/mcph/eval/judge\_totals.py               |       31 |        0 |    100% |           |
-| src/mcph/eval/judging.py                     |      347 |       52 |     85% |278-280, 282-283, 310-312, 317-318, 325, 368, 375-376, 378-379, 391, 411-412, 425, 429, 435-437, 463-468, 477-480, 508-525, 560 |
+| src/mcph/eval/judging.py                     |      348 |       19 |     95% |509-526, 561 |
 | src/mcph/eval/junit.py                       |       55 |        0 |    100% |           |
-| src/mcph/eval/live.py                        |      334 |       11 |     97% |237, 398-399, 447-460 |
+| src/mcph/eval/live.py                        |      334 |       11 |     97% |241, 402-403, 451-464 |
 | src/mcph/eval/outcome.py                     |       66 |        0 |    100% |           |
 | src/mcph/eval/output.py                      |       16 |        0 |    100% |           |
-| src/mcph/eval/packs.py                       |       18 |        0 |    100% |           |
+| src/mcph/eval/packs.py                       |       26 |        0 |    100% |           |
 | src/mcph/eval/record.py                      |       20 |        0 |    100% |           |
 | src/mcph/eval/report.py                      |      168 |        0 |    100% |           |
-| src/mcph/eval/rubric.py                      |       92 |        0 |    100% |           |
+| src/mcph/eval/rubric.py                      |      162 |        1 |     99% |       198 |
 | src/mcph/eval/run.py                         |       69 |        0 |    100% |           |
 | src/mcph/eval/runner.py                      |       55 |        0 |    100% |           |
 | src/mcph/eval/score.py                       |      104 |        0 |    100% |           |
-| src/mcph/eval/suite.py                       |      246 |        0 |    100% |           |
+| src/mcph/eval/suite.py                       |      317 |        1 |     99% |       271 |
 | src/mcph/extensions/\_\_init\_\_.py          |        7 |        0 |    100% |           |
 | src/mcph/extensions/loading.py               |       39 |        0 |    100% |           |
 | src/mcph/extensions/pack.py                  |       83 |        0 |    100% |           |
@@ -49,7 +49,7 @@
 | src/mcph/extensions/report.py                |       52 |        0 |    100% |           |
 | src/mcph/extensions/resolver/\_\_init\_\_.py |       23 |        0 |    100% |           |
 | src/mcph/extensions/resolver/base.py         |       10 |        0 |    100% |           |
-| src/mcph/extensions/resolver/builtin.py      |       57 |       10 |     82% |10-11, 55-58, 80-81, 85-86 |
+| src/mcph/extensions/resolver/builtin.py      |       57 |        2 |     96% |     10-11 |
 | src/mcph/extensions/resolver/directory.py    |       21 |        0 |    100% |           |
 | src/mcph/extensions/resolver/git.py          |      102 |        4 |     96% |28, 95, 119, 178 |
 | src/mcph/extensions/rubrics.py               |       99 |        0 |    100% |           |
@@ -89,7 +89,7 @@
 | src/mcph/trace/show.py                       |      110 |        0 |    100% |           |
 | src/mcph/trace/storage.py                    |      197 |        0 |    100% |           |
 | src/mcph/trace/text.py                       |       39 |        0 |    100% |           |
-| **TOTAL**                                    | **9296** |  **146** | **98%** |           |
+| **TOTAL**                                    | **9450** |   **61** | **99%** |           |
 
 
 ## Setup coverage badge
