@@ -99,9 +99,15 @@ def test_an_unknown_builtin_pack_lists_the_bundled_ones(tmp_path):
 
 
 def test_a_source_of_another_kind_is_unsupported(tmp_path):
+    message = error_for(config_with(tmp_path, "extends:\n  - custom://example.com/p\n"))
+
+    assert message.startswith("unsupported pack source 'custom://example.com/p'")
+
+
+def test_an_unpinned_git_source_is_reported_with_a_pinning_hint(tmp_path):
     message = error_for(config_with(tmp_path, "extends:\n  - git+https://example.com/p.git\n"))
 
-    assert message.startswith("unsupported pack source 'git+https://example.com/p.git'")
+    assert "unpinned git pack source 'git+https://example.com/p.git': a tag or commit SHA ref is required" in message
 
 
 def test_an_unknown_rule_is_reported_with_a_suggestion_and_the_known_rules(tmp_path):

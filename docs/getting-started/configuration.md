@@ -119,7 +119,7 @@ Every template starts with `extends: [builtin:core]`, and the file has comments 
 | `version` | no | `"1"`, the only version. |
 | `servers` | **yes** | The list of servers, at least one. [Below](#servers). |
 | `agents` | no | Named agent configurations shared across eval runners, matrices, judges, and interactive `mcph client-test`. [Below](#agents). |
-| `extends` | no | The packs whose rules `doctor` uses, and whose rubrics a task of an eval suite may name: a directory, or `builtin:<name>`. Without a pack there is no rule; `builtin:core` has the rules and the rubric that ship with `mcph`. |
+| `extends` | no | The packs whose rules `doctor` uses, and whose rubrics a task of an eval suite may name: a directory, `builtin:<name>`, or a Git pack (`git+https://...@<ref>#path=<subpath>`). Without a pack there is no rule; `builtin:core` has the rules and the rubric that ship with `mcph`. |
 | `doctor` | no | Settings of `mcph doctor`. `rules` sets how serious each rule is: `error`, `warn` or `off`, as in the [quick start](../index.md#quick-start). |
 | `eval` | no | Settings of `mcph eval`: the `suites` to run, and the `judges` that score them. [Below](#eval). |
 

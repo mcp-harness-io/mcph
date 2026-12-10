@@ -82,7 +82,13 @@ def test_a_file_is_not_a_pack_directory(base):
 
 
 @pytest.mark.parametrize(
-    "source", ["builtin:core", "git+https://example.com/p.git@v1", "https://example.com/p"]
+    "source",
+    [
+        "builtin:core",
+        "git+https://example.com/p.git@v1",
+        "https://example.com/p",
+        "git@github.com:org/p.git",
+    ],
 )
 def test_the_directory_resolver_leaves_sources_with_a_scheme_to_others(base, source):
     assert DirectoryResolver().resolve(source, base) is None
@@ -150,12 +156,26 @@ def test_the_default_resolvers_handle_directories(base):
 
 def test_a_source_that_no_resolver_understands_is_unsupported(base):
     with pytest.raises(PackError) as excinfo:
-        resolve_pack("git+https://example.com/p.git@v1", base)
+        resolve_pack("custom://example.com/p", base)
 
     assert str(excinfo.value) == (
-        "unsupported pack source 'git+https://example.com/p.git@v1': "
-        "use a directory or 'builtin:<name>'"
+        "unsupported pack source 'custom://example.com/p': "
+        "use a directory, 'builtin:<name>', or 'git+https://...@<ref>'"
     )
+
+
+@pytest.mark.parametrize(
+    ("source", "expected_hint"),
+    [
+        ("https://github.com/org/repo.git", "use 'git+https://github.com/org/repo.git@<ref>'"),
+        ("git@github.com:org/repo.git", "use 'git+ssh://git@github.com:org/repo.git@<ref>'"),
+    ],
+)
+def test_unsupported_git_url_formats_provide_helpful_error_messages(base, source, expected_hint):
+    with pytest.raises(PackError) as excinfo:
+        resolve_pack(source, base)
+
+    assert expected_hint in str(excinfo.value)
 
 
 @pytest.mark.parametrize("source", ["", "   "])

@@ -18,6 +18,14 @@ def isolated_state_dir(tmp_path, monkeypatch):
     return state
 
 
+@pytest.fixture(autouse=True)
+def isolated_cache_dir(tmp_path, monkeypatch):
+    """Keep every test away from the real cache directory, where git packs live."""
+    cache = tmp_path / "mcph-cache"
+    monkeypatch.setenv("MCPH_CACHE_DIR", str(cache))
+    return cache
+
+
 @pytest.fixture(scope="session")
 def core_pack() -> LoadedPack:
     """The bundled ``core`` pack, loaded like mcph loads it for ``extends: [builtin:core]``."""
