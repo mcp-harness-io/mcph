@@ -1,10 +1,11 @@
 # Authoring Packs
 
-A pack is a directory with a manifest. This page writes one: [`examples/acme-pack/packs/acme`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack/packs/acme), which has five rules and a rubric, and shows how to check it. [Using Packs](packs.md) is about naming a pack in `mcph.yaml` and running it. The outputs below are files of [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack), recorded by its `record.sh`.
+A pack is a directory with a manifest. This page writes one: [`examples/acme-pack/packs/acme`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack/packs/acme), which has nine rules and a rubric, and shows how to check it. [Using Packs](packs.md) is about naming a pack in `mcph.yaml` and running it. The outputs below are files of [`examples/acme-pack`](https://github.com/mcp-harness-io/mcph/tree/main/examples/acme-pack), recorded by its `record.sh`.
 
 ```text
 packs/acme/
   mcph-pack.yaml
+  rules/conventions.yaml
   rules/no_delete.py
   rules/documentation.py
   rules/transport.py
@@ -93,35 +94,8 @@ A rule that raises an exception is reported as an error finding, and the other r
 
 For simple conventions and static assertions (naming patterns, maximum tool budgets, required annotations, or schema nesting depth), packs can declare rules directly in YAML files (e.g., `rules/conventions.yaml`) without writing any Python code:
 
-```yaml title="packs/acme/rules/conventions.yaml"
-rules:
-  - id: acme.snake_case_tools
-    description: Tool names must follow snake_case format.
-    severity: error
-    assert:
-      tool_names:
-        pattern: "^[a-z0-9_]{1,64}$"
-
-  - id: acme.max_tools_budget
-    description: Server must not expose more than 25 tools.
-    severity: warn
-    assert:
-      tool_count:
-        max: 25
-
-  - id: acme.require_annotations
-    description: Tools must declare read_only_hint or destructive_hint.
-    severity: warn
-    assert:
-      tool_annotations:
-        require_any: [read_only_hint, destructive_hint]
-
-  - id: acme.max_schema_depth
-    description: Tool input schemas must not exceed 4 nesting levels.
-    severity: warn
-    assert:
-      schema_depth:
-        max: 4
+```yaml title="examples/acme-pack/packs/acme/rules/conventions.yaml"
+--8<-- "examples/acme-pack/packs/acme/rules/conventions.yaml"
 ```
 
 List the `.yaml` file under `rules:` in `mcph-pack.yaml` alongside or in place of Python rule files:
@@ -131,7 +105,8 @@ name: acme
 version: "1.0.0"
 rules:
   - rules/conventions.yaml
-  - rules/custom_check.py
+  - rules/no_delete.py
+```
 ```
 
 ### Supported assertions

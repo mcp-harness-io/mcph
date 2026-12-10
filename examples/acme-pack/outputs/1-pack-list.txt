@@ -12,6 +12,10 @@ core 1.1.0 (builtin:core)
 
 acme 1.0.0 (./packs/acme)
   Our checks.
+  acme.snake_case_tools
+  acme.max_tools_budget
+  acme.require_annotations
+  acme.max_schema_depth
   acme.no_delete
   acme.say_read_only
   acme.describe_parameters

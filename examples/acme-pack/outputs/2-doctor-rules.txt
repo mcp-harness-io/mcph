@@ -9,6 +9,10 @@ core (builtin:core)
   oauth.registration         warn   Dynamic client registration is offered.
 
 acme (./packs/acme)
+  acme.snake_case_tools      error  Tool names must follow snake_case format.
+  acme.max_tools_budget      warn   Server must not expose more than 25 tools.
+  acme.require_annotations   warn   Tools must declare read_only_hint or destructive_hint.
+  acme.max_schema_depth      warn   Tool input schemas must not exceed 4 nesting levels.
   acme.no_delete             error  No tool deletes data.
   acme.say_read_only         warn   Every tool says whether it is read-only.
   acme.describe_parameters   warn   Every parameter has a description.
