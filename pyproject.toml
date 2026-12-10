@@ -1,6 +1,6 @@
 [project]
 name = "mcph"
-version = "0.7.0"
+version = "0.8.0"
 description = "MCP Harness: diagnostics, real-client proxy, and scored agent evals for MCP servers."
 readme = "README.md"
 license = "Apache-2.0"
