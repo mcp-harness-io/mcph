@@ -1,0 +1,2786 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Check MCP servers, watch a real client use them, and measure whether an agent succeeds">
+      
+      
+      
+        <link rel="canonical" href="https://mcp-harness-io.github.io/mcph/0.7/reference/run-report/">
+      
+      
+        <link rel="prev" href="../trace-format/">
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Run Report - mcph</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#run-report" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="mcph" class="md-header__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            mcph
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Run Report
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../.." class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../checks/doctor/" class="md-tabs__link">
+          
+  
+  
+  Server Checks
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../proxy/proxy/" class="md-tabs__link">
+          
+  
+  
+  Proxy & Gateway
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../agents/configuring/" class="md-tabs__link">
+          
+  
+  
+  Agents
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../evals/running/" class="md-tabs__link">
+          
+  
+  
+  Evals
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../extending/packs/" class="md-tabs__link">
+          
+  
+  
+  Extending
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../trace-format/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="mcph" class="md-nav__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    mcph
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environment & Secrets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Checks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server Checks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/doctor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Doctor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & OAuth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Proxy & Gateway
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Proxy & Gateway
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/proxy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Relays
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication Through the Proxy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/traces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inspecting Traces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/configuring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuring Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/client-test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interactive Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Sandbox & Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evals
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Evals
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Evals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Suite Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/repeats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeats & Matrix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/runners/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Eval Runners
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/rubrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rubrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/judges/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Judges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/report-print/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Printing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/report-diff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Extending
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/packs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/authoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authoring Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../trace-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Report
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The report
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The report">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An outcome
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-cell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A cell
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-criterion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A criterion
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-rubric" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which rubric
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-judge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A judge
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-a-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#versioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Versioning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#junit-xml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JUnit XML
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/mcp-harness-io/mcph/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The report
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The report">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An outcome
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-cell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A cell
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-criterion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A criterion
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-rubric" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which rubric
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-judge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A judge
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-a-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a report
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#versioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Versioning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#junit-xml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JUnit XML
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="run-report">Run report<a class="headerlink" href="#run-report" title="Permanent link">&para;</a></h1>
+<p><code>mcph eval</code> writes the results of a run as one JSON file: to <code>.mcph/evals/&lt;run&gt;-&lt;suites&gt;.json</code> by default, or to <code>FILE</code> with <code>--report FILE</code>. It is meant to be read back, by a comparison of two runs (<code>mcph report diff</code>, see <a href="../../evals/report-diff/">Comparing Reports</a>), by <code>mcph report print</code>, which prints it as <code>mcph eval</code> did, by a CI job, by anything that wants to know what mcph checked and what it found, so the format is written down here and versioned.</p>
+<p>The machine-readable form of this document is <a href="https://mcp-harness-io.github.io/mcph/latest/schemas/run-report.schema.json">run-report.schema.json</a>, the JSON Schema of the report. It is generated from the models in <code>mcph.eval.json_report</code> (<code>python -m mcph.schema</code>, written to <code>schemas/run-report.schema.json</code> of the repository), and a test fails if the file and the models disagree.</p>
+<h2 id="file">File<a class="headerlink" href="#file" title="Permanent link">&para;</a></h2>
+<ul>
+<li>One JSON object, indented, in UTF-8 with the non-ASCII characters written as <code>\uXXXX</code> escapes (as a trace is), and a newline at the end. A file that exists is replaced, and the directories it needs are made.</li>
+<li>Fields whose value is null are left out; a reader treats a missing field as null. The values inside <code>settings</code> are kept as they are: a <code>null</code> there is a limit that is not set.</li>
+<li>A report holds pieces of tool arguments and answers (in the problems), which can be sensitive: treat it like a trace. One that is written under a <code>.mcph</code> directory gets that directory's <code>.gitignore</code>.</li>
+</ul>
+<h2 id="the-report">The report<a class="headerlink" href="#the-report" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema_version</code></td>
+<td>integer</td>
+<td>The version of this format, currently <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>mcph_version</code></td>
+<td>string</td>
+<td>The version of mcph that wrote the report.</td>
+</tr>
+<tr>
+<td><code>created</code></td>
+<td>string</td>
+<td>When the report was made: UTC, <code>YYYY-MM-DDTHH:MM:SS.mmmZ</code>.</td>
+</tr>
+<tr>
+<td><code>passed</code></td>
+<td>boolean</td>
+<td>Every task that mcph ran passed in every cell (see <code>outcomes</code>), and no check of a recorded trace failed. A check that was skipped, or is off, is not a failure; a run that failed in a task that reached its pass rate does not fail the report.</td>
+</tr>
+<tr>
+<td><code>cells</code></td>
+<td>list</td>
+<td>The ways the tasks were run (a runner, a model and a target each: see below), in the order they were run. Missing for recorded traces, which were not run by mcph.</td>
+</tr>
+<tr>
+<td><code>outcomes</code></td>
+<td>list</td>
+<td>What the runs of each task in each cell came to: how many passed, the pass rate and pass^k (see below). Missing for recorded traces.</td>
+</tr>
+<tr>
+<td><code>summary</code></td>
+<td>object</td>
+<td><code>traces</code> (how many were checked), <code>failed_traces</code> (the traces with a failed check, whatever the pass rate), <code>checks</code>: the counts of every trace added up (see <code>counts</code>), and <code>judges</code>, when a judge was asked about a rubric: what each judge did (see <a href="#a-judge">A judge</a>).</td>
+</tr>
+<tr>
+<td><code>results</code></td>
+<td>list</td>
+<td>One object for each trace, in the order they were given or run.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-result">A result<a class="headerlink" href="#a-result" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>trace</code></td>
+<td>string</td>
+<td>The path of the trace, as it was given.</td>
+</tr>
+<tr>
+<td><code>session_id</code></td>
+<td>string</td>
+<td>The session id of the trace (see the <a href="../trace-format/">trace format</a>).</td>
+</tr>
+<tr>
+<td><code>started</code></td>
+<td>string</td>
+<td>When the session of the trace started (UTC, as <code>created</code>).</td>
+</tr>
+<tr>
+<td><code>duration_ms</code></td>
+<td>number</td>
+<td>How long the session lasted.</td>
+</tr>
+<tr>
+<td><code>suite</code></td>
+<td>string</td>
+<td>The suite whose checks the trace was held against. For a run, its <code>name</code> in <code>eval.suites</code> of <code>mcph.yaml</code>; for a recorded trace, the name or the path of the suite file as it was given. Missing when the trace was held against none.</td>
+</tr>
+<tr>
+<td><code>task</code></td>
+<td>string</td>
+<td>The task whose expectations the trace was held against. Missing when there was none.</td>
+</tr>
+<tr>
+<td><code>cell</code></td>
+<td>string</td>
+<td>The <code>id</code> of the cell that the run was made in (see <code>cells</code>; with the <code>suite</code> of this result it tells the cell). Missing for a recorded trace.</td>
+</tr>
+<tr>
+<td><code>repeat</code></td>
+<td>integer</td>
+<td>Which of the runs of the task in the cell this is, from 1: a task may be repeated (<code>repeat</code>, of the task or of its suite). Missing for a recorded trace.</td>
+</tr>
+<tr>
+<td><code>passed</code></td>
+<td>boolean</td>
+<td>No check of this trace failed.</td>
+</tr>
+<tr>
+<td><code>counts</code></td>
+<td>object</td>
+<td>How many checks ended each way: <code>passed</code>, <code>failed</code>, <code>skipped</code>, <code>off</code>.</td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td>object</td>
+<td>What the session checks ran with: the settings of the suite, with what the task put on top. Two reports that differ in a limit differ in what the checks were asked, not only in what they found.</td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td>object</td>
+<td>How the agent was run, when mcph ran it for this trace (<code>mcph eval</code>). Missing for a trace that was recorded and given with <code>--trace</code>. See below.</td>
+</tr>
+<tr>
+<td><code>checks</code></td>
+<td>list</td>
+<td>One object for each check, in the order the text of <code>mcph eval</code> has them: <code>agent_finished</code> first when there is a <code>run</code>, then the task checks, then the session checks, then the rubrics of the task.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="an-outcome">An outcome<a class="headerlink" href="#an-outcome" title="Permanent link">&para;</a></h3>
+<p>The runs of one task of a suite in one cell of it. A task is run <code>repeat</code> times (its own, or its suite's: the tasks of a suite may be run a different number of times), because an agent does not do the same thing every time (see <a href="../../evals/repeats/#repeats-and-the-pass-rate">Repeats &amp; Matrix</a>); a task that is run once has an outcome of one run.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>suite</code></td>
+<td>string</td>
+<td>The name of the suite.</td>
+</tr>
+<tr>
+<td><code>task</code></td>
+<td>string</td>
+<td>The id of the task.</td>
+</tr>
+<tr>
+<td><code>cell</code></td>
+<td>string</td>
+<td>The <code>id</code> of the cell, within the suite.</td>
+</tr>
+<tr>
+<td><code>runs</code></td>
+<td>integer</td>
+<td>How many times the task was run in the cell.</td>
+</tr>
+<tr>
+<td><code>runs_passed</code></td>
+<td>integer</td>
+<td>How many of the runs passed: none of their checks failed.</td>
+</tr>
+<tr>
+<td><code>pass_rate</code></td>
+<td>number</td>
+<td><code>runs_passed</code> / <code>runs</code>.</td>
+</tr>
+<tr>
+<td><code>pass_k</code></td>
+<td>boolean</td>
+<td>Pass^k: every one of the <code>runs</code> passed, which says that the agent does the task reliably and not only sometimes.</td>
+</tr>
+<tr>
+<td><code>required</code></td>
+<td>number</td>
+<td>The pass rate that the task asks for (its <code>pass_rate</code>, or that of its suite; by default 1, every run).</td>
+</tr>
+<tr>
+<td><code>passed</code></td>
+<td>boolean</td>
+<td><code>pass_rate</code> reaches <code>required</code>.</td>
+</tr>
+<tr>
+<td><code>scores</code></td>
+<td>list</td>
+<td>For each rubric that the task names, in the order of the checks of its runs: <code>rubric</code> (the name the task gives it: <code>order-handling</code>, <code>acme.session_hygiene</code>), <code>scored</code> (how many of the <code>runs</code> have a score for it) and <code>mean</code> (the mean of those scores, 0 to 1; missing when no run was scored). A run whose rubric was skipped (its judge failed, or nothing could be scored) has no score and is not in the mean. A rubric that every run left off (<code>--no-judge</code>) is not listed. Missing when the task names no rubric. <code>mcph report diff</code> compares the means of two reports.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-cell">A cell<a class="headerlink" href="#a-cell" title="Permanent link">&para;</a></h3>
+<p>A cell is one way of running a suite: a runner, a model and a target (see <a href="../../evals/running/">Running Evals</a>). Every task of a suite is run once in each cell of its matrix. Every suite has runners and a matrix of its own, so two suites may have a cell with the same <code>id</code> that is not the same cell.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>suite</code></td>
+<td>string</td>
+<td>The name of the suite whose cell it is.</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td><code>runner/target</code>, with the model between them when the matrix chose one: <code>sonnet/orders</code>, <code>claude/haiku/gateway</code>. The <code>cell</code> of a result refers to it.</td>
+</tr>
+<tr>
+<td><code>runner</code></td>
+<td>string</td>
+<td>The name of the runner in the <code>runners</code> of the suite in <code>mcph.yaml</code>.</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>string</td>
+<td>The server the agent got, or <code>gateway</code>.</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td>The model the agent was asked to use: the one the matrix chose, else the one the runner has. Missing when none was asked for (the agent's own choice).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-run">A run<a class="headerlink" href="#a-run" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prompt</code></td>
+<td>string</td>
+<td>What the agent was asked.</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>list of strings</td>
+<td>The command as the suite has it: the placeholders (<code>{mcp_config}</code>, <code>{prompt}</code>, ...) are not filled in, so that two reports of the same suite have the same command. For <code>preset: claude</code>, the command of the preset.</td>
+</tr>
+<tr>
+<td><code>exit_code</code></td>
+<td>integer</td>
+<td>What the command exited with. Missing when mcph stopped it before it did (the time limit, or an agent that had to be stopped).</td>
+</tr>
+<tr>
+<td><code>timed_out</code></td>
+<td>boolean</td>
+<td>The command did not finish in the time that the runner allows.</td>
+</tr>
+<tr>
+<td><code>duration_ms</code></td>
+<td>number</td>
+<td>How long the command ran.</td>
+</tr>
+<tr>
+<td><code>answer</code></td>
+<td>string</td>
+<td>What the agent answered: what the command printed, or, for <code>claude</code> and <code>codex</code>, the result it reported. Missing when there was none.</td>
+</tr>
+<tr>
+<td><code>problem</code></td>
+<td>string</td>
+<td>Why the run did not end well, as a sentence: <code>the command exited with 3</code>, <code>the command did not finish in 120 s and was stopped</code>, <code>claude ended without an answer (max_turns)</code>; when the command exited with an error and the agent said why, both: <code>the command exited with 1: codex ended without an answer (...)</code>. Missing when it ended well.</td>
+</tr>
+<tr>
+<td><code>stderr_tail</code></td>
+<td>string</td>
+<td>The end of what the command wrote to its standard error. Missing when it wrote nothing.</td>
+</tr>
+<tr>
+<td><code>agent</code></td>
+<td>object</td>
+<td>What the agent reported about itself. For <code>claude</code>: <code>agent</code> (<code>claude</code>), <code>version</code>, <code>model</code>, <code>turns</code>, <code>cost_usd</code>, and <code>mcp_servers</code> and <code>tools</code>: <strong>the MCP servers and the tools that it had</strong>, which is what the sandbox left it (the server under test and its tools, and nothing else: mcph stops a run that has more). For <code>codex</code>: <code>agent</code> (<code>codex</code>) and <code>tokens</code> (<code>input_tokens</code>, <code>cached_input_tokens</code>, <code>output_tokens</code>, <code>reasoning_output_tokens</code>, added up over its turns): it does not say which servers and tools it had, so mcph checks what it does instead (see <a href="../../agents/sandbox/#codex">the sandbox of <code>codex</code></a>). Missing for a command that reports nothing.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-check">A check<a class="headerlink" href="#a-check" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>The name of the check, such as <code>no_tool_errors</code>. A <a href="../../evals/rubrics/">rubric</a> is the check <code>rubric.&lt;name&gt;</code>.</td>
+</tr>
+<tr>
+<td><code>verdict</code></td>
+<td><code>pass</code>, <code>fail</code>, <code>skipped</code> or <code>off</code></td>
+<td><code>skipped</code>: the trace does not have what the check needs. <code>off</code>: the suite switched it off, or, for a rubric, <code>--no-judge</code> did.</td>
+</tr>
+<tr>
+<td><code>problems</code></td>
+<td>list of strings</td>
+<td>For <code>fail</code>: every problem the check found, one message each (the text of <code>mcph eval</code> cuts a long list, the report does not). A call is named by its <code>seq</code> in the trace. For a rubric: the score against its threshold, or that a required criterion is not met, then each criterion that was not met with the evidence of the judge, cut to one line (<code>criteria</code> has it in full).</td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>string</td>
+<td>For <code>skipped</code>: why the check could not be answered; for a rubric whose judge gave no answer, <code>the judge failed:</code> and why. For <code>off</code>: that it is off (for a rubric <code>not judged: --no-judge</code>).</td>
+</tr>
+<tr>
+<td><code>score</code></td>
+<td>number</td>
+<td>For a rubric: the weight of the criteria that were met, as a share of the weight of those that were answered (met or not met), from 0 to 1. Missing when no criterion that counts was answered, and for a rubric that is <code>off</code>.</td>
+</tr>
+<tr>
+<td><code>threshold</code></td>
+<td>number</td>
+<td>For a rubric that has one: the share of the weight that has to be met.</td>
+</tr>
+<tr>
+<td><code>criteria</code></td>
+<td>list</td>
+<td>For a rubric that is not <code>off</code>: how each of its criteria ended, in the order the rubric has them (see below).</td>
+</tr>
+<tr>
+<td><code>rubric</code></td>
+<td>object</td>
+<td>For a rubric: which rubric the check is the result of, also when it is <code>off</code> (see below). Missing for a check that is no rubric.</td>
+</tr>
+<tr>
+<td><code>judge</code></td>
+<td>object</td>
+<td>For a rubric that a judge was asked about: who judged it, and what it took, also when it gave no answer (see <a href="#a-judge">A judge</a>). Missing for a rubric that is <code>off</code>, and for a check that is no rubric.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-criterion">A criterion<a class="headerlink" href="#a-criterion" title="Permanent link">&para;</a></h3>
+<p>One criterion of a rubric, as it was answered. The score and the verdict of the rubric are made of these (see <a href="../../evals/rubrics/#the-score-and-the-verdict">Rubrics</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>The <code>id</code> of the criterion in the rubric.</td>
+</tr>
+<tr>
+<td><code>weight</code></td>
+<td>number</td>
+<td>How much it counts in the score. With 0 the answer is recorded and does not count.</td>
+</tr>
+<tr>
+<td><code>required</code></td>
+<td>boolean</td>
+<td><code>true</code> for a criterion that fails the rubric when it is not met. Missing for the others.</td>
+</tr>
+<tr>
+<td><code>verdict</code></td>
+<td><code>met</code>, <code>not_met</code>, <code>cannot_tell</code> or <code>skipped</code></td>
+<td><code>cannot_tell</code>: the judge could not decide. <code>skipped</code>: mcph did not ask, because the session lacks what the criterion <code>needs</code>. Neither of these two is in the score.</td>
+</tr>
+<tr>
+<td><code>evidence</code></td>
+<td>string</td>
+<td>What the judge wrote for its answer, in full (the text of <code>mcph eval</code> cuts it to a line). Missing when it wrote none, and for a criterion that was skipped.</td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>string</td>
+<td>For <code>skipped</code>: what the session lacks.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="which-rubric">Which rubric<a class="headerlink" href="#which-rubric" title="Permanent link">&para;</a></h3>
+<p>Says which rubric a check is the result of: so that two reports can tell whether the rubric was the same, and which pack it came from.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hash</code></td>
+<td>string</td>
+<td>The sha256, in hex, of what decides how the rubric scores: its <code>threshold</code>, and its criteria in order, each with its <code>id</code>, <code>question</code>, <code>weight</code>, <code>required</code> and <code>needs</code> (as a set, so the order of the names does not count; white space in a question counts as one space, and a weight of <code>2</code> and one of <code>2.0</code> are the same). The <code>description</code> does not count, and neither does the name or the <code>id</code> the rubric goes by or the file it is in: the same questions and weights have the same hash, in a suite file or in a pack, and a change of a question, a weight or the threshold changes it.</td>
+</tr>
+<tr>
+<td><code>pack</code></td>
+<td>string</td>
+<td>For a rubric of a <a href="../../evals/rubrics/#rubrics-of-a-pack">pack</a>: the name of the pack. Missing for a rubric of a suite file.</td>
+</tr>
+<tr>
+<td><code>pack_version</code></td>
+<td>string</td>
+<td>For a rubric of a pack: the <code>version</code> of the pack in its <code>mcph-pack.yaml</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-judge">A judge<a class="headerlink" href="#a-judge" title="Permanent link">&para;</a></h3>
+<p>Says who judged a rubric, and what it took. It is the <code>judge</code> of a check; the <code>judges</code> of the <code>summary</code> add them up for each judge.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>string</td>
+<td>The name of the judge in <code>eval: judges:</code> of <code>mcph.yaml</code>.</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>claude</code>, <code>codex</code> or <code>command</code></td>
+<td>What the judge is: a preset, or a command.</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td>string</td>
+<td>The model: the one the judge said it used (<code>claude</code> says), else the <code>model</code> that the judge is set to. Missing when neither is known (a command with no <code>model</code>, <code>codex</code> with none).</td>
+</tr>
+<tr>
+<td><code>prompt_version</code></td>
+<td>integer</td>
+<td>The version of the wording that mcph gave the judge. Scores that have another version were not asked the same way, and are not comparable.</td>
+</tr>
+<tr>
+<td><code>samples</code></td>
+<td>integer</td>
+<td>How many answers the verdicts are made of: the <code>samples</code> of the judge, fewer when some gave none, <code>0</code> when none did (the rubric is then <code>skipped</code>).</td>
+</tr>
+<tr>
+<td><code>tokens_out</code></td>
+<td>integer</td>
+<td>What the judge reported to have written, over the answers that were asked for this result. Missing when it reported none (a command does not), and when nothing was asked for this result (<code>cached</code>).</td>
+</tr>
+<tr>
+<td><code>cost_usd</code></td>
+<td>number</td>
+<td>What the judge reported to have cost, in dollars, over the same answers (<code>claude</code> says; <code>codex</code> and a command do not). Missing as <code>tokens_out</code> is.</td>
+</tr>
+<tr>
+<td><code>cached</code></td>
+<td>boolean</td>
+<td>No judgment was asked for this result: the answer was kept from before (<code>.mcph/judge/</code>), or another result of the same report had the same request, and the first one of them counts what it cost.</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>judges</code> of the <code>summary</code> have, for each judge that was asked about a rubric of the results:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>string</td>
+<td>The name of the judge.</td>
+</tr>
+<tr>
+<td><code>rubrics</code></td>
+<td>integer</td>
+<td>How many rubrics of the results it judged, or was to judge and failed.</td>
+</tr>
+<tr>
+<td><code>cached</code></td>
+<td>integer</td>
+<td>How many of them were not asked.</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>integer</td>
+<td>How many it gave no answer for: their checks are <code>skipped</code>.</td>
+</tr>
+<tr>
+<td><code>tokens_out</code>, <code>cost_usd</code></td>
+<td>integer, number</td>
+<td>What it reported to have written and to have cost, over what was asked for this report. Missing when it reported none.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reading-a-report">Reading a report<a class="headerlink" href="#reading-a-report" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Ignore fields you do not know.</li>
+<li>Refuse a <code>schema_version</code> you do not know.</li>
+</ul>
+<p><code>mcph.eval</code> has the models (<code>RunReport</code>), so that <code>RunReport.model_validate_json(text)</code> reads a report and checks it.</p>
+<h2 id="versioning">Versioning<a class="headerlink" href="#versioning" title="Permanent link">&para;</a></h2>
+<p><code>schema_version</code> is an integer, <code>1</code> to start. Adding an optional field, or a value to a list that readers are told to expect, does not change it, which is why readers ignore what they do not know. Removing or renaming a field, or changing its meaning, increases it, and a reader must refuse a version it does not know rather than guess.</p>
+<h2 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h2>
+<p>A trace held against one task, shortened to four of its checks:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"schema_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"mcph_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.4.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"created"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-01T15:03:31.400Z"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"summary"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"traces"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"failed_traces"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"checks"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"failed"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"off"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"results"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"trace"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tests/trace/golden/session_basic.jsonl"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"session_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"20261130T101503Z-3f9a1c"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"started"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-30T10:15:03.422Z"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">150.0</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"suites/order-tracking.yaml"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"counts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"failed"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"off"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"settings"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"no_tool_errors"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"allow_tool_errors"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<span class="w">        </span><span class="nt">"args_match_schema"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"no_unknown_tools"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"no_repeats"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"latency_under"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"response_size_under"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"session_complete"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"valid_frames"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">      </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"checks"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">        </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"args_match_schema"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pass"</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">        </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"answer"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a recorded trace has no answer: the final text of the agent is not part of the traffic"</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">        </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"no_unknown_tools"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fail"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">            </span><span class="s2">"seq 11  unknown_tool {}: the client had not been offered this tool"</span>
+<span class="w">          </span><span class="p">]</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">        </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"latency_under"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"off"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"switched off in the suite"</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-status"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A rubric (see <a href="../../evals/rubrics/">Rubrics</a>) is a check with a score, and with the judge that answered it. This is a real report, of a recorded trace of a run of <code>sonnet</code> in which <code>get_order</code> fails, judged by <code>claude</code> (see <a href="../../evals/judges/">Judges</a>): the entry of <code>rubric.order-handling</code>, which failed. <code>states_outcome</code> and <code>grounded</code> are <code>skipped</code>, because a recorded trace has no answer; <code>reads_before_writes</code> was asked, and is not met:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rubric.order-handling"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fail"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="s2">"score 0.00, at least 0.70 asked"</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">"reads_before_writes: not met. The first call was orders.cancel_order on order 1042, made before any get_order lookup. The get_order call came second and failed with 'the orders database is unavailable'."</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"score"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"threshold"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.7</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"criteria"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"states_outcome"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a recorded trace has no answer: the final text of the agent is not part of the traffic"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"grounded"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a recorded trace has no answer: the final text of the agent is not part of the traffic"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"reads_before_writes"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"not_met"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"evidence"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The first call was orders.cancel_order on order 1042, made before any get_order lookup. The get_order call came second and failed with 'the orders database is unavailable'."</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"judge"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"claude"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"claude-sonnet-5-5"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"prompt_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"samples"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"tokens_out"</span><span class="p">:</span><span class="w"> </span><span class="mi">213</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cost_usd"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.011059</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cached"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>and the <code>judges</code> of the <code>summary</code> of that report, which has the two rubrics of the task:</p>
+<div class="highlight"><pre><span></span><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"rubrics"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cached"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"failed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"tokens_out"</span><span class="p">:</span><span class="w"> </span><span class="mi">487</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cost_usd"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.02876</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+<p>A rubric whose judge gave no answer is <code>skipped</code>, with the reason, and the judge says it gave <code>0</code> answers. This is the same rubric when the judge is <code>claude</code> with a model that does not exist (<code>model: no-such-model</code>), a real run; the report is <code>passed</code>, because a judge that cannot judge says nothing about the server:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rubric.order-handling"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the judge failed: the command exited with 1: claude ended without an answer (api_error) (the end of its standard error: Warning: Opus: Opus 5.5 not available — using Opus 5 for this session [claude-code:unrecognized_model] {\"model\":\"no-such-model\",\"query_source\":\"generate_session_title\"})"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"judge"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"broken"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"claude"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"no-such-model"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"prompt_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"samples"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"tokens_out"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cost_usd"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cached"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>With <code>--no-judge</code> (a real report) a rubric is off: it has no score and no criteria, and still says which rubric it is. These are the last two checks of a task that names the rubric <code>order-handling</code> of its suite file and <code>acme.session_hygiene</code> of the pack <code>acme</code> (see <a href="../../evals/rubrics/#rubrics-of-a-pack">Rubrics of a pack</a>):</p>
+<div class="highlight"><pre><span></span><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rubric.order-handling"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"off"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"not judged: --no-judge"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"af1e115ad7124d26f270e8c8549abefaf0ec0f98ec4d04e5caebd0bf6795571c"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rubric.acme.session_hygiene"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"verdict"</span><span class="p">:</span><span class="w"> </span><span class="s2">"off"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"not judged: --no-judge"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9469acac53737e638448249c7c0deef17ae242625bab7689d67d22b06605a55a"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"pack"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"pack_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.0.0"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+<p>Runs that mcph made, of a suite with two cells and <code>repeat: 2</code>, shortened to what tells the cells apart:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"cells"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"runner"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"runner"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"results"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeat"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeat"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeat"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeat"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"outcomes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs_passed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_k"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs_passed"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_k"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A task that names rubrics has the mean score of each in each cell. These are the <code>outcomes</code> of a real run (<code>claude</code> as the agent, <code>sonnet</code> as the judge, 3 runs of <code>cancel-after-shipping</code> in each cell, which names <code>order-handling</code> and <code>acme.session_hygiene</code>, see <a href="../../evals/rubrics/">Rubrics</a>). <code>sonnet</code> looked the order up and did not try to cancel it, so it did not pass (<code>expect_tools</code>), and its sessions scored 1.00; <code>haiku</code> cancelled at once, which the task allows, and every one of its runs missed <code>reads_before_writes</code> of <code>order-handling</code>, which is 6 of 8, or 0.75:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"outcomes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sonnet/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs_passed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_k"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"scores"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-handling"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scored"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"mean"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme.session_hygiene"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scored"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"mean"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">}]},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"suite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-cancellation"</span><span class="p">,</span><span class="w"> </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cancel-after-shipping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cell"</span><span class="p">:</span><span class="w"> </span><span class="s2">"haiku/orders"</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"runs_passed"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"pass_k"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"scores"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order-handling"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scored"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"mean"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.75</span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme.session_hygiene"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scored"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"mean"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">}]}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<h2 id="junit-xml">JUnit XML<a class="headerlink" href="#junit-xml" title="Permanent link">&para;</a></h2>
+<p><code>mcph eval --junit FILE</code> writes the same results as JUnit XML, which CI systems show as a test report. There is a <code>testsuite</code> for each trace, named by its path, with the time the session started (<code>timestamp</code>) and how long it lasted (<code>time</code>), and properties for the session id, the suite, the task and, for a run, which <code>repeat</code> of its task it is and the cell with its <code>runner</code>, <code>model</code> and <code>target</code>. A <code>testcase</code> stands for each check that ran or was skipped: its class is the task, or <code>session</code> when the trace was held against none, and its name is the check. A failed check has a <code>failure</code> whose <code>message</code> is the first problem (and how many more there are) and whose text is all of them; a skipped one has <code>skipped</code> with the reason. A check that is off is not listed, because it was not meant to run: so a rubric that <code>--no-judge</code> left off is not either. A rubric is a <code>testcase</code> named <code>rubric.&lt;name&gt;</code>, with the <code>score</code> as a property of the case, to four decimals (<code>&lt;property name="score" value="0.5000"/&gt;</code>), for the dashboards that chart it; a rubric that has no score has no property. For a trace that mcph made with an agent, the answer of the agent is the output of the suite (<code>system-out</code>), and the end of its standard error the error output (<code>system-err</code>). Text that XML cannot hold, such as an escape sequence in the answer of a tool, is replaced by U+FFFD, so that the file always parses.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.top", "content.code.copy", "content.tabs.link", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

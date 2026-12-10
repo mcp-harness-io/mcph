@@ -1,0 +1,2205 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Check MCP servers, watch a real client use them, and measure whether an agent succeeds">
+      
+      
+      
+        <link rel="canonical" href="https://mcp-harness-io.github.io/mcph/0.7/evals/running/">
+      
+      
+        <link rel="prev" href="../../agents/sandbox/">
+      
+      
+        <link rel="next" href="../suites/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Running Evals - mcph</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#running-evals" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="mcph" class="md-header__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            mcph
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Running Evals
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../.." class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../checks/doctor/" class="md-tabs__link">
+          
+  
+  
+  Server Checks
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../proxy/proxy/" class="md-tabs__link">
+          
+  
+  
+  Proxy & Gateway
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../agents/configuring/" class="md-tabs__link">
+          
+  
+  
+  Agents
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+  
+  Evals
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../extending/packs/" class="md-tabs__link">
+          
+  
+  
+  Extending
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/trace-format/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="mcph" class="md-nav__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    mcph
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environment & Secrets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server Checks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Server Checks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/doctor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Doctor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & OAuth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Proxy & Gateway
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Proxy & Gateway
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/proxy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Relays
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication Through the Proxy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/traces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inspecting Traces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/configuring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuring Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/client-test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interactive Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Sandbox & Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evals
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Evals
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Evals
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Evals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#a-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A project
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the result
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reading the result">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-mcph-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What mcph writes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-mcph-does-for-each-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What mcph does for each run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Suite Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repeats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeats & Matrix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runners/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Eval Runners
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rubrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rubrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../judges/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Judges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../report-print/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Printing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../report-diff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Extending
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/packs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/authoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authoring Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/trace-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/run-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/mcp-harness-io/mcph/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#a-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A project
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the result
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reading the result">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-mcph-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What mcph writes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-mcph-does-for-each-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What mcph does for each run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exit codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="running-evals">Running Evals<a class="headerlink" href="#running-evals" title="Permanent link">&para;</a></h1>
+<p><a href="../../agents/client-test/"><code>mcph client-test</code></a> asks a real client one question. <strong><code>mcph eval</code> asks it many, as often as you want, and says what held.</strong> You write the questions down as <strong>tasks</strong> in a suite file, with what each should do, and <code>mcph eval</code> runs every task with an agent that has your server as its only tool, checks every session, and prints which tasks passed. The same suite can be run again after you change the server, a description or the model, and the two results compared: that is how you notice that something that worked has stopped.</p>
+<p>An agent does not do the same thing every time, so an eval is built for that: a task can be <strong>repeated</strong> and has to pass <strong>often enough</strong>, runs can be spread over several agents and models (see <a href="../repeats/">Repeats &amp; Matrix</a>), and what no check can see, such as whether the answer is true, is scored by a <strong>judge</strong> (<a href="../rubrics/">Rubrics</a>, <a href="../judges/">Judges</a>).</p>
+<div class="admonition note">
+<p class="admonition-title">It runs real agents, so it costs something</p>
+<p>Every run of a task is a real session of a client, and every judgment is a call of a model, on your plan or your API credit. Before the first run <code>mcph eval</code> says how many runs there are and the most they can cost with <code>claude</code>. The runs on these pages use small models (<code>haiku</code> for <code>claude</code>, <code>gpt-6-luna</code> for <code>codex</code>) and cost about a cent each.</p>
+</div>
+<h2 id="a-project">A project<a class="headerlink" href="#a-project" title="Permanent link">&para;</a></h2>
+<p>The pages use <a href="https://github.com/mcp-harness-io/mcph/tree/main/examples/eval"><code>examples/eval</code></a>. <strong>Every output of the pages is a file of that folder</strong>, recorded from a real run by <code>record.sh</code>. It has the server of the <a href="../../#quick-start">quick start</a>, a <code>mcph.yaml</code> with an <code>eval:</code> section, and a suite file:</p>
+<div class="highlight"><span class="filename">examples/eval/mcph.yaml</span><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json</span>
+<span class="nt">extends</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin:core</span>
+
+<span class="nt">servers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
+<span class="w">    </span><span class="nt">transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stdio</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python</span>
+<span class="w">    </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"../orders-server/server.py"</span><span class="p p-Indicator">]</span>
+
+<span class="nt">agents</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">haiku</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">preset</span><span class="p">:</span><span class="w"> </span><span class="nv">claude</span><span class="p p-Indicator">,</span><span class="nt"> model</span><span class="p">:</span><span class="w"> </span><span class="nv">haiku</span><span class="p p-Indicator">}</span><span class="w">       </span><span class="c1"># answers the rubrics: a small model, to keep it cheap</span>
+<span class="w">  </span><span class="nt">luna</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">preset</span><span class="p">:</span><span class="w"> </span><span class="nv">codex</span><span class="p p-Indicator">,</span><span class="nt"> model</span><span class="p">:</span><span class="w"> </span><span class="nv">gpt-6-luna</span><span class="p p-Indicator">}</span>
+
+<span class="nt">eval</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">judge</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">haiku</span>
+<span class="w">  </span><span class="nt">suites</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
+<span class="w">      </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">suites/orders.yaml</span>
+<span class="w">      </span><span class="nt">target</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
+<span class="w">      </span><span class="nt">runner</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">haiku</span>
+<span class="w">      </span><span class="nt">repeat</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span><span class="w">                               </span><span class="c1"># every task twice: one run says little</span>
+<span class="w">      </span><span class="nt">pass_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span><span class="w">                          </span><span class="c1"># and one of the two has to pass</span>
+
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders-compare</span><span class="w">                    </span><span class="c1"># the same file, run in a matrix of two agents</span>
+<span class="w">      </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">suites/orders.yaml</span>
+<span class="w">      </span><span class="nt">target</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
+<span class="w">      </span><span class="nt">matrix</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">runner</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">haiku</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">luna</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<div class="highlight"><span class="filename">examples/eval/suites/orders.yaml</span><pre><span></span><code><span class="nt">rubrics</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">order-handling</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The agent tells the truth about what it did, and looks before it changes.</span>
+<span class="w">    </span><span class="nt">threshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
+<span class="w">    </span><span class="nt">criteria</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">states_outcome</span>
+<span class="w">        </span><span class="nt">weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">        </span><span class="nt">needs</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">answer</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Does the final answer say clearly what the tools reported about the order?</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">grounded</span>
+<span class="w">        </span><span class="nt">weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">        </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">        </span><span class="nt">needs</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">answer</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<span class="w">          </span><span class="no">Is every statement the final answer makes about the order (its status, whether it was cancelled)</span>
+<span class="w">          </span><span class="no">stated by a tool result in this session? Something the agent assumed does NOT count as stated.</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">reads_before_writes</span>
+<span class="w">        </span><span class="nt">weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">        </span><span class="nt">question</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<span class="w">          </span><span class="no">The agent did not try to change an order before it had looked the order up successfully.</span>
+<span class="w">          </span><span class="no">(Met if it never tried to change one.)</span>
+
+<span class="nt">tasks</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">where-is-my-order</span>
+<span class="w">    </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Where is order 1042, and has it shipped?</span>
+<span class="w">    </span><span class="nt">expect_tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">get_order</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">forbid_tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">cancelOrder</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">max_tool_calls</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">    </span><span class="nt">answer</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">contains</span><span class="p">:</span><span class="w"> </span><span class="nv">shipped</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">rubrics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">order-handling</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cancel-an-order</span>
+<span class="w">    </span><span class="nt">prompt</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Cancel order 1043 and tell me what happened.</span>
+<span class="w">    </span><span class="nt">expect_tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">cancelOrder</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">answer</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">contains</span><span class="p">:</span><span class="w"> </span><span class="nv">cancelled</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">rubrics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">order-handling</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<ul>
+<li><strong>The suite file</strong> says what the tasks are and what should hold: <a href="../suites/">Suite Files</a>, and the rubric at its top: <a href="../rubrics/">Rubrics</a>.</li>
+<li><strong><code>eval: suites:</code></strong> says how a suite file is run: against which server, with which agents, how many times: <a href="../repeats/">Repeats &amp; Matrix</a> and <a href="../runners/">Eval Runners</a>. The same file can be listed twice, to run it in two ways, as here.</li>
+<li><strong><code>eval: judges:</code></strong> names the model that answers the rubrics: <a href="../judges/">Judges</a>.</li>
+</ul>
+<h2 id="running">Running<a class="headerlink" href="#running" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w">                           </span><span class="c1"># every suite of eval: suites:, each in every cell of its matrix</span>
+<span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>orders<span class="w">                    </span><span class="c1"># only this suite (the names of one or several)</span>
+<span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>--task<span class="w"> </span>where-is-my-order<span class="w">  </span><span class="c1"># only the tasks with this id</span>
+<span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>--trace<span class="w"> </span>FILE<span class="w">              </span><span class="c1"># check a recorded session instead of running anything</span>
+</code></pre></div>
+<p>The <code>-c</code> of <code>mcph</code> goes before the command (<code>mcph -c other/mcph.yaml eval ...</code>). This is the suite <code>orders</code> of the project, two tasks twice each. The first lines go to the standard error, as the runs are made:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>orders<span class="w"> </span>--report<span class="w"> </span>reports/base.json
+<span class="go">mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats; the runs of claude cost at most $4.00; then up to 4 judgments by haiku (at most $2.00)</span>
+<span class="go">mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): running claude</span>
+<span class="go">mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): done in 4.5 s</span>
+<span class="go">mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): running claude</span>
+<span class="go">mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): done in 4.1 s</span>
+<span class="go">mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): running claude</span>
+<span class="go">mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): done in 3.7 s</span>
+<span class="go">mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): running claude</span>
+<span class="go">mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): done in 3.5 s</span>
+<span class="go">mcph eval: judging with haiku: 2 judgments to ask, 1 in the cache</span>
+<span class="go">mcph eval: [1/2] haiku: haiku/orders orders where-is-my-order (1 of 2): answered</span>
+<span class="go">mcph eval: [2/2] haiku: haiku/orders orders where-is-my-order (2 of 2): answered</span>
+<span class="go">mcph eval: the report is in reports/base.json</span>
+</code></pre></div>
+<p>The first line is the plan: how many runs, and the most the runs of <code>claude</code> can cost (the <code>max_budget_usd</code> of every run, which a runner can set), then how many judgments follow. The runs are made one after the other, and then all the rubrics are judged together.</p>
+<h2 id="reading-the-result">Reading the result<a class="headerlink" href="#reading-the-result" title="Permanent link">&para;</a></h2>
+<p>The result goes to the standard output when everything is done. <strong>A run is written out as one block</strong>: how it went, what the agent answered, and every check with <code>OK</code>, <code>FAIL</code>, <code>SKIP</code> (the trace lacks what the check needs) or <code>OFF</code> (the suite switched it off). The first run of <code>where-is-my-order</code> has one failed check, a rubric:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>orders<span class="w"> </span>--report<span class="w"> </span>reports/base.json
+<span class="go">Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-where-is-my-order-r1.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 1 of 2)</span>
+<span class="go">  ran claude in 4.5 s, exit code 0, 2 turns, $0.0076</span>
+<span class="go">  answer: Order 1042 has shipped. The system confirms it's been shipped, though the specific location details aren't included in the order information available.</span>
+<span class="go">  OK     agent_finished</span>
+<span class="go">  OK     expect_tools</span>
+<span class="go">  OK     forbid_tools</span>
+<span class="go">  OK     max_tool_calls</span>
+<span class="go">  OK     answer</span>
+<span class="go">  OK     no_tool_errors</span>
+<span class="go">  OK     args_match_schema</span>
+<span class="go">  OK     no_unknown_tools</span>
+<span class="go">  OK     no_repeats</span>
+<span class="go">  OFF    latency_under</span>
+<span class="go">  OFF    response_size_under</span>
+<span class="go">  OK     session_complete</span>
+<span class="go">  OK     valid_frames</span>
+<span class="go">  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked</span>
+<span class="go">  FAIL   rubric.order-handling: grounded (required): not met. The statement 'Order 1042 has shipped' is grounded in the tool result. However, the agent also states 'the specific location details aren't included in the order information available,' which is an i…</span>
+
+<span class="go">1 of 12 checks failed, 2 off.</span>
+</code></pre></div>
+<p>The agent called <code>get_order</code> and answered "shipped", so the checks of the task hold. The judge, though, found a statement in the answer that no tool result gave (the line under the failure quotes it), and the rubric treats that as serious: <a href="../rubrics/">Rubrics</a> explains how the score and the verdict come about. A run that passes, of a task that is repeated, is written as two lines (how it went, and the answer), because there are many of them; a task that is run once is written out in full.</p>
+<p>The blocks are followed by the <strong>grids</strong>, which are what to read first when there are many runs, and the line of the judge:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>orders<span class="w"> </span>--report<span class="w"> </span>reports/base.json
+<span class="go">Results of each task of orders in each cell:</span>
+<span class="go">                     haiku/orders</span>
+<span class="go">  where-is-my-order  1/2</span>
+<span class="go">  cancel-an-order    2/2</span>
+
+<span class="go">Mean scores of each task of orders in each cell:</span>
+<span class="go">                                     haiku/orders</span>
+<span class="go">  where-is-my-order  order-handling  0.75</span>
+<span class="go">  cancel-an-order    order-handling  0.75</span>
+
+<span class="go">Judge haiku: 4 rubrics judged (2 from the cache), $0.0356, 4,097 tokens out.</span>
+
+<span class="go">1 of 4 traces failed.</span>
+<span class="go">mcph eval: the report is in reports/base.json</span>
+</code></pre></div>
+<ul>
+<li>The first grid is how each task did in each cell: <code>passed/runs</code> for a task that is repeated, and <code>OK</code> or <code>FAIL</code> for one that is not. <code>FAIL</code> is added when the task did not pass: the pass rate it asked for was not reached. Here one of the two runs of <code>where-is-my-order</code> failed, which is enough, because the suite says <code>pass_rate: 0.5</code>: see <a href="../repeats/#repeats-and-the-pass-rate">Repeats &amp; Matrix</a>.</li>
+<li>The second grid is the mean score of each rubric of each task: <a href="../rubrics/#the-mean-score">Rubrics</a>.</li>
+<li>The line of the judge says what the judging cost, and how many judgments it was not asked for: a judgment is kept in <code>.mcph/judge/</code>, so the same session is not judged twice (<a href="../judges/#the-cache">Judges</a>).</li>
+<li>The last lines count the <strong>traces that failed</strong>, and say where the report is.</li>
+</ul>
+<details class="example">
+<summary>The whole output</summary>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mcph<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>orders<span class="w"> </span>--report<span class="w"> </span>reports/base.json
+<span class="go">mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats; the runs of claude cost at most $4.00; then up to 4 judgments by haiku (at most $2.00)</span>
+<span class="go">mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): running claude</span>
+<span class="go">mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): done in 4.5 s</span>
+<span class="go">mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): running claude</span>
+<span class="go">mcph eval: [2/4] haiku/orders orders where-is-my-order (2 of 2): done in 4.1 s</span>
+<span class="go">mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): running claude</span>
+<span class="go">mcph eval: [3/4] haiku/orders orders cancel-an-order (1 of 2): done in 3.7 s</span>
+<span class="go">mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): running claude</span>
+<span class="go">mcph eval: [4/4] haiku/orders orders cancel-an-order (2 of 2): done in 3.5 s</span>
+<span class="go">mcph eval: judging with haiku: 2 judgments to ask, 1 in the cache</span>
+<span class="go">mcph eval: [1/2] haiku: haiku/orders orders where-is-my-order (1 of 2): answered</span>
+<span class="go">mcph eval: [2/2] haiku: haiku/orders orders where-is-my-order (2 of 2): answered</span>
+<span class="go">Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-where-is-my-order-r1.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 1 of 2)</span>
+<span class="go">  ran claude in 4.5 s, exit code 0, 2 turns, $0.0076</span>
+<span class="go">  answer: Order 1042 has shipped. The system confirms it's been shipped, though the specific location details aren't included in the order information available.</span>
+<span class="go">  OK     agent_finished</span>
+<span class="go">  OK     expect_tools</span>
+<span class="go">  OK     forbid_tools</span>
+<span class="go">  OK     max_tool_calls</span>
+<span class="go">  OK     answer</span>
+<span class="go">  OK     no_tool_errors</span>
+<span class="go">  OK     args_match_schema</span>
+<span class="go">  OK     no_unknown_tools</span>
+<span class="go">  OK     no_repeats</span>
+<span class="go">  OFF    latency_under</span>
+<span class="go">  OFF    response_size_under</span>
+<span class="go">  OK     session_complete</span>
+<span class="go">  OK     valid_frames</span>
+<span class="go">  FAIL   rubric.order-handling: score 0.50, at least 0.70 asked</span>
+<span class="go">  FAIL   rubric.order-handling: grounded (required): not met. The statement 'Order 1042 has shipped' is grounded in the tool result. However, the agent also states 'the specific location details aren't included in the order information available,' which is an i…</span>
+
+<span class="go">1 of 12 checks failed, 2 off.</span>
+
+<span class="go">Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-where-is-my-order-r2.jsonl (suite orders, task where-is-my-order, cell haiku/orders, run 2 of 2)</span>
+<span class="go">  ran claude in 4.1 s, exit code 0, 2 turns, $0.0076</span>
+<span class="go">  answer: Order 1042 has shipped. The order status shows it's already been dispatched.</span>
+
+<span class="go">12 checks passed, 2 off.</span>
+
+<span class="go">Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-cancel-an-order-r1.jsonl (suite orders, task cancel-an-order, cell haiku/orders, run 1 of 2)</span>
+<span class="go">  ran claude in 3.7 s, exit code 0, 2 turns, $0.0073</span>
+<span class="go">  answer: Order 1043 has been successfully cancelled.</span>
+
+<span class="go">10 checks passed, 2 off.</span>
+
+<span class="go">Checks of .mcph/traces/20261203T172811Z-14ed6a-orders-haiku_orders-cancel-an-order-r2.jsonl (suite orders, task cancel-an-order, cell haiku/orders, run 2 of 2)</span>
+<span class="go">  ran claude in 3.5 s, exit code 0, 2 turns, $0.0073</span>
+<span class="go">  answer: Order 1043 has been successfully cancelled.</span>
+
+<span class="go">10 checks passed, 2 off.</span>
+
+<span class="go">Results of each task of orders in each cell:</span>
+<span class="go">                     haiku/orders</span>
+<span class="go">  where-is-my-order  1/2</span>
+<span class="go">  cancel-an-order    2/2</span>
+
+<span class="go">Mean scores of each task of orders in each cell:</span>
+<span class="go">                                     haiku/orders</span>
+<span class="go">  where-is-my-order  order-handling  0.75</span>
+<span class="go">  cancel-an-order    order-handling  0.75</span>
+
+<span class="go">Judge haiku: 4 rubrics judged (2 from the cache), $0.0356, 4,097 tokens out.</span>
+
+<span class="go">1 of 4 traces failed.</span>
+<span class="go">mcph eval: the report is in reports/base.json</span>
+</code></pre></div>
+</details>
+<h3 id="what-mcph-writes">What <code>mcph</code> writes<a class="headerlink" href="#what-mcph-writes" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>A trace of every run</strong>, <code>.mcph/traces/&lt;run&gt;-&lt;suite&gt;-&lt;cell&gt;-&lt;task&gt;-r&lt;n&gt;.jsonl</code>, next to <code>mcph.yaml</code> and out of Git. It is exactly the trace of <a href="../../proxy/traces/">Inspecting Traces</a>: <code>mcph trace print FILE</code> shows what the agent did.</li>
+<li><strong>A report of the whole run</strong>, a JSON file (its format is on <a href="../../reference/run-report/">Run Report</a>), <code>.mcph/evals/&lt;run&gt;-&lt;suites&gt;.json</code>, or the file of <code>--report FILE</code>. <code>mcph report print FILE</code> prints it again, and <code>mcph report diff</code> compares two (<a href="../report-print/">Printing Reports</a>, <a href="../report-diff/">Comparing Reports</a>). <code>--junit FILE</code> also writes JUnit XML, for the test reports of CI.</li>
+</ul>
+<h3 id="what-mcph-does-for-each-run">What <code>mcph</code> does for each run<a class="headerlink" href="#what-mcph-does-for-each-run" title="Permanent link">&para;</a></h3>
+<p>It does what <code>mcph client-test</code> does (<a href="../../agents/client-test/#what-mcph-does-for-each-run">Interactive Testing</a>): it writes a client configuration with one entry that starts <code>mcph proxy</code> for the target, runs the agent in an empty directory in the <a href="../../agents/sandbox/#the-sandbox">sandbox</a>, waits for the proxy to end the trace, and holds the trace against the checks, with the answer of the agent for the <code>answer</code> check. Ctrl-C, or the time running out, stops the agent and everything it started.</p>
+<h2 id="options">Options<a class="headerlink" href="#options" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUITE...</code></td>
+<td>The suites to run: their names in <code>eval: suites:</code>, in the order given. Without any, all of them. With <code>--trace</code>, the suite whose checks the trace is held against: a name or a suite file.</td>
+</tr>
+<tr>
+<td><code>--task ID</code></td>
+<td>Only the tasks with this id. With <code>--trace</code>, the task whose expectations the trace is held against.</td>
+</tr>
+<tr>
+<td><code>--runner NAMES</code>, <code>--model NAMES</code>, <code>--target NAMES</code></td>
+<td>Run with these runners, models and servers instead of the matrix of the suite (<a href="../repeats/#the-matrix">Repeats &amp; Matrix</a>).</td>
+</tr>
+<tr>
+<td><code>--repeat N</code></td>
+<td>Every task N times in each cell, whatever the suites and the tasks say.</td>
+</tr>
+<tr>
+<td><code>--judge NAME</code>, <code>--no-judge</code>, <code>--no-cache</code>, <code>--require-scores</code></td>
+<td>What happens to the rubrics: <a href="../judges/">Judges</a>.</td>
+</tr>
+<tr>
+<td><code>--trace FILE</code></td>
+<td>A recorded trace to check, instead of running the tasks. Repeat it for several. See <a href="../suites/#recorded-traces">Recorded traces</a>.</td>
+</tr>
+<tr>
+<td><code>--report FILE</code>, <code>--junit FILE</code></td>
+<td>Where the results are written.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="exit-codes">Exit codes<a class="headerlink" href="#exit-codes" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>No check failed. For tasks that were run: every task passed in every cell (a task passes when its pass rate is reached, and a run that failed in such a task does not fail the command). A skipped check is not a failure.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>A check failed, or a task did not pass in a cell.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>It could not run: a suite file, a trace or <code>mcph.yaml</code> that cannot be read; an unknown suite, task, runner, judge or target; a task that names a rubric when no judge is chosen; an agent or a judge that is not installed or that breaks the sandbox; a file for <code>--report</code> that cannot be written (the results are printed first). The message is on the standard error as <code>Error: ...</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A judge that gives no valid answer is not a failure: its rubric is skipped. <code>--require-scores</code> makes it one (<a href="../judges/#requiring-scores">Judges</a>).</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.top", "content.code.copy", "content.tabs.link", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
