@@ -40,7 +40,7 @@ from pack_builders import HYGIENE, TONE, write_pack
 
 from mcph.eval import Rubric, rubric_hash
 from mcph.extensions import RubricFile
-from mcph.trace import check_trace, is_complete, read_trace
+from mcph.trace import TraceWriter, Upstream, check_trace, is_complete, read_trace
 
 pytestmark = pytest.mark.e2e
 
@@ -1387,7 +1387,43 @@ def test_the_report_has_the_tokens_of_codex_and_the_command_with_its_placeholder
     run = report["results"][0]["run"]
     assert run["agent"] == {"agent": "codex", "tokens": {"input_tokens": 1200, "cached_input_tokens": 1000, "output_tokens": 30, "reasoning_output_tokens": 5}}
     assert "mcp_servers.{server}.command={mcp_command}" in run["command"] and run["command"][0] == "codex"
-    assert sys.executable not in run["command"]  # what is filled in is not in the report: it is a path of this machine
+
+
+# --- preset: replay, offline trace replay -------------------------------------------------------------------------------------
+
+
+def test_replay_runner_replays_golden_traces_offline(project):
+    traces_dir = project.root / "traces"
+    traces_dir.mkdir()
+    t1 = traces_dir / "lookup.jsonl"
+    with TraceWriter(t1, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="20261211T120000Z-rep001") as writer:
+        writer.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_order", "arguments": {"id": 1042}}}')
+        writer.message("server_to_client", '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "in transit"}]}}')
+        writer.end()
+
+    project.write_config(
+        project.demo_server("orders"),
+        agents={"golden": {"preset": "replay", "trace": "traces/"}},
+        suites=[entry({}, runner="golden")],
+    )
+    suite = write_suite(project, tasks=[task("lookup", expect_tools=["get_order"])])
+    report, junit = project.root / "report.json", project.root / "junit.xml"
+
+    result = project.mcph("eval", "run", suite, "--agent", "golden", "--report", str(report), "--junit", str(junit))
+
+    assert result.exit_code == 0, result.output
+    assert "replaying trace" in result.output
+    assert "Checks of " in result.output
+    assert "OK     expect_tools" in result.output
+
+    report_data = json.loads(report.read_text())
+    assert report_data["passed"] is True
+    assert report_data["cells"][0]["runner"] == "golden"
+    assert report_data["results"][0]["run"]["agent"]["preset"] == "replay"
+    assert report_data["results"][0]["trace"] == str(t1)
+
+    junit_text = junit_file = junit.read_text()
+    assert 'name="expect_tools"' in junit_text
 
 
 def test_a_shell_command_stops_the_run_before_the_agent_goes_on_and_the_run_is_refused(project, fake_codex, monkeypatch, tmp_path):

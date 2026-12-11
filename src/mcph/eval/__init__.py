@@ -62,6 +62,7 @@ from mcph.eval.outcome import Outcome, Repetition, RubricScore, outcomes, run_fa
 from mcph.eval.output import default_report_path, write_file
 from mcph.eval.packs import pack_eval_checks, pack_rubrics
 from mcph.eval.record import RunRecord
+from mcph.eval.replay import expand_trace_paths, replay_task, resolve_trace_path
 from mcph.eval.report import format_prompt_result, format_results
 from mcph.eval.rubric import Criterion, Need, ResolvedRubric, Rubric, RubricOrigin, merge_rubric, rubric_hash
 from mcph.eval.run import TraceResult, check_traces, fail_unscored
@@ -134,6 +135,7 @@ __all__ = [
     "check_traces",
     "diff_reports",
     "eval_check",
+    "expand_trace_paths",
     "fail_unscored",
     "format_diff",
     "format_diff_markdown",
@@ -149,8 +151,10 @@ __all__ = [
     "pack_eval_checks",
     "pack_rubrics",
     "read_run_report",
+    "replay_task",
     "report_json_schema",
     "report_results",
+    "resolve_trace_path",
     "rubric_hash",
     "run_failed",
     "outcomes",

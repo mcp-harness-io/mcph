@@ -197,8 +197,8 @@ All 1 traces passed.
 
 *Docs:* [Proxy & Relays](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/) · [The Gateway](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/) · [Inspecting Traces](https://mcp-harness-io.github.io/mcph/latest/proxy/traces/) · [Trace Format](https://mcp-harness-io.github.io/mcph/latest/reference/trace-format/) · *Examples:* [`examples/client`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client), [`examples/gateway`](https://github.com/mcp-harness-io/mcph/tree/main/examples/gateway)
 
-### 6. Continuous evals in CI
-Run multi-turn test suites against your server across models and repeated trials:
+### 6. Continuous evals in CI & Offline Replay
+Run multi-turn test suites against your server across models and repeated trials, or evaluate recorded `.jsonl` traces offline without LLM agent execution:
 
 ```console
 $ mcph eval run
@@ -218,15 +218,7 @@ Judge haiku: 4 rubrics judged, $0.0356, 4,097 tokens out.
 1 of 4 traces failed.
 ```
 
-Gate CI on regressions by comparing run reports:
-
-```bash
-mcph report diff .mcph/evals/base.json .mcph/evals/head.json --fail-on-regression
-```
-
-*Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [LLM Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · [Comparing Reports](https://mcp-harness-io.github.io/mcph/latest/evals/report-diff/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
-1 of 4 traces failed.
-```
+Evaluate historical traces offline with `mcph eval run --trace .mcph/traces/` or configure golden regression suites with `preset: replay`.
 
 Gate CI on regressions by comparing run reports:
 
@@ -234,7 +226,7 @@ Gate CI on regressions by comparing run reports:
 mcph report diff .mcph/evals/base.json .mcph/evals/head.json --fail-on-regression
 ```
 
-*Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Comparing Reports & CI](https://mcp-harness-io.github.io/mcph/latest/evals/report-diff/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
+*Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Eval Runners & Replay](https://mcp-harness-io.github.io/mcph/latest/evals/runners/#offline-trace-replay) · [LLM Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · [Comparing Reports](https://mcp-harness-io.github.io/mcph/latest/evals/report-diff/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
 
 ## Key features & documentation
 

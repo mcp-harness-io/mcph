@@ -376,7 +376,7 @@ _CLI_PRESETS = {"claude", "codex"}
 class AgentConfig(_StrictModel):
     """An agent definition that can be used as an eval runner, judge, or in agent test."""
 
-    preset: Literal["claude", "codex", "openai", "anthropic", "ollama"] | None = None
+    preset: Literal["claude", "codex", "openai", "anthropic", "ollama", "replay"] | None = None
     command: list[str] | None = None
     model: str | None = Field(default=None, min_length=1)
     url: str | None = None
@@ -388,17 +388,20 @@ class AgentConfig(_StrictModel):
     samples: int = Field(default=1, ge=1)
     concurrency: int = Field(default=4, ge=1)
     max_result_chars: int = Field(default=2000, ge=1)
+    trace: str | None = None
 
     @property
     def takes_a_model(self) -> bool:
         """Whether a model can be chosen for it: a preset, or a command that has ``{model}``."""
-        return self.preset is not None or uses(self.command, "{model}")
+        return (self.preset is not None and self.preset not in ("replay",)) or uses(self.command, "{model}")
 
     @model_validator(mode="after")
     def _check_agent(self) -> AgentConfig:
         if (self.preset is None) == (self.command is None):
-            raise ValueError("give either a `preset` (claude, codex, openai, anthropic, or ollama) or a `command`")
+            raise ValueError("give either a `preset` (claude, codex, openai, anthropic, ollama, or replay) or a `command`")
         if self.command is not None:
+            if self.trace is not None:
+                raise ValueError("trace: only for `preset: replay`, not for a command")
             if self.url is not None or self.api_key is not None or self.batch:
                 raise ValueError("url, api_key, and batch: only for API presets (openai, anthropic, ollama), not for a command")
             if "max_turns" in self.model_fields_set:
@@ -429,7 +432,17 @@ class AgentConfig(_StrictModel):
                 )
             return self
 
+        if self.preset == "replay":
+            if self.url is not None or self.api_key is not None or self.batch:
+                raise ValueError(f"url, api_key, and batch: only for API presets (openai, anthropic, ollama), not for `preset: {self.preset}`")
+            if "max_turns" in self.model_fields_set or "max_budget_usd" in self.model_fields_set:
+                given = sorted(_CLAUDE_AGENT_OPTIONS & self.model_fields_set)
+                raise ValueError(f"{', '.join(given)}: only for `preset: claude`, not for `preset: {self.preset}`")
+            return self
+
         if self.preset in _CLI_PRESETS:
+            if self.trace is not None:
+                raise ValueError(f"trace: only for `preset: replay`, not for `preset: {self.preset}`")
             if self.url is not None or self.api_key is not None or self.batch:
                 raise ValueError(f"url, api_key, and batch: only for API presets (openai, anthropic, ollama), not for `preset: {self.preset}`")
             if self.preset == "codex":
@@ -442,6 +455,8 @@ class AgentConfig(_StrictModel):
             return self
 
         # API presets (openai, anthropic, ollama)
+        if self.trace is not None:
+            raise ValueError(f"trace: only for `preset: replay`, not for `preset: {self.preset}`")
         if "max_turns" in self.model_fields_set or "max_budget_usd" in self.model_fields_set:
             given = sorted(_CLAUDE_AGENT_OPTIONS & self.model_fields_set)
             raise ValueError(f"{', '.join(given)}: only for `preset: claude`, not for `preset: {self.preset}`")
@@ -468,7 +483,7 @@ class AgentConfig(_StrictModel):
         if self.preset in _API_PRESETS:
             raise ValueError(
                 f"preset: {self.preset} cannot be used as an eval runner: runners execute interactive tool loops "
-                "(use claude, codex, or a command)"
+                "(use claude, codex, replay, or a command)"
             )
         if self.command is not None and not uses(self.command, "{mcp_config}"):
             raise ValueError(
@@ -481,7 +496,9 @@ class AgentConfig(_StrictModel):
             "model": self.model,
             "timeout": self.timeout,
         }
-        if self.preset == "claude":
+        if self.preset == "replay":
+            data["trace"] = self.trace
+        elif self.preset == "claude":
             data["max_turns"] = self.max_turns
             if self.max_budget_usd is not None:
                 data["max_budget_usd"] = self.max_budget_usd
@@ -489,6 +506,8 @@ class AgentConfig(_StrictModel):
 
     def as_judge(self) -> Judge:
         """Convert this agent definition to a Judge for rubrics."""
+        if self.preset == "replay":
+            raise ValueError("preset: replay cannot be used as a judge: judges evaluate rubrics (use claude, codex, openai, anthropic, ollama, or a command)")
         if self.command is not None:
             for placeholder in ("{mcp_config}", "{server}", "{task}", "{workdir}"):
                 if uses(self.command, placeholder):

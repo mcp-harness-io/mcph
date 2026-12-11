@@ -39,9 +39,12 @@ class Runner(BaseModel):
     # Unknown keys are errors, as in the rest of ``mcph.yaml``.
     model_config = ConfigDict(extra="forbid")
 
-    preset: Literal["claude", "codex"] | None = None
+    preset: Literal["claude", "codex", "replay"] | None = None
     """``claude``: ``claude -p`` in a sandbox, with only the server under test (see ``mcph.eval.claude``).
-    ``codex``: ``codex exec``, in a sandbox as far as codex lets mcph make one (see ``mcph.eval.codex``)."""
+    ``codex``: ``codex exec``, in a sandbox as far as codex lets mcph make one (see ``mcph.eval.codex``).
+    ``replay``: replay recorded traces offline without running server or agent subprocesses."""
+    trace: str | None = None
+    """The path or directory of recorded traces when replaying (default: .mcph/traces)."""
     command: list[str] | None = None
     """The program and its arguments. ``{prompt}``, ``{mcp_config}`` (the file that tells the agent how
     to start the server), ``{server}`` (the name of its entry), ``{task}``, ``{workdir}`` and ``{model}``
@@ -58,13 +61,17 @@ class Runner(BaseModel):
     @property
     def takes_a_model(self) -> bool:
         """Whether a model can be chosen for it: a preset, or a command that has ``{model}``."""
-        return self.preset is not None or uses(self.command, "{model}")
+        return self.preset in ("claude", "codex") or uses(self.command, "{model}")
 
     @model_validator(mode="after")
     def _a_preset_or_a_command(self) -> Runner:
         if (self.preset is None) == (self.command is None):
-            raise ValueError("give either a `preset` (claude or codex) or a `command`")
+            raise ValueError("give either a `preset` (claude, codex, or replay) or a `command`")
         if self.command is None:
+            if self.preset == "replay":
+                if given := sorted(_CLAUDE_OPTIONS & self.model_fields_set):
+                    raise ValueError(f"{', '.join(given)}: only for `preset: claude`")
+                return self
             if self.preset == "codex" and (given := sorted(_CLAUDE_OPTIONS & self.model_fields_set)):
                 raise ValueError(
                     f"{', '.join(given)}: only for `preset: claude`; `codex exec` has no limit of turns or cost to set "

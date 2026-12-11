@@ -52,14 +52,27 @@ def test_the_limits_of_claude_that_are_not_for_the_codex_preset_are_all_listed()
     assert "max_budget_usd, max_turns: only for `preset: claude`" in problem_with({"preset": "codex", "max_turns": 3, "max_budget_usd": 2})
 
 
+def test_the_replay_preset_is_supported_and_allows_trace():
+    runner = Runner.model_validate({"preset": "replay", "trace": "traces/golden/"})
+
+    assert runner == Runner(preset="replay", trace="traces/golden/")
+    assert runner.takes_a_model is False
+    assert runner.command is None
+
+
+def test_the_replay_preset_forbids_claude_options():
+    message = problem_with({"preset": "replay", "max_turns": 5})
+    assert "max_turns: only for `preset: claude`" in message
+
+
 @pytest.mark.parametrize("preset", ["gpt", "other", "claude-code", ""])
 def test_a_preset_that_is_not_known_is_an_error(preset):
-    assert "Input should be 'claude' or 'codex'" in problem_with({"preset": preset})
+    assert "Input should be 'claude', 'codex' or 'replay'" in problem_with({"preset": preset})
 
 
 def test_a_runner_needs_a_preset_or_a_command_and_not_both():
     for data in ({}, {"timeout": 5}, {"preset": "claude", "command": ["x", "{mcp_config}"]}):
-        assert "give either a `preset` (claude or codex) or a `command`" in problem_with(data)
+        assert "give either a `preset` (claude, codex, or replay) or a `command`" in problem_with(data)
 
 
 @pytest.mark.parametrize("given", [0, -1, "soon"])

@@ -182,6 +182,8 @@ class Task(_Strict):
     pass_rate: float | None = Field(default=None, gt=0, le=1)
     """The share of its runs in a cell that has to pass, when that is other than what the entry of its suite
     says (by default every run)."""
+    trace: str | None = Field(default=None, min_length=1)
+    """The path or directory of recorded traces when replaying this task."""
 
     @field_validator("id")
     @classmethod

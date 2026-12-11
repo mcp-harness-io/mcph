@@ -292,6 +292,7 @@ eval:
       target: orders               # the server the agent gets (default: the only server, or the gateway)
       runners:                     # the ways to run an agent, by name
         haiku: {preset: claude, model: haiku}
+        golden: {preset: replay, trace: traces/golden/} # offline trace replay runner
       runner: haiku                # the one to use when nothing else says
       matrix: {runner: [haiku]}    # the cells to run: runner, model and target lists, exclude, include
       repeat: 5                    # runs of every task in each cell (default 1)

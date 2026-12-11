@@ -21,15 +21,39 @@ The names are yours. `haiku` and `luna` are two runners, and two runners of the 
 
 | Key | Meaning |
 |---|---|
-| `preset` | `claude`: `claude -p`, in the sandbox. `codex`: `codex exec`, in the sandbox as far as `codex` allows. |
+| `preset` | `claude`: `claude -p`, in the sandbox. `codex`: `codex exec`, in the sandbox as far as `codex` allows. `replay`: replay recorded `.jsonl` traces offline without starting server or agent subprocesses ([below](#offline-trace-replay)). |
 | `command` | The program and its arguments, as a list: an agent of your own, [below](#a-command-of-your-own). |
+| `trace` | For `preset: replay`: trace file, directory, or `{task}` path pattern containing recorded traces. |
 | `model` | The model: `--model` for a preset, `{model}` in a command. A matrix may choose another. |
 | `timeout` | Seconds that a task may take, from the start of the agent to its end (default `120`). The agent and everything it started are stopped when the time is up. |
 | `max_turns`, `max_budget_usd` | Only for `preset: claude`: the turns the agent may take (default `10`) and what one run may cost in dollars (default `1`). `codex exec` has neither, so they are refused for `preset: codex`: its only limit is the `timeout`. |
 
-Exactly one of `preset` and `command` is given. The agent has to be installed and signed in on the machine that runs the eval, as for `agent test`.
+Exactly one of `preset` and `command` is given. For `claude` and `codex`, the agent has to be installed and signed in on the machine that runs the eval.
 
 Use small models while you write a suite. The model of `claude` is a name such as `haiku`, `sonnet` or `opus`, and a model of `codex` is a slug from `codex debug models` (the example uses `gpt-6-luna`, a fast and cheap one). They are what `--model` means in [The Sandbox & Presets](../agents/sandbox.md#choosing-one), and the cell shows them: `luna/orders` is the runner `luna` against the server `orders`.
+
+## Offline trace replay
+
+The `replay` preset evaluates existing recorded `.jsonl` traces offline against suite checks and rubrics without starting target server processes or spawning agent CLI subprocesses. This enables fast, token-free re-grading of historical or production sessions whenever rubrics, criteria weights, or assertion checks change:
+
+```yaml title="mcph.yaml"
+agents:
+  golden:
+    preset: replay
+    trace: traces/golden/          # directory of traces (or traces/golden/{task}.jsonl)
+
+eval:
+  suites:
+    - name: regression
+      path: suites/orders.yaml
+      agent: golden
+```
+
+When resolving trace files for a task `<task_id>`:
+1. **Explicit task trace:** A task can specify `trace: path.jsonl` or `{task}` patterns.
+2. **Directory resolution:** A directory path (e.g. `traces/golden/`) matches `<task_id>.jsonl`, prefix patterns like `<task_id>-*.jsonl`, or repetition indices like `<task_id>-r<n>.jsonl`.
+3. **Deterministic evaluation & rubrics:** Runs all session and task checks (`expect_tools`, `expect_args`, pack checks) and scores rubrics with the configured judge (using `.mcph/judge/` cache where available).
+4. **Reports & provenance:** Generated JSON reports and JUnit XML record `runner: replay` (or the agent name) and reference original trace paths in `trace`.
 
 ## A command of your own
 
