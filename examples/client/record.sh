@@ -43,16 +43,16 @@ pids+=($!); last=$!
 wait_for_port 8080
 
 # --- Recording & Relays ---
-session 1-proxy-stdio.txt "python client.py --call get_order '{\"order_id\": \"1042\"}' -- mcph -c ../orders-server/mcph.yaml proxy --server orders"
-session 2-proxy-token-not-set.txt "DOCS_TOKEN=s3cret python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/mcph.yaml proxy --server docs"
-session 3-proxy-env-file.txt "python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/env-file.yaml proxy --server docs"
-session 4-proxy-server-down.txt "python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/down.yaml proxy --server docs"
+session 1-proxy-stdio.txt "python client.py --call get_order '{\"order_id\": \"1042\"}' -- mcph -c ../orders-server/mcph.yaml proxy --target orders"
+session 2-proxy-token-not-set.txt "DOCS_TOKEN=s3cret python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/mcph.yaml proxy --target docs"
+session 3-proxy-env-file.txt "python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/env-file.yaml proxy --target docs"
+session 4-proxy-server-down.txt "python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/down.yaml proxy --target docs"
 keep_trace down.jsonl 4-proxy-server-down.txt
-session 5-proxy-token-rejected.txt "python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/wrong-token.yaml proxy --server docs"
+session 5-proxy-token-rejected.txt "python client.py --call search_docs '{\"query\": \"mcph\"}' -- mcph -c ../docs-server/wrong-token.yaml proxy --target docs"
 
 # over HTTP
 log=$(mktemp); trap 'kill "${pids[@]}" 2>/dev/null; rm -f "$log"' EXIT
-proxy="mcph -c ../docs-server/env-file.yaml proxy --server docs --transport http --port 9000"
+proxy="mcph -c ../docs-server/env-file.yaml proxy --target docs --transport http --port 9000"
 $proxy > "$log" 2>&1 &
 pids+=($!); last=$!
 wait_for_port 9000

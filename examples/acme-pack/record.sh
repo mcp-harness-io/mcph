@@ -28,7 +28,7 @@ record 2-doctor-rules.txt mcph doctor rules
 record 3-doctor-run.txt mcph doctor run
 record 4-pack-verify.txt mcph pack verify packs/acme
 record 5-pack-verify-broken.txt mcph pack verify packs/broken
-record 6-eval-without-judge.txt mcph eval suites/hygiene.yaml --task cancel-order --trace "$TRACE" --no-judge
-record 7-eval-needs-a-judge.txt mcph eval suites/hygiene.yaml --task cancel-order --trace "$TRACE"
-record 8-eval-a-rubric-no-pack-has.txt mcph eval suites/typo.yaml --task cancel-order --trace "$TRACE" --no-judge
+record 6-eval-without-judge.txt mcph eval run suites/hygiene.yaml --task cancel-order --trace "$TRACE" --no-judge
+record 7-eval-needs-a-judge.txt mcph eval run suites/hygiene.yaml --task cancel-order --trace "$TRACE"
+record 8-eval-a-rubric-no-pack-has.txt mcph eval run suites/typo.yaml --task cancel-order --trace "$TRACE" --no-judge
 record 9-doctor-run-local.txt mcph -c local.yaml doctor run

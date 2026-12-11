@@ -1,5 +1,5 @@
-$ mcph -c ../gateway/mcph.yaml client-test --runner codex --prompt "Where is order 7, and what does its invoice say?"
-mcph client-test: running codex against gateway: at most 120 s
+$ mcph -c ../gateway/mcph.yaml agent test --agent codex --prompt "Where is order 7, and what does its invoice say?"
+mcph agent test: running codex against gateway: at most 120 s
 Ran codex in 13.6 s, exit code 0, 28,309 tokens in and 166 out
 
 Answer:

@@ -1,5 +1,5 @@
-$ mcph client-test --model haiku --prompt "Cancel order 1043 and tell me what happened."
-mcph client-test: running claude (haiku) against orders: at most 120 s, 10 turns, $1
+$ mcph agent test --model haiku --prompt "Cancel order 1043 and tell me what happened."
+mcph agent test: running claude (haiku) against orders: at most 120 s, 10 turns, $1
 Ran claude in 4.3 s, exit code 0, 2 turns, $0.0074
 
 Answer:

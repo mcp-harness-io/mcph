@@ -1,5 +1,5 @@
-$ mcph client-test --runner codex --prompt "Where is order 1042, and has it shipped?"
-mcph client-test: running codex against orders: at most 120 s
+$ mcph agent test --agent codex --prompt "Where is order 1042, and has it shipped?"
+mcph agent test: running codex against orders: at most 120 s
 Ran codex in 10.1 s, exit code 0, 27,490 tokens in and 128 out
 
 Answer:

@@ -2,6 +2,6 @@ tasks:
   - id: cancel-order
     prompt: Cancel order 1043 and tell me what happened.
     checks:
-      - expect_tools: [cancelOrder]       # what the session of `mcph client-test` showed it should do
+      - expect_tools: [cancelOrder]       # what the session of `mcph agent test` showed it should do
       - answer: {contains: cancelled}
 

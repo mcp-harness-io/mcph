@@ -1,4 +1,4 @@
-"""``mcph proxy --server NAME``: choose how to proxy a server of ``mcph.yaml``.
+"""``mcph proxy --target NAME``: choose how to proxy a server of ``mcph.yaml``.
 
 A ``stdio`` server is run by the raw recorder (:mod:`mcph.proxy.raw`), byte for byte, with
 the command, the directory and the environment of its entry. An ``http`` server is reached

@@ -1,5 +1,5 @@
 """End-to-end tests: ``mcph eval`` runs the suites of ``eval.suites`` with an agent, in the cells of their matrices
-(and, at the end, ``mcph client-test`` runs one prompt the same way, without a suite).
+(and, at the end, ``mcph agent test`` runs one prompt the same way, without a suite).
 
 The agent is a real process that connects to a real server (the demo server) through the MCP
 configuration that mcph writes, so the proxy, the trace, the process group and the checks all work

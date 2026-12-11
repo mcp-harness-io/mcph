@@ -1,4 +1,4 @@
-"""Planning the run of one prompt (``mcph client-test``): the same sandbox and checks as a task of a suite, with no suite."""
+"""Planning the run of one prompt (``mcph agent test``): the same sandbox and checks as a task of a suite, with no suite."""
 
 import pytest
 import yaml

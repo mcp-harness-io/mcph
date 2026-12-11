@@ -5,7 +5,7 @@
 **`mcph.yaml` says which server it is.** Name a server of the file, and the proxy does the rest:
 
 ```console
-$ mcph proxy --server orders
+$ mcph proxy --target orders
 ```
 
 Whether that server is a `stdio` one that `mcph` starts, or an `http` one that runs somewhere, how it gets its environment and how it signs in are all in its entry of `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md)), not in the command. The command only decides **how the client reaches the proxy**: over **stdio** (the default), where the client starts `mcph proxy` as a process, or over **HTTP** (`--transport http`), where the client connects to a URL.
@@ -57,7 +57,7 @@ This is how most clients start a server: a process, with the protocol on its sta
       "mcpServers": {
         "orders": {
           "command": "uvx",
-          "args": ["mcph", "-c", "/path/to/mcph.yaml", "proxy", "--server", "orders"]
+          "args": ["mcph", "-c", "/path/to/mcph.yaml", "proxy", "--target", "orders"]
         }
       }
     }

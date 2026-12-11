@@ -42,14 +42,14 @@ The demo client of [Recording & Relays](proxy.md) stands in for the real one (ru
 --8<-- "examples/client/outputs/13-gateway.txt"
 ```
 
-In a client's configuration it is the same `mcpServers` entry as for [a server of `mcph.yaml` over stdio](proxy.md#over-stdio), with `--gateway` where `--server NAME` was:
+In a client's configuration it is the same `mcpServers` entry as for [a server of `mcph.yaml` over stdio](proxy.md#over-stdio), with `--target gateway` (or `--gateway`) where `--target NAME` was:
 
 ```json
 {
   "mcpServers": {
     "everything": {
       "command": "uvx",
-      "args": ["--from", "mcph[gateway]", "mcph", "-c", "/path/to/mcph.yaml", "proxy", "--gateway"]
+      "args": ["--from", "mcph[gateway]", "mcph", "-c", "/path/to/mcph.yaml", "proxy", "--target", "gateway"]
     }
   }
 }
@@ -61,11 +61,11 @@ A client that connects by URL starts the gateway itself, and adds `--transport h
 --8<-- "examples/client/outputs/14-gateway-http-start.txt"
 ```
 
-`--gateway` is for the whole of `mcph.yaml`: it cannot be combined with `--server` or a command after `--`.
+`--gateway` (or `--target gateway`) is for the whole of `mcph.yaml`: it cannot be combined with a specific `--target` or a command after `--`.
 
 ## How it works
 
-To the client the gateway is **an MCP server of its own**, called `mcph`, that has the tools of all the servers. To each server it is **a client**, which opens **one session for the whole run**, when it starts: a `stdio` server is one process, not a new one for every request. A server uses what `mcph.yaml` says about it, as with `--server`: its command, directory, environment (`env`, `env_file`) and `auth`.
+To the client the gateway is **an MCP server of its own**, called `mcph`, that has the tools of all the servers. To each server it is **a client**, which opens **one session for the whole run**, when it starts: a `stdio` server is one process, not a new one for every request. A server uses what `mcph.yaml` says about it, as with `--target`: its command, directory, environment (`env`, `env_file`) and `auth`.
 
 - **Everything is started first.** All the sessions are opened at the start, in parallel. If one cannot be opened, the gateway stops and names that server, rather than serve fewer tools than the client expects:
 

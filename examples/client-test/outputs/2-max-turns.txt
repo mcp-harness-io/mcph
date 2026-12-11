@@ -1,5 +1,5 @@
-$ mcph client-test --model haiku --max-turns 1 --prompt "Look up order 1042 and order 1044, then compare them."
-mcph client-test: running claude (haiku) against orders: at most 120 s, 1 turn, $1
+$ mcph agent test --model haiku --max-turns 1 --prompt "Look up order 1042 and order 1044, then compare them."
+mcph agent test: running claude (haiku) against orders: at most 120 s, 1 turn, $1
 Ran claude in 3.4 s, exit code 1, 2 turns, $0.0069
 
 Answer:

@@ -111,7 +111,7 @@ Only JSON-RPC frames are. The server's stderr, HTTP headers and anything outside
 
 A tool is written `server.tool`: the name of the server (as in `mcph.yaml`, letters, digits, `_` and `-`, so the first dot separates the two) and the tool's own name at that server. A reader finds it like this:
 
-- In the trace of **one server** a call is for that server: `upstream.name`, if the trace has one (`mcph proxy --server NAME` records it, `mcph proxy -- COMMAND` does not), and the tool is the name the client used.
+- In the trace of **one server** a call is for that server: `upstream.name`, if the trace has one (`mcph proxy --target NAME` records it, `mcph proxy -- COMMAND` does not), and the tool is the name the client used.
 - In the trace of a **gateway** the client uses the names that the gateway gives. The tools that each server has are in its own conversation, in the answers to `tools/list` of the frames with that `server`. With `namespace_tools: true` the name is `<server>_<tool>`, so a reader makes the prefixed name of every tool of every server and looks the client's name up. A name that no server announced (a call to a tool that is not there) is traced by its prefix, taking the longest server name that fits. A name that two servers could own belongs to none of them: `a` with the tool `b_x` and `a_b` with the tool `x` are both `a_b_x`.
 - With `namespace_tools: false` the names are the servers' own, and when two servers have the same tool the first server of `upstreams` is the one the gateway uses.
 
