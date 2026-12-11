@@ -74,6 +74,8 @@ nav:
       - Profiler: inspect/profiler.md
   - Doctor:
       - Running Doctor: checks/doctor.md
+      - Checks: checks/checks.md
+      - Profile: checks/profile.md
       - Rules: checks/rules.md
       - Authentication & OAuth: checks/auth.md
   - Proxy & Gateway:

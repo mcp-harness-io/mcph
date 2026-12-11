@@ -1,6 +1,8 @@
 # mcph
 
-**MCP Harness** is a command-line tool for developers who build MCP servers. `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar.
+**MCP Harness** (`mcph`) is a **language-agnostic** command-line toolkit for developers who build MCP servers (in Python, TypeScript / Node.js, Go, Rust, Java, C#, or standalone binaries).
+
+`mcph server inspect` inspects tools and analyzes token consumption footprints, `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar regardless of implementation language.
 
 !!! warning "Early development"
     The commands and `mcph.yaml` may still change between 0.x releases.
@@ -9,7 +11,10 @@
 
 | You want to | Use | What happens |
 |---|---|---|
+| Interactively inspect exposed tools, parameter schemas, and token footprints | [`mcph server inspect`](inspect/inspector.md) | Connects to a server, lists its tools, parses parameter details, and measures token weights. |
+| Profile tool token consumption and schema bloat | [`mcph server inspect --profile`](inspect/profiler.md) | Ranks tools by token footprint, reporting character/word counts and token estimation ranges. |
 | Find out whether a server starts, answers and follows the rules | [`mcph doctor run`](checks/doctor.md) | Starts a `stdio` server, or connects to an `http` one, completes the handshake, lists its tools and checks them against rules. |
+| Profile tool token footprints during pre-flight checks | [`mcph doctor run --profile`](checks/profile.md) | Displays aggregate tool token footprints and per-tool token breakdowns during doctor checks. |
 | See which rules `doctor` applies, and how serious each one is | [`mcph doctor rules`](checks/rules.md#choosing-the-rules) | Lists the rules of the packs you use with the severity each has now. It starts no server. |
 | Sign in to a server that uses OAuth | [`mcph server login`](checks/auth.md#signing-in) | Signs in through the browser and keeps the token, so that the other commands can use it. |
 | See what a client and a server say to each other | [`mcph proxy`](proxy/proxy.md) | Sits between the two and records every message to a trace. |
