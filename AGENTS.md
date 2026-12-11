@@ -6,15 +6,30 @@ Rules for AI agents working in this repository (`mcp-harness-io/mcph`).
 
 - All work is tracked in GitHub issues. Use the `gh` CLI for all GitHub interactions (issues, PRs, merges).
 - Do not start work without an issue. If none exists for the task, create one first with `gh issue create`.
+- **Refining `idea` issues**: The `idea` label indicates an issue created during the ideation process. Before implementing it, onboard the ticket by:
+  1. Refining the requirements and design with a human.
+  2. Checking how it fits into the overall architecture and current codebase state.
+  3. Updating the issue title/description (`gh issue edit`).
+  4. Removing the `idea` label (`gh issue edit <id> --remove-label "idea"`).
+  5. Setting the issue `Type` (e.g. `--type Feature` or `--type Bug`) and moving it into "Todo" status.
 
 ## Workflow
 
-1. **Pick an issue** (or create one first).
+1. **Pick an issue** (or create one first). If marked with the `idea` label, refine and onboard it first with the human before starting implementation.
 2. **Create a branch** from an up-to-date `main`. Reference the issue number in the branch name, e.g. `123-short-description`.
 3. **Do the work** on that branch. Never commit directly to `main`.
+   - Run targeted test subsets during development to iterate quickly.
+   - Run `make coverage` before committing to verify all tests and coverage pass.
 4. **Create a pull request** with `gh pr create`. Link the issue in the description (e.g. `Closes #123`).
 5. **Wait for the user's approval.** Never merge a PR until the user has explicitly approved it. Stop after creating the PR and ask for approval.
 6. **Merge the PR to `main`** with `gh pr merge` only after approval, then sync local `main` and delete the branch.
+
+## Testing
+
+- **Development runs**: The full test suite takes up to 5 minutes to run even with parallel cores. During active development, run only individual test files or test functions (e.g. `uv run pytest tests/test_cli.py`).
+- **Single test or debugger**: Tests run in parallel by default (`pytest-xdist`; see `addopts` in `pyproject.toml`). To run a single test, or under a debugger, pass `-n0`: `uv run pytest -n0 tests/test_cli.py::test_name`.
+- **Pre-commit verification**: Always run `make coverage` before committing. This executes the full test suite and verifies code coverage against configured thresholds.
+- **Mutation testing**: Do not run mutation tests (breaking the code in small ways to see whether the tests notice) unless the user asks for them. `mcph` is a CLI tool for development, not software that has to be bulletproof: a test suite that passes in CI, with its coverage, is the bar. A mutation run takes about an hour and many tokens, and the ones so far found weak tests, not bugs in the code.
 
 ## Commit and PR style
 
@@ -47,5 +62,3 @@ Pushing the tag publishes to PyPI and is irreversible, so only do it as part of 
 - Keep one issue per branch and one branch per PR.
 - Keep PRs focused on the issue they close.
 - The community and official Harness Packs repository is [`mcp-harness-io/mcph-packs`](https://github.com/mcp-harness-io/mcph-packs) (cloned locally at `../mcph-packs`).
-- The tests run in parallel (pytest-xdist; see `addopts` in `pyproject.toml`). To run a single test, or under a debugger, add `-n0`: `uv run pytest -n0 tests/test_cli.py::test_name`.
-- Do not run mutation tests (breaking the code in small ways to see whether the tests notice) unless the user asks for them. `mcph` is a CLI tool for development, not software that has to be bulletproof: a test suite that passes in CI, with its coverage, is the bar. A mutation run takes about an hour and many tokens, and the ones so far found weak tests, not bugs in the code.
