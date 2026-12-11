@@ -3,6 +3,7 @@ import asyncio
 import os
 import time
 from dataclasses import dataclass
+from enum import StrEnum
 from functools import partial
 from pathlib import Path
 from typing import Annotated, TypeGuard
@@ -105,8 +106,11 @@ from mcph.trace import (
     TraceWriter,
     Upstream,
     analyze,
+    check_trace_file,
     default_trace_path,
     format_analysis,
+    format_check_json,
+    format_check_text,
     new_session_id,
     read_trace,
 )
@@ -974,6 +978,56 @@ def print_trace(
         typer.echo(f"Error: {file}: {exc}", err=True)
         raise typer.Exit(1) from None
     typer.echo(format_analysis(analysis, path=str(file)))
+
+
+class CheckFormat(StrEnum):
+    TEXT = "text"
+    JSON = "json"
+
+
+@trace_app.command("check")
+def check_trace_cmd(
+    files: Annotated[
+        list[Path],
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            help="One or more trace files (.jsonl) to validate.",
+            show_default=False,
+        ),
+    ],
+    strict: Annotated[
+        bool,
+        typer.Option(
+            "--strict",
+            help="Fail if any tool call returned an error or request timed out.",
+        ),
+    ] = False,
+    format: Annotated[
+        CheckFormat,
+        typer.Option(
+            "--format",
+            help="Output format: text or json.",
+        ),
+    ] = CheckFormat.TEXT,
+    config: ConfigOption = None,
+) -> None:
+    """Validate trace files for schema, protocol, lifecycle, and integrity rules.
+
+    Checks that recorded sessions match the trace event JSON Schema, have
+    monotonic sequence IDs and timestamps, started and completed cleanly with exit
+    code 0, paired all requests with responses, and adhered to tool input schemas.
+
+    Exits with 0 when all traces pass validation, 1 when any trace fails or is
+    corrupted, and 2 for bad arguments or missing files.
+    """
+    results = [check_trace_file(file, strict=strict) for file in files]
+    if format == CheckFormat.JSON:
+        typer.echo(format_check_json(results))
+    else:
+        typer.echo(format_check_text(results))
+    failed = any(not r.valid for r in results)
+    raise typer.Exit(1 if failed else 0)
 
 
 eval_app = typer.Typer(

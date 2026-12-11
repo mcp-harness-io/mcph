@@ -13,12 +13,20 @@ from mcph.trace.analysis import (
     Outcome,
     Peer,
     ServerFacts,
+    TraceDiagnostic,
     Unanswered,
     analyze,
     result_text,
 )
 SessionTrace = Analysis
 
+from mcph.trace.check import (
+    TraceCheckResult,
+    check_trace_events,
+    check_trace_file,
+    format_check_json,
+    format_check_text,
+)
 from mcph.trace.redact import REDACTED, Redactor
 from mcph.trace.schema import (
     SCHEMA_VERSION,
@@ -59,6 +67,8 @@ __all__ = [
     "SessionEnd",
     "SessionStart",
     "SessionTrace",
+    "TraceCheckResult",
+    "TraceDiagnostic",
     "TraceError",
     "TraceEvent",
     "TraceWriter",
@@ -66,10 +76,14 @@ __all__ = [
     "Upstream",
     "analyze",
     "check_trace",
+    "check_trace_events",
+    "check_trace_file",
     "classify",
     "default_trace_path",
     "event_json_schema",
     "format_analysis",
+    "format_check_json",
+    "format_check_text",
     "is_complete",
     "new_session_id",
     "parse_event",

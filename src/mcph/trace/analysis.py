@@ -124,6 +124,16 @@ class Call:
 
 
 @dataclass(frozen=True, slots=True)
+class TraceDiagnostic:
+    """A problem found in a trace file during validation."""
+
+    message: str
+    category: str
+    seq: int | None = None
+    strict_only: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ErrorReply:
     """An error answer to a request that is not a tool call (a failed call is in ``Analysis.calls``)."""
 
@@ -192,6 +202,17 @@ class Analysis:
     def tool_calls(self) -> tuple[Call, ...]:
         """Alias for ``calls``, for eval check hooks."""
         return self.calls
+
+    def diagnostics(
+        self,
+        *,
+        strict: bool = False,
+        events: Sequence[SessionStart | Message | SessionEnd] | None = None,
+    ) -> tuple[TraceDiagnostic, ...]:
+        """Structured validation diagnostics for this session trace."""
+        from mcph.trace.check import check_analysis_diagnostics
+
+        return check_analysis_diagnostics(self, strict=strict, events=events)
 
 
 def _ref(server: str | None, tool: str) -> str:

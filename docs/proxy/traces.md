@@ -96,6 +96,35 @@ A trace of [the gateway](gateway.md) holds two conversations: the client with th
 
 Its `messages:` line counts the frames of each conversation. In the file, the frames **with** a `server` field are the gateway talking to that server, under the names the server knows (`pay`), and the frames **without** one are the client talking to the gateway (`billing_pay`). Leave out the ones with a `server` and you have what the client saw.
 
+## Validating traces
+
+In automated test workflows and CI pipelines, you can validate recorded traces deterministically with `mcph trace check`:
+
+```bash
+mcph trace check .mcph/traces/*.jsonl
+```
+
+`mcph trace check` validates:
+- **Schema & Integrity:** JSON Lines validity matching `schemas/trace-event.schema.json`, monotonic `seq` counters, and monotonic timestamps.
+- **Session Lifecycle:** Clean session start (`session_start`) and termination (`session_end`), and exit code `0` on wrapped processes.
+- **Protocol Consistency:** Pairing of all JSON-RPC requests with responses, no dangling requests, and tool arguments matching advertised JSON schemas.
+- **Error & Health:** Detects protocol errors, server crashes, and unredacted secrets.
+
+```console
+$ mcph trace check .mcph/traces/orders.jsonl
+✓ .mcph/traces/orders.jsonl (valid: 8 messages in 381 ms)
+```
+
+### Options
+
+- `--strict`: Fails (exit `1`) if any tool call returned `isError: true` or any request timed out.
+- `--format json`: Emits machine-readable JSON summary for CI reports.
+
+Exit codes:
+- `0`: All traces passed validation.
+- `1`: One or more traces failed validation or are corrupted.
+- `2`: Bad arguments or file not found.
+
 ## Reading it with other tools
 
 The trace is JSON Lines, so `jq` and a few lines of code are enough. For example, the line and the name of every tool call:
