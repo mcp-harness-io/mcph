@@ -33,6 +33,7 @@ SITE_PAGES = sorted(
     [
         DOCS / "index.md",
         *(DOCS / "getting-started").glob("*.md"),
+        *(DOCS / "inspect").glob("*.md"),
         *(DOCS / "checks").glob("*.md"),
         *(DOCS / "proxy").glob("*.md"),
         *(DOCS / "agents").glob("*.md"),
