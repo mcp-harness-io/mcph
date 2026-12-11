@@ -377,7 +377,7 @@ def format_server_inspect(
         )
         total_stats = compute_text_stats(total_serialized)
         lines.append(
-            f"Stats:    {total_stats.chars} chars, {total_stats.words} words, {total_stats.tokens} tokens (est 3.5: {total_stats.est_3_5:.1f}, est 4.0: {total_stats.est_4_0:.1f})"
+            f"Stats:    {total_stats.chars} chars, {total_stats.words} words, est: {total_stats.tokens_min}-{total_stats.tokens_max} tokens"
         )
         lines.extend(["", "Token Profile:"])
         sorted_tools = sorted(
@@ -385,6 +385,7 @@ def format_server_inspect(
             key=lambda t: t.estimated_tokens,
             reverse=True,
         )
+        width = max(len(t.name) for t in sorted_tools)
         for idx, tool in enumerate(sorted_tools, 1):
             ratio = (
                 (tool.estimated_tokens / snapshot.tools_tokens)
@@ -399,23 +400,31 @@ def format_server_inspect(
             lines.extend(
                 [
                     "",
-                    f"### {idx}. {tool.name} — {tool.estimated_tokens} tokens ({pct:.1f}%) [{bar}]",
-                    f"  ├─ stats:        {tool_stat.chars} chars, {tool_stat.words} words (est 3.5: {tool_stat.est_3_5:.1f}, est 4.0: {tool_stat.est_4_0:.1f})",
-                    f"  ├─ description:  {desc_tokens} tokens",
-                    f"  └─ input_schema: {schema_tokens} tokens",
+                    f"{idx}. {tool.name:<{width}} — {tool.estimated_tokens} tokens ({pct:.1f}%) [{bar}]",
+                    f"   ├─ stats:        {tool_stat.chars} chars, {tool_stat.words} words, est: {tool_stat.tokens_min}-{tool_stat.tokens_max} tokens",
+                    f"   ├─ description:  {desc_tokens} tokens",
+                    f"   └─ input_schema: {schema_tokens} tokens",
                 ]
             )
     else:
         for tool in snapshot.tools:
             annotations = _format_annotations(tool.annotations)
-            lines.extend(["", f"### {tool.name} ({tool.estimated_tokens} tokens){annotations}"])
+            lines.extend(["", f"## {tool.name} ({tool.estimated_tokens} tokens){annotations}"])
+
+            schema_tokens = estimate_schema_tokens(tool.input_schema)
+            params = _format_parameters(tool.input_schema)
+            lines.append(f"### Parameters ({schema_tokens} tokens)")
+            if params:
+                lines.extend(params)
+            else:
+                lines.append("  (none)")
+
+            desc_tokens = estimate_description_tokens(tool.description)
+            lines.append(f"### Tool Description ({desc_tokens} tokens)")
             if tool.description:
                 lines.append(tool.description)
-            params = _format_parameters(tool.input_schema)
-            if params:
-                lines.append("")
-                lines.append("#### Parameters")
-                lines.extend(params)
+            else:
+                lines.append("  (none)")
 
     return "\n".join(lines)
 
@@ -440,8 +449,8 @@ def format_server_inspect_json(snapshot: ServerSnapshot, server_name: str) -> st
             "chars": total_stats.chars,
             "words": total_stats.words,
             "tokens": total_stats.tokens,
-            "est_3_5": total_stats.est_3_5,
-            "est_4_0": total_stats.est_4_0,
+            "tokens_min": total_stats.tokens_min,
+            "tokens_max": total_stats.tokens_max,
         },
         "tools": [
             {
@@ -453,8 +462,8 @@ def format_server_inspect_json(snapshot: ServerSnapshot, server_name: str) -> st
                     "chars": (t_stat := compute_tool_stats(t.name, t.description, t.input_schema)).chars,
                     "words": t_stat.words,
                     "tokens": t_stat.tokens,
-                    "est_3_5": t_stat.est_3_5,
-                    "est_4_0": t_stat.est_4_0,
+                    "tokens_min": t_stat.tokens_min,
+                    "tokens_max": t_stat.tokens_max,
                 },
                 "annotations": {
                     "read_only_hint": t.annotations.read_only_hint,

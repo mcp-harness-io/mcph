@@ -7,8 +7,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-# Standard BPE heuristic ratio: ~3.8 characters per token in JSON schemas and English text.
-_CHARS_PER_TOKEN = 3.8
+# Conservative BPE heuristic ratio (3.5 chars/token upper bound, 4.0 chars/token lower bound).
+_CHARS_PER_TOKEN = 3.5
 
 
 @dataclass(frozen=True)
@@ -18,20 +18,29 @@ class TextStats:
     chars: int
     words: int
     tokens: int
-    est_3_5: float
-    est_4_0: float
+    tokens_min: int
+    tokens_max: int
+
+    @property
+    def token_range(self) -> str:
+        return f"{self.tokens_min}-{self.tokens_max} tokens"
 
 
 def compute_text_stats(text: str) -> TextStats:
-    """Calculate character, word, and token estimates for a string."""
+    """Calculate character, word, and token estimates (with 3.5-4.0 char/token range) for a string."""
     chars = len(text)
     words = len(text.split()) if text else 0
+    if not chars:
+        return TextStats(chars=0, words=0, tokens=0, tokens_min=0, tokens_max=0)
+    tok = estimate_tokens(text)
+    t_min = max(1, round(chars / 4.0))
+    t_max = max(1, round(chars / 3.5))
     return TextStats(
         chars=chars,
         words=words,
-        tokens=estimate_tokens(text),
-        est_3_5=round(chars / 3.5, 1) if chars else 0.0,
-        est_4_0=round(chars / 4.0, 1) if chars else 0.0,
+        tokens=tok,
+        tokens_min=t_min,
+        tokens_max=t_max,
     )
 
 

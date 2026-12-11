@@ -83,8 +83,9 @@ def test_compute_text_stats():
     assert stats.chars == len(text)
     assert stats.words == 5
     assert stats.tokens > 0
-    assert stats.est_3_5 == round(len(text) / 3.5, 1)
-    assert stats.est_4_0 == round(len(text) / 4.0, 1)
+    assert stats.tokens_min == round(len(text) / 4.0)
+    assert stats.tokens_max == round(len(text) / 3.5)
+    assert stats.token_range == f"{stats.tokens_min}-{stats.tokens_max} tokens"
 
 
 def test_compute_tool_stats():
@@ -92,8 +93,8 @@ def test_compute_tool_stats():
     assert stats.chars > 0
     assert stats.words > 0
     assert stats.tokens > 0
-    assert stats.est_3_5 > 0
-    assert stats.est_4_0 > 0
+    assert stats.tokens_min > 0
+    assert stats.tokens_max > 0
 
 
 def test_tool_info_auto_token_computation():
