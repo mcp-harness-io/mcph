@@ -54,6 +54,23 @@ The last line sums up: `All servers OK`, with the count of warnings if there are
 
 The rules are skipped when there is no connection, so a failing server never hides behind a green rule. When a `stdio` server starts and then exits, `doctor` shows what it wrote to its standard error (see [Environment & Secrets](../getting-started/environment.md#minimal-environment)).
 
+### Tool token profiling and inspection
+
+To see the estimated token footprint of tool definitions on each server, pass `--profile` (or `-p`):
+
+```console
+$ mcph doctor run --profile
+```
+
+For interactive schema inspection, tool parameter details, and schema export, use `mcph server inspect`:
+
+```console
+$ mcph server inspect orders
+$ mcph server inspect orders --profile
+$ mcph server inspect orders --json
+$ mcph server inspect gateway
+```
+
 ## Next
 
 [Rules](rules.md): what a rule is, the rules of the core pack, and how to change how serious a rule is or turn it off.

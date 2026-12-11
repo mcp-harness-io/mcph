@@ -71,7 +71,7 @@ def test_server_without_a_command_shows_its_commands():
     text = ANSI.sub("", result.output)
     assert result.exit_code == 2
     assert "Work with the servers of mcph.yaml" in text
-    assert all(command in text for command in ("login", "status", "logout"))
+    assert all(command in text for command in ("login", "status", "logout", "inspect"))
 
 
 def test_auth_subgroup_is_removed():
@@ -326,6 +326,184 @@ def test_status_with_client_credentials(cc_config_path, tmp_path):
         result.output,
         re.M,
     )
+
+
+# --- inspect --------------------------------------------------------------------------------
+
+
+def test_server_inspect_single_server(run, monkeypatch):
+    from mcph.mcp_client import ServerSnapshot, ToolAnnotations, ToolInfo
+
+    async def fake_snapshot(target, cwd, timeout):
+        return ServerSnapshot(
+            server_name="docs-server",
+            server_version="1.0.0",
+            protocol_version="2024-11-05",
+            startup_seconds=0.05,
+            tools=(
+                ToolInfo(
+                    name="search_docs",
+                    description="Search documentation",
+                    input_schema={
+                        "type": "object",
+                        "properties": {"query": {"type": "string", "description": "Search term"}},
+                        "required": ["query"],
+                    },
+                    annotations=ToolAnnotations(read_only_hint=True),
+                ),
+            ),
+            transport="http",
+        )
+
+    monkeypatch.setattr(cli, "snapshot_server", fake_snapshot)
+
+    result = run("server", "inspect", "docs")
+
+    assert result.exit_code == 0, result.output
+    assert "Server:   docs (http)" in result.output
+    assert "Identity: docs-server 1.0.0" in result.output
+    assert "Tools:    1 tools," in result.output
+    assert "• search_docs" in result.output
+    assert "[read-only]" in result.output
+    assert "query (string, required): Search term" in result.output
+
+
+def test_server_inspect_profile(run, monkeypatch):
+    from mcph.mcp_client import ServerSnapshot, ToolInfo
+
+    async def fake_snapshot(target, cwd, timeout):
+        return ServerSnapshot(
+            server_name="docs-server",
+            server_version="1.0.0",
+            protocol_version="2024-11-05",
+            startup_seconds=0.05,
+            tools=(
+                ToolInfo(
+                    name="search_docs",
+                    description="Search documentation",
+                    input_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+                ),
+            ),
+            transport="http",
+        )
+
+    monkeypatch.setattr(cli, "snapshot_server", fake_snapshot)
+
+    result = run("server", "inspect", "docs", "--profile")
+
+    assert result.exit_code == 0, result.output
+    assert "Token Profile:" in result.output
+    assert "search_docs" in result.output
+    assert "description:" in result.output
+    assert "input_schema:" in result.output
+
+
+def test_server_inspect_json(run, monkeypatch):
+    from mcph.mcp_client import ServerSnapshot, ToolInfo
+
+    async def fake_snapshot(target, cwd, timeout):
+        return ServerSnapshot(
+            server_name="docs-server",
+            server_version="1.0.0",
+            protocol_version="2024-11-05",
+            startup_seconds=0.05,
+            tools=(
+                ToolInfo(
+                    name="search_docs",
+                    description="Search documentation",
+                    input_schema={"type": "object"},
+                ),
+            ),
+            transport="http",
+        )
+
+    monkeypatch.setattr(cli, "snapshot_server", fake_snapshot)
+
+    result = run("server", "inspect", "docs", "--json")
+
+    assert result.exit_code == 0, result.output
+    assert '"server": "docs"' in result.output
+    assert '"tools_count": 1' in result.output
+
+
+def test_server_inspect_schema(run, monkeypatch):
+    from mcph.mcp_client import ServerSnapshot, ToolInfo
+
+    async def fake_snapshot(target, cwd, timeout):
+        return ServerSnapshot(
+            server_name="docs-server",
+            server_version="1.0.0",
+            protocol_version="2024-11-05",
+            startup_seconds=0.05,
+            tools=(
+                ToolInfo(
+                    name="search_docs",
+                    description="Search documentation",
+                    input_schema={"type": "object", "properties": {"q": {"type": "string"}}},
+                ),
+            ),
+            transport="http",
+        )
+
+    monkeypatch.setattr(cli, "snapshot_server", fake_snapshot)
+
+    result = run("server", "inspect", "docs", "--schema")
+
+    assert result.exit_code == 0, result.output
+    assert '"search_docs": {' in result.output
+    assert '"properties": {' in result.output
+
+
+def test_server_inspect_gateway(run, monkeypatch):
+    from mcph.mcp_client import ServerSnapshot, ToolInfo
+
+    async def fake_snapshot(target, cwd, timeout):
+        return ServerSnapshot(
+            server_name=target.name,
+            server_version="1.0.0",
+            protocol_version="2024-11-05",
+            startup_seconds=0.02,
+            tools=(
+                ToolInfo(
+                    name="action",
+                    description=f"Action on {target.name}",
+                    input_schema={"type": "object"},
+                ),
+            ),
+            transport=target.transport,
+        )
+
+    monkeypatch.setattr(cli, "snapshot_server", fake_snapshot)
+
+    result = run("server", "inspect", "gateway")
+
+    assert result.exit_code == 0, result.output
+    assert "Server:   gateway (gateway)" in result.output
+    assert "docs_action" in result.output
+    assert "knowledge-base_action" in result.output
+
+
+def test_server_inspect_unknown_server(run):
+    result = run("server", "inspect", "nonexistent")
+
+    assert result.exit_code == 2
+    assert "Error: no server named 'nonexistent'" in result.output
+
+
+def test_server_inspect_connection_failure(run, monkeypatch):
+    from mcph.mcp_client import ServerError
+
+    async def fake_snapshot(target, cwd, timeout):
+        raise ServerError("connection refused on port 8080", stderr_tail="bind: address already in use")
+
+    monkeypatch.setattr(cli, "snapshot_server", fake_snapshot)
+
+    result = run("server", "inspect", "docs")
+
+    assert result.exit_code == 1
+    assert "Error: connection refused on port 8080" in result.output
+    assert "bind: address already in use" in result.output
+
 
 
 # --- picking the server -------------------------------------------------------------------

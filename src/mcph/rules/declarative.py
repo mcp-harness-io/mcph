@@ -170,6 +170,21 @@ class SchemaDepthAssert(BaseModel):
         return self
 
 
+class ToolTokensAssert(BaseModel):
+    """Assertion on estimated token footprint of tool definitions."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max: int | None = Field(default=None, ge=0)
+    per_tool_max: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> Self:
+        if self.max is None and self.per_tool_max is None:
+            raise ValueError("at least one of 'max' or 'per_tool_max' must be specified")
+        return self
+
+
 class RuleAssert(BaseModel):
     """The assertions a declarative rule checks."""
 
@@ -179,12 +194,21 @@ class RuleAssert(BaseModel):
     tool_count: ToolCountAssert | None = None
     tool_annotations: ToolAnnotationsAssert | None = None
     schema_depth: SchemaDepthAssert | None = None
+    tool_tokens: ToolTokensAssert | None = None
 
     @model_validator(mode="after")
     def _validate_has_assertion(self) -> Self:
-        if not any((self.tool_names, self.tool_count, self.tool_annotations, self.schema_depth)):
+        if not any(
+            (
+                self.tool_names,
+                self.tool_count,
+                self.tool_annotations,
+                self.schema_depth,
+                self.tool_tokens,
+            )
+        ):
             raise ValueError(
-                "assert must declare at least one assertion (e.g. tool_names, tool_count, tool_annotations, schema_depth)"
+                "assert must declare at least one assertion (e.g. tool_names, tool_count, tool_annotations, schema_depth, tool_tokens)"
             )
         return self
 
@@ -301,6 +325,20 @@ def compile_declarative_rule(decl: DeclarativeRule) -> Rule:
                     messages.append(
                         f"tool {tool.name!r} input schema depth {depth} exceeds maximum {sd.max}"
                     )
+
+        # 5. tool_tokens
+        if decl.assert_.tool_tokens is not None:
+            tt = decl.assert_.tool_tokens
+            if tt.max is not None and context.snapshot.tools_tokens > tt.max:
+                messages.append(
+                    f"server tool definitions consume {context.snapshot.tools_tokens:,} tokens (maximum {tt.max:,})"
+                )
+            if tt.per_tool_max is not None:
+                for tool in tools:
+                    if tool.estimated_tokens > tt.per_tool_max:
+                        messages.append(
+                            f"tool {tool.name!r} consumes {tool.estimated_tokens:,} tokens (maximum {tt.per_tool_max:,})"
+                        )
 
         return messages
 

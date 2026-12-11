@@ -1,0 +1,65 @@
+"""Token estimation and profiling utilities for MCP tool definitions and schemas."""
+
+from __future__ import annotations
+
+import json
+import math
+from typing import Any
+
+# Standard BPE heuristic ratio: ~3.8 characters per token in JSON schemas and English text.
+_CHARS_PER_TOKEN = 3.8
+
+
+def estimate_tokens(text: str) -> int:
+    """Estimate the token count of a string using a fast, deterministic BPE heuristic."""
+    if not text:
+        return 0
+    return max(1, math.ceil(len(text) / _CHARS_PER_TOKEN))
+
+
+def tool_definition_dict(
+    name: str,
+    description: str | None = None,
+    input_schema: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the dictionary representing a tool definition as sent to LLM providers."""
+    return {
+        "name": name,
+        "description": description or "",
+        "parameters": input_schema or {"type": "object", "properties": {}},
+    }
+
+
+def serialize_tool_definition(
+    name: str,
+    description: str | None = None,
+    input_schema: dict[str, Any] | None = None,
+) -> str:
+    """Serialize a tool definition to compact JSON for token counting."""
+    data = tool_definition_dict(name, description, input_schema)
+    return json.dumps(data, separators=(",", ":"), ensure_ascii=False)
+
+
+def estimate_tool_tokens(
+    name: str,
+    description: str | None = None,
+    input_schema: dict[str, Any] | None = None,
+) -> int:
+    """Estimate the total token footprint of a single tool definition."""
+    serialized = serialize_tool_definition(name, description, input_schema)
+    return estimate_tokens(serialized)
+
+
+def estimate_schema_tokens(schema: dict[str, Any] | None) -> int:
+    """Estimate the token footprint of a JSON Schema alone."""
+    if not schema:
+        return 0
+    serialized = json.dumps(schema, separators=(",", ":"), ensure_ascii=False)
+    return estimate_tokens(serialized)
+
+
+def estimate_description_tokens(description: str | None) -> int:
+    """Estimate the token footprint of a description string alone."""
+    if not description:
+        return 0
+    return estimate_tokens(description)

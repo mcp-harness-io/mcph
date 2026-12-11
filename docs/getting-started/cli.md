@@ -40,6 +40,7 @@ $ mcph --help
 | [`mcph server login`](#mcph-server-login) | Signs in to an OAuth server through the browser. |
 | [`mcph server status`](#mcph-server-status) | Shows who is signed in. |
 | [`mcph server logout`](#mcph-server-logout) | Deletes the stored token of a server. |
+| [`mcph server inspect`](#mcph-server-inspect) | Inspects a server, its tools, parameter schemas, and estimated token footprint. |
 | [`mcph proxy`](#mcph-proxy) | Records the traffic between a client and a server, or serves every server behind one endpoint. |
 | [`mcph trace print`](#mcph-trace-print) | Prints a recorded trace in plain words. |
 | [`mcph eval run`](#mcph-eval-run) | Runs tasks with an agent and checks the sessions, or checks recorded traces. |
@@ -93,6 +94,7 @@ Starts each `stdio` server and connects to each `http` server (which must alread
 |---|---|
 | `--timeout SECONDS` | How long each server may take to start and answer, at least `0.1` (default: `30`). |
 | `--strict` | Also fails on warnings (exit `1`), for CI. |
+| `-p`, `--profile` | Shows estimated token budget breakdown for tools on each server. |
 
 Each rule is listed under its server: `OK` ran and found nothing, `WARN` or `ERROR` found a problem, `OFF` is switched off in `mcph.yaml`, `SKIP` could not run or was not needed (skipped rules with the same reason share a line).
 
@@ -144,6 +146,24 @@ mcph server logout SERVER
 ```
 
 Deletes the stored token of an OAuth server. `SERVER` is required.
+
+### `mcph server inspect`
+
+```
+mcph server inspect [OPTIONS] SERVER
+```
+
+Inspects an MCP server (or `gateway` for all servers), connecting to it, listing its exposed tools, their parameter schemas, annotations, and estimated token footprint.
+
+| Argument or option | What it does |
+|---|---|
+| `SERVER` | The name of the server in `mcph.yaml` (or `gateway`). Required. |
+| `-p`, `--profile` | Shows estimated token weight breakdown for tools and schemas. |
+| `--json` | Outputs server inspection details and schemas as JSON. |
+| `--schema` | Outputs only the input JSON schemas of the tools. |
+| `--timeout SECONDS` | Seconds to wait for the server to start and answer, at least `0.1` (default: `30`). |
+
+Exits with `0` on success, `1` if the server fails to start or respond, and `2` if `mcph.yaml` is invalid or `SERVER` is unknown.
 
 ### `mcph pack list`
 

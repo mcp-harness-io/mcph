@@ -96,5 +96,6 @@ rules:
 | `tool_count` | `min`, `max` | Bounds on the total number of tools exposed by the server. |
 | `tool_annotations` | `require_any`, `require_all` | List of annotation hints (e.g., `read_only_hint`, `destructive_hint`, `title`) that tools must declare. |
 | `schema_depth` | `min`, `max` | Bounds on the maximum JSON Schema nesting depth of tool input schemas. |
+| `tool_tokens` | `max`, `per_tool_max` | Bounds on estimated token footprint across all tools (`max`) or for an individual tool (`per_tool_max`). |
 
 Declarative rules support the same optional fields as Python rules: `severity` (`warn` or `error`), `transports` (`["stdio", "http"]`), and `needs_connection` (`true` by default).

@@ -10,9 +10,17 @@ from mcph.config import (
     OAuthAuthConfig,
     StdioServerConfig,
 )
-from mcph.doctor import NO_RULES, DoctorReport, ServerReport, format_report
+from mcph.doctor import (
+    NO_RULES,
+    DoctorReport,
+    ServerReport,
+    format_report,
+    format_server_inspect,
+    format_server_inspect_json,
+    format_server_inspect_schema,
+)
 from mcph.extensions import load_pack, resolve_pack
-from mcph.mcp_client import ServerError, ServerSnapshot, ToolInfo
+from mcph.mcp_client import ServerError, ServerSnapshot, ToolAnnotations, ToolInfo
 from mcph.oauth_audit import Discovery
 from mcph.rules import NO_CONNECTION, Finding, Rule, RuleResult, Severity, SkipRule
 
@@ -983,3 +991,119 @@ def test_rules_that_are_all_turned_off_are_not_a_missing_pack(monkeypatch):
 
     assert report.warnings == ()
     assert report.servers[0].rules == (RuleResult.off(SNAKE_CASE),)
+
+
+def test_format_report_with_profile():
+    tools = (
+        ToolInfo(name="get_order", description="Fetch an order", input_schema={"type": "object"}),
+        ToolInfo(name="cancel_order", description="Cancel an order", input_schema={"type": "object"}),
+    )
+    snap = ServerSnapshot(
+        server_name="orders",
+        server_version="1.0",
+        protocol_version="2024-11-05",
+        startup_seconds=0.1,
+        tools=tools,
+        transport="stdio",
+    )
+    report = DoctorReport((ServerReport("orders", snapshot=snap),))
+    text = format_report(report, profile=True)
+    assert "tools token footprint:" in text
+    assert "get_order" in text
+    assert "cancel_order" in text
+
+
+def test_format_server_inspect_text():
+    tools = (
+        ToolInfo(
+            name="get_order",
+            description="Fetch an order by ID",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "order_id": {"type": "string", "description": "The order UUID"},
+                    "include_history": {"type": "boolean", "default": False},
+                },
+                "required": ["order_id"],
+            },
+            annotations=ToolAnnotations(read_only_hint=True),
+        ),
+    )
+    snap = ServerSnapshot(
+        server_name="orders-server",
+        server_version="2.1.0",
+        protocol_version="2024-11-05",
+        startup_seconds=0.085,
+        tools=tools,
+        transport="stdio",
+    )
+    text = format_server_inspect(snap, "orders")
+    assert "Server:   orders (stdio)" in text
+    assert "Identity: orders-server 2.1.0" in text
+    assert "Protocol: MCP 2024-11-05" in text
+    assert "Startup:  85 ms" in text
+    assert "Tools:    1 tools," in text
+    assert "• get_order" in text
+    assert "[read-only]" in text
+    assert "Fetch an order by ID" in text
+    assert "order_id (string, required): The order UUID" in text
+    assert "include_history (boolean, optional, default: False)" in text
+
+
+def test_format_server_inspect_profile():
+    tools = (
+        ToolInfo(
+            name="create_order",
+            description="Place a new order",
+            input_schema={"type": "object", "properties": {"items": {"type": "array"}}},
+        ),
+    )
+    snap = ServerSnapshot(
+        server_name="orders",
+        server_version="1.0",
+        protocol_version="2024-11-05",
+        startup_seconds=0.05,
+        tools=tools,
+        transport="stdio",
+    )
+    text = format_server_inspect(snap, "orders", profile=True)
+    assert "Token Profile:" in text
+    assert "create_order" in text
+    assert "description:" in text
+    assert "input_schema:" in text
+
+
+def test_format_server_inspect_json():
+    tools = (
+        ToolInfo(name="t1", description="desc", input_schema={"type": "object"}),
+    )
+    snap = ServerSnapshot(
+        server_name="test",
+        server_version="1.0",
+        protocol_version="2024-11-05",
+        startup_seconds=0.01,
+        tools=tools,
+        transport="stdio",
+    )
+    json_text = format_server_inspect_json(snap, "test")
+    assert '"server": "test"' in json_text
+    assert '"tools_count": 1' in json_text
+    assert '"tools_tokens":' in json_text
+
+
+def test_format_server_inspect_schema():
+    tools = (
+        ToolInfo(name="get_item", description="desc", input_schema={"type": "object", "properties": {"id": {"type": "string"}}}),
+    )
+    snap = ServerSnapshot(
+        server_name="test",
+        server_version="1.0",
+        protocol_version="2024-11-05",
+        startup_seconds=0.01,
+        tools=tools,
+        transport="stdio",
+    )
+    schema_text = format_server_inspect_schema(snap)
+    assert '"get_item": {' in schema_text
+    assert '"properties": {' in schema_text
+

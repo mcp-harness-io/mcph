@@ -72,6 +72,14 @@ orders
 All servers OK, 1 warning.
 ```
 
+Inspect tool schemas, parameters, and estimated token footprint:
+
+```bash
+mcph server inspect orders             # view exposed tools and parameter docstrings
+mcph server inspect orders --profile   # breakdown of tool schema token weights
+mcph doctor run --profile              # token footprints in pre-flight doctor checks
+```
+
 *Docs:* [Running Doctor](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [Configuring Rules](https://mcp-harness-io.github.io/mcph/latest/checks/rules/) · [OAuth & Auth Checks](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
 
 ### 3. Test with a real agent
