@@ -1253,6 +1253,56 @@ def test_no_judge_needs_no_judge_and_the_plan_has_none(tmp_path, agent_on_path):
     assert plan_of(config_of(tmp_path, s=scored_suite(1)), no_judge=True).judges == {}
 
 
+# --- replay runner in live eval ---------------------------------------------------------------------------------------
+
+
+def test_a_suite_with_replay_runner_needs_no_target_servers(tmp_path):
+    config = config_of(
+        tmp_path,
+        "orders",
+        s={"runners": {"replay": {"preset": "replay", "trace": "traces/"}}, "tasks": [{"id": "t1"}]},
+    )
+    plan = plan_of(config)
+
+    assert plan.targets == {}
+    assert len(plan.runs) == 1
+    assert plan.runs[0].command == ("replay",)
+
+
+def test_a_plan_with_replay_runner_executes_offline_trace(tmp_path):
+    traces_dir = tmp_path / "traces"
+    traces_dir.mkdir()
+    trace_path = traces_dir / "t1.jsonl"
+    with TraceWriter(trace_path, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="20261211T120000Z-rep001") as writer:
+        writer.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_order", "arguments": {"id": 1}}}')
+        writer.message("server_to_client", '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "shipped"}]}}')
+        writer.end()
+
+    config = config_of(
+        tmp_path,
+        "orders",
+        s={"runners": {"replay": {"preset": "replay", "trace": "traces/"}}, "tasks": [{"id": "t1", "expect_tools": ["get_order"]}]},
+    )
+    plan = plan_of(config)
+    results = live.run_plan(config, plan)
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.session_id == "20261211T120000Z-rep001"
+    assert result.run is not None
+    assert result.run.agent == {"preset": "replay", "trace": str(trace_path)}
+    assert result.cell.runner == "replay"
+    assert not result.failed
+
+
+def test_plan_prompt_rejects_replay_preset(tmp_path):
+    config = config_of(tmp_path, "orders")
+
+    with pytest.raises(EvalError, match=r"preset: replay cannot be used with agent test"):
+        live.plan_prompt(config, "test prompt", agent="replay")
+
+
+
 def test_the_program_of_a_judge_has_to_be_there_and_the_error_names_the_judge(tmp_path, monkeypatch):
     monkeypatch.setattr(live.shutil, "which", lambda name: None if name == "claude" else f"/usr/bin/{name}")
     config = config_of(tmp_path, judges=JUDGES, judge="sonnet", s=scored_suite(1))

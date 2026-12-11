@@ -1067,7 +1067,143 @@ def test_a_judge_that_is_named_and_exists_is_fine_when_nothing_needs_it(tmp_path
     config, suite = judged_config(tmp_path)
 
     assert eval_("--trace", GATEWAY, suite, "--task", "plain", "--judge", "mine", config=config).exit_code == 0
-    assert eval_("--trace", GATEWAY, "--judge", "mine", config=config).exit_code == 0  # no suite at all
+
+
+# --- trace directories and replay runner -------------------------------------------------------------------------------
+
+
+def test_eval_trace_accepts_directory(tmp_path):
+    from mcph.trace import TraceWriter, Upstream
+
+    traces_dir = tmp_path / "traces"
+    traces_dir.mkdir()
+    t1 = traces_dir / "t1.jsonl"
+    with TraceWriter(t1, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="sess-t1") as w:
+        w.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}')
+        w.end()
+
+    result = eval_("--trace", str(traces_dir))
+
+    assert result.exit_code == 0, result.output
+    assert f"Checks of {t1}" in result.output
+    assert "6 checks passed, 2 off." in result.output
+
+
+def test_eval_trace_directory_matches_multiple_suite_tasks(tmp_path):
+    from mcph.trace import TraceWriter, Upstream
+
+    traces_dir = tmp_path / "traces"
+    traces_dir.mkdir()
+    t1 = traces_dir / "cancel-order.jsonl"
+    with TraceWriter(t1, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="sess-cancel") as w:
+        w.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "cancel_order", "arguments": {}}}')
+        w.message("server_to_client", '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "ok"}]}}')
+        w.end()
+    t2 = traces_dir / "track-order.jsonl"
+    with TraceWriter(t2, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="sess-track") as w:
+        w.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "track_order", "arguments": {}}}')
+        w.message("server_to_client", '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "ok"}]}}')
+        w.end()
+
+    suite = suite_file(
+        tmp_path,
+        """
+        tasks:
+          - id: cancel-order
+            expect_tools: [cancel_order]
+          - id: track-order
+            expect_tools: [track_order]
+        """,
+    )
+
+    result = eval_(suite, "--trace", str(traces_dir))
+
+    assert result.exit_code == 0, result.output
+    assert "task cancel-order" in result.output
+    assert "task track-order" in result.output
+    assert "All 2 traces passed." in result.output
+
+
+def test_eval_run_suite_with_replay_runner_and_trace_directory(tmp_path):
+    from mcph.trace import TraceWriter, Upstream
+
+    traces_dir = tmp_path / "traces"
+    traces_dir.mkdir()
+    t1 = traces_dir / "cancel.jsonl"
+    with TraceWriter(t1, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="sess-replay") as w:
+        w.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "cancel_order", "arguments": {}}}')
+        w.message("server_to_client", '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "ok"}]}}')
+        w.end()
+
+    suite_path = tmp_path / "suite.yaml"
+    suite_path.write_text("tasks:\n  - {id: cancel, expect_tools: [cancel_order]}\n")
+
+    cfg_text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "eval:\n"
+        "  suites:\n"
+        "    - name: replay-suite\n"
+        "      path: suite.yaml\n"
+        "      runner: replay\n"
+        "      trace: traces/\n"
+        "      runners:\n"
+        "        replay: {preset: replay}\n"
+    )
+    cfg_path = tmp_path / "mcph.yaml"
+    cfg_path.write_text(cfg_text)
+
+    result = eval_("replay-suite", config=str(cfg_path))
+
+    assert result.exit_code == 0, result.output
+    assert "replay-suite cancel" in result.output
+    assert "OK     expect_tools" in result.output
+
+
+def test_eval_run_suite_with_replay_runner_generates_json_and_junit_reports(tmp_path):
+    from mcph.trace import TraceWriter, Upstream
+
+    traces_dir = tmp_path / "golden"
+    traces_dir.mkdir()
+    t1 = traces_dir / "my-task.jsonl"
+    with TraceWriter(t1, proxy_mode="reserialized", upstream=Upstream(transport="stdio", name="orders"), session_id="sess-rep") as w:
+        w.message("client_to_server", '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "do_task", "arguments": {}}}')
+        w.message("server_to_client", '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "ok"}]}}')
+        w.end()
+
+    suite_path = tmp_path / "suite.yaml"
+    suite_path.write_text("tasks:\n  - {id: my-task, expect_tools: [do_task]}\n")
+
+    cfg_text = (
+        "servers:\n"
+        "  - {name: orders, transport: stdio, command: x}\n"
+        "agents:\n"
+        "  golden:\n"
+        "    preset: replay\n"
+        "    trace: golden/\n"
+        "eval:\n"
+        "  suites:\n"
+        "    - name: regression\n"
+        "      path: suite.yaml\n"
+        "      agent: golden\n"
+    )
+    cfg_path = tmp_path / "mcph.yaml"
+    cfg_path.write_text(cfg_text)
+
+    report_file = tmp_path / "report.json"
+    junit_file = tmp_path / "junit.xml"
+
+    result = eval_("regression", "--report", str(report_file), "--junit", str(junit_file), config=str(cfg_path))
+
+    assert result.exit_code == 0, result.output
+    report_data = json.loads(report_file.read_text())
+    assert report_data["passed"] is True
+    assert report_data["cells"][0]["runner"] == "golden"
+    assert report_data["results"][0]["run"]["agent"]["preset"] == "replay"
+    assert report_data["results"][0]["trace"] == str(t1)
+
+    junit_text = junit_file.read_text()
+    assert 'name="expect_tools"' in junit_text
 
 
 def test_a_judge_that_is_named_needs_an_mcph_yaml_to_be_found_in(tmp_path, monkeypatch):

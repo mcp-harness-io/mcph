@@ -88,6 +88,7 @@ class Project:
         suites: list[dict] | None = None,
         judges: dict[str, dict] | None = None,
         judge: str | None = None,
+        agents: dict[str, dict] | None = None,
     ) -> Path:
         """Write ``mcph.yaml``.
 
@@ -100,6 +101,8 @@ class Project:
             config["extends"] = list(extends)
         if rules is not None:
             config["doctor"] = {"rules": rules}
+        if agents is not None:
+            config["agents"] = agents
         if suites is not None:
             config["eval"] = {"suites": suites}
         if judges is not None:

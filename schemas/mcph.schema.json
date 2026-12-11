@@ -12,7 +12,8 @@
                 "codex",
                 "openai",
                 "anthropic",
-                "ollama"
+                "ollama",
+                "replay"
               ],
               "type": "string"
             },
@@ -122,6 +123,18 @@
           "minimum": 1,
           "title": "Max Result Chars",
           "type": "integer"
+        },
+        "trace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace"
         }
       },
       "title": "AgentConfig",
@@ -623,7 +636,8 @@
             {
               "enum": [
                 "claude",
-                "codex"
+                "codex",
+                "replay"
               ],
               "type": "string"
             },
@@ -633,6 +647,18 @@
           ],
           "default": null,
           "title": "Preset"
+        },
+        "trace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace"
         },
         "command": {
           "anyOf": [
@@ -816,6 +842,18 @@
           ],
           "default": null,
           "title": "Judge"
+        },
+        "trace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace"
         }
       },
       "required": [

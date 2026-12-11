@@ -29,7 +29,7 @@ The pages use [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main
 $ mcph eval run                           # every suite of eval: suites:, each in every cell of its matrix
 $ mcph eval run orders                    # only this suite (the names of one or several)
 $ mcph eval run --task where-is-my-order  # only the tasks with this id
-$ mcph eval run --trace FILE              # check a recorded session instead of running anything
+$ mcph eval run --trace FILE_OR_DIR       # check recorded session(s) or directory offline instead of running live agents
 ```
 
 The `-c` of `mcph` can be passed anywhere (`mcph -c other/mcph.yaml eval run ...` or `mcph eval run -c other/mcph.yaml ...`). This is the suite `orders` of the project, two tasks twice each. The first lines go to the standard error, as the runs are made:
@@ -85,7 +85,7 @@ It does what `mcph agent test` does ([Interactive Testing](../agents/client-test
 | `--agent NAMES`, `--model NAMES`, `--target NAMES` | Run with these agents, models and servers instead of the matrix of the suite ([Repeats & Matrix](repeats.md#the-matrix)). |
 | `--repeat N` | Every task N times in each cell, whatever the suites and the tasks say. |
 | `--judge NAME`, `--no-judge`, `--no-cache`, `--require-scores` | What happens to the rubrics: [Judges](judges.md). |
-| `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. See [Recorded traces](suites.md#recorded-traces). |
+| `--trace PATH` | A recorded trace file or directory to check, instead of running tasks with live agents. Repeat it for several. See [Recorded traces](suites.md#recorded-traces) and [Eval Runners](runners.md#offline-trace-replay). |
 | `--report FILE`, `--junit FILE` | Where the results are written. |
 
 ## Exit codes

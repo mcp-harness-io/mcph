@@ -63,8 +63,9 @@ Agent names must start with a letter or digit and contain only letters, digits, 
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `preset` | `claude` \| `codex` \| `openai` \| `anthropic` \| `ollama` | `None` | Use a built-in runner/judge preset (see [The Sandbox & Presets](sandbox.md) and [Judges](../evals/judges.md)). Required if `command` is not set. |
+| `preset` | `claude` \| `codex` \| `replay` \| `openai` \| `anthropic` \| `ollama` | `None` | Use a built-in runner/judge preset (see [The Sandbox & Presets](sandbox.md), [Eval Runners](../evals/runners.md), and [Judges](../evals/judges.md)). Required if `command` is not set. |
 | `command` | `list[str]` | `None` | Custom agent command and arguments. Required if `preset` is not set. |
+| `trace` | `string` | `None` | For `preset: replay`: file, directory, or path pattern (`{task}`) containing recorded traces to evaluate offline. |
 | `model` | `string` | `None` | Model passed to `--model` for presets or filled into `{model}` in `command`. |
 | `url` | `string` | `None` | Custom endpoint base URL for API presets (`openai`, `anthropic`, `ollama`). |
 | `api_key` | `string` | `None` | Environment variable reference for API authentication (`${NAME}`). |

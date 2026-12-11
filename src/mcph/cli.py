@@ -1058,8 +1058,8 @@ def eval_run(
         typer.Option(
             "--trace",
             exists=True,
-            dir_okay=False,
-            help="A recorded trace to check, instead of running the tasks. Repeat it for several.",
+            dir_okay=True,
+            help="A recorded trace (or directory of traces) to check, instead of running the tasks. Repeat it for several.",
             show_default=False,
         ),
     ] = None,
@@ -1644,20 +1644,32 @@ def _pack_rubrics_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str 
     mcph.yaml is read only when the task names one, so a trace is checked as before when it does not."""
     if suite is None:
         return {}
-    task = suite.task_named(task_id)
-    if task is None or not suite.pack_rubrics_for(task):
-        return {}
-    return pack_rubrics(_load_config_if_present(ctx), [task], suites=[suite])
+    if task_id is not None or len(suite.tasks) <= 1:
+        task = suite.task_named(task_id)
+        if task is None or not suite.pack_rubrics_for(task):
+            return {}
+        tasks = [task]
+    else:
+        tasks = [t for t in suite.tasks if suite.pack_rubrics_for(t)]
+        if not tasks:
+            return {}
+    return pack_rubrics(_load_config_if_present(ctx), tasks, suites=[suite])
 
 
 def _pack_eval_checks_to_hold(ctx: typer.Context, suite: Suite | None, task_id: str | None) -> dict[str, EvalCheck]:
     """The custom eval checks of the packs that the task a trace is held against names, found in the packs of mcph.yaml."""
     if suite is None:
         return {}
-    task = suite.task_named(task_id)
-    if task is None or not task.custom_checks:
-        return {}
-    return pack_eval_checks(_load_config_if_present(ctx), [task])
+    if task_id is not None or len(suite.tasks) <= 1:
+        task = suite.task_named(task_id)
+        if task is None or not task.custom_checks:
+            return {}
+        tasks = [task]
+    else:
+        tasks = [t for t in suite.tasks if t.custom_checks]
+        if not tasks:
+            return {}
+    return pack_eval_checks(_load_config_if_present(ctx), tasks)
 
 
 def _judge_to_hold(
@@ -1674,19 +1686,36 @@ def _judge_to_hold(
 
     mcph.yaml is read only when the task names a rubric and a judge is wanted: ``entry`` is the suite's own judge, ``option``
     is ``--judge``. Raises :class:`EvalError` when the task needs a judge and none is to be had."""
-    task = suite.task_named(task_id) if suite is not None else None
-    if suite is None or task is None or not task.rubrics or no_judge:
+    if suite is None or no_judge:
         if option is not None:  # a name that is not a judge is an error, though nothing needs it
             config = _load_config_if_present(ctx)
             if config is None:
                 raise EvalError("--judge names a judge of mcph.yaml, and there is no mcph.yaml")
             choose_judge(config, option)
         return None, None
-    suite.rubrics_of(task, packs)  # a rubric that cannot be found is the first thing to say
+
+    if task_id is not None or len(suite.tasks) <= 1:
+        task = suite.task_named(task_id)
+        tasks = [task] if task is not None else []
+    else:
+        tasks = [t for t in suite.tasks if t.rubrics]
+
+    tasks_needing_judge = [t for t in tasks if t.rubrics]
+    if not tasks_needing_judge:
+        if option is not None:
+            config = _load_config_if_present(ctx)
+            if config is None:
+                raise EvalError("--judge names a judge of mcph.yaml, and there is no mcph.yaml")
+            choose_judge(config, option)
+        return None, None
+
+    for task in tasks_needing_judge:
+        suite.rubrics_of(task, packs)  # a rubric that cannot be found is the first thing to say
+
     config = _load_config_if_present(ctx)
     chosen = choose_judge(config, option, entry) if config is not None else None
     if chosen is None or config is None:
-        require_judge([(suite_name, task)], config.judges() if config is not None else (), config=config is not None)
+        require_judge([(suite_name, task) for task in tasks_needing_judge], config.judges() if config is not None else (), config=config is not None)
     assert chosen is not None and config is not None  # require_judge raised: the task names a rubric
     check_installed(chosen.name, chosen.judge)
     return chosen, config.base_dir / CACHE_DIR

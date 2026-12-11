@@ -72,6 +72,15 @@ class CellSpec(_Strict):
     model: str | None = Field(default=None, min_length=1)
     target: Target | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_agent(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "agent" in data and "runner" not in data:
+                data["runner"] = data.pop("agent")
+        return data
+
     @model_validator(mode="after")
     def _says_something(self) -> CellSpec:
         if not self.model_fields_set:
@@ -92,6 +101,19 @@ class Matrix(_Strict):
     """Combinations to leave out: an entry matches the cells that have everything it names."""
     include: list[CellSpec] = Field(default_factory=list)
     """Cells to add to the combinations (what an entry does not name is the default)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_agent(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "agent" in data and "runner" not in data:
+                val = data.pop("agent")
+                data["runner"] = [val] if isinstance(val, str) else list(val)
+            if "agents" in data and "runner" not in data:
+                val = data.pop("agents")
+                data["runner"] = [val] if isinstance(val, str) else list(val)
+        return data
 
     @field_validator("runner", "model", "target")
     @classmethod
@@ -124,6 +146,19 @@ class SuiteConfig(_Strict):
     judge: str | None = None
     """The judge of the rubrics of this suite: a name in ``eval: judges:``. Without it, the default judge
     (``eval: judge``)."""
+    trace: str | None = None
+    """The path or directory of recorded traces when replaying (default: .mcph/traces)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_agent_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "agent" in data and "runner" not in data:
+                data["runner"] = data.pop("agent")
+            if "agents" in data and "runners" not in data:
+                data["runners"] = data.pop("agents")
+        return data
 
     @field_validator("name")
     @classmethod

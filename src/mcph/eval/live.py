@@ -38,6 +38,7 @@ from mcph.eval.json_report import BatchEntry
 from mcph.eval.outcome import Repetition
 from mcph.eval.packs import pack_eval_checks, pack_rubrics
 from mcph.eval.record import RunRecord
+from mcph.eval.replay import replay_task, resolve_trace_path
 from mcph.eval.rubric import ResolvedRubric
 from mcph.eval.run import TraceResult, check_subject
 from mcph.eval.runner import PLACEHOLDERS, Runner
@@ -128,6 +129,7 @@ class Run:
     """The rubrics that the task names, found: by the name the task gives each."""
     custom_checks: Mapping[str, EvalCheck] = field(default_factory=dict, hash=False)
     """The custom eval checks that the task asks for, from loaded packs."""
+    suite_entry: SuiteConfig | None = None
 
 
 
@@ -229,7 +231,13 @@ def plan_run(
         raise EvalError(f"{names} {has} no task {task_id!r} (known: {known})")
     if not any(tasks_of.values()):
         raise EvalError(f"{names} {has} no tasks to run")
-    if without := [f"{name}:{task.id}" for name, tasks in tasks_of.items() for task in tasks if task.prompt is None]:
+    non_replay_suites = {
+        suite.name: tasks
+        for suite, cells, _ in planned
+        if any(cell.runner_settings.preset != "replay" for cell in cells)
+        for tasks in [tasks_of[suite.name]]
+    }
+    if without := [f"{name}:{task.id}" for name, tasks in non_replay_suites.items() for task in tasks if task.prompt is None]:
         raise EvalError(f"there is nothing to ask the agent: the task {', '.join(without)} has no `prompt`")
     packs = pack_rubrics(
         config,
@@ -252,7 +260,7 @@ def plan_run(
         }
     cells_to_run = [cell for suite, cells, _ in planned if tasks_of[suite.name] for cell in cells]
     commands = {cell: _command_of(cell) for cell in cells_to_run}
-    needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run)}
+    needed = {name: target_of(name, config) for name in dict.fromkeys(cell.target for cell in cells_to_run if cell.runner_settings.preset != "replay")}
     runs = []
     for suite, cells, entry in planned:
         for cell in cells:
@@ -268,6 +276,7 @@ def plan_run(
                         Repetition(index, times, required),
                         rubrics_of[(suite.name, task.id)],
                         custom_checks=eval_checks,
+                        suite_entry=entry,
                     )
                     for index in range(1, times + 1)
                 ]
@@ -340,6 +349,8 @@ def plan_prompt(
 
     if agent_name in config.agents:
         base_agent = config.agents[agent_name]
+        if base_agent.preset == "replay":
+            raise EvalError("preset: replay cannot be used with agent test (agent test executes interactive agent sessions; use replay in eval suites or with mcph eval run --trace)")
         try:
             settings = base_agent.as_runner()
         except ValueError as exc:
@@ -354,6 +365,8 @@ def plan_prompt(
             if settings.preset != "claude":
                 raise EvalError(f"--max-budget-usd: only for the runner claude (agent {agent_name!r} is {settings.preset or 'a command'})")
             settings = settings.model_copy(update={"max_budget_usd": max_budget_usd})
+    elif agent_name == "replay":
+        raise EvalError("preset: replay cannot be used with agent test (agent test executes interactive agent sessions; use replay in eval suites or with mcph eval run --trace)")
     elif agent_name in PRESETS:
         if agent_name == "codex" and (refused := [name for name, value in limits.items() if value is not None]):
             flags = ", ".join("--" + name.replace("_", "-") for name in refused)
@@ -375,6 +388,8 @@ def plan_prompt(
 
 def _command_of(cell: Cell) -> tuple[str, ...]:
     settings = cell.runner_settings
+    if settings.preset == "replay":
+        return ("replay",)
     if settings.preset == "claude":
         command = claude_command(settings, cell.model)
     elif settings.preset == "codex":
@@ -418,13 +433,28 @@ async def _run_all(
     for number, run in enumerate(plan.runs, start=1):
         repeats = run.repetition.of
         label = f"[{number}/{len(plan.runs)}] {_label(run)}"
-        progress(f"{label}: running {Path(run.command[0]).name}")
-        name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}" + (f"-r{run.repetition.index}" if repeats > 1 else "")
-        made = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name))
-        record = made.subject.run
-        assert record is not None
-        progress(f"{label}: done in {record.duration_ms / 1000:.1f} s" + (f" ({record.problem})" if record.problem else ""))
-        held.append(made)
+        if run.cell.runner_settings.preset == "replay":
+            progress(f"{label}: replaying trace")
+            trace_path = resolve_trace_path(
+                run.task,
+                run.cell.runner_settings,
+                run.suite_entry,
+                config.base_dir,
+                repetition=run.repetition.index,
+            )
+            subject, shown_path = replay_task(run.task, trace_path)
+            record = subject.run
+            assert record is not None
+            progress(f"{label}: done in {record.duration_ms / 1000:.1f} s")
+            held.append(_Held(run, _shown(trace_path), subject))
+        else:
+            progress(f"{label}: running {Path(run.command[0]).name}")
+            name = f"{run_id}-{run.suite.name}-{run.cell.slug}-{run.task.id}" + (f"-r{run.repetition.index}" if repeats > 1 else "")
+            made = await _run_task(config, run, plan.targets[run.cell.target], default_trace_path(config.base_dir, name))
+            record = made.subject.run
+            assert record is not None
+            progress(f"{label}: done in {record.duration_ms / 1000:.1f} s" + (f" ({record.problem})" if record.problem else ""))
+            held.append(made)
     if plan.batch_submit:
         scored, batches = await _submit_batches(config, plan, held, progress)
         plan.submitted_batches.extend(batches)
