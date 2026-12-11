@@ -35,6 +35,7 @@ from mcph.environment import EnvError, expand, reference_variables, server_envir
 from mcph.oauth_m2m import get_client_credentials, obtain_token_with_client_credentials
 from mcph.oauth_refresh import REFRESH_MARGIN_SECONDS, RefreshError, refresh
 from mcph.token_store import StoredToken, TokenStore, TokenStoreError
+from mcph.tokens import estimate_tool_tokens
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
@@ -76,6 +77,16 @@ class ToolInfo:
     output_schema: dict[str, Any] | None = None
     """The JSON Schema of the tool's result, if the server declares one."""
     annotations: ToolAnnotations = field(default_factory=ToolAnnotations)
+    estimated_tokens: int = 0
+    """Estimated token weight of the tool definition when serialized for an LLM."""
+
+    def __post_init__(self) -> None:
+        if not self.estimated_tokens and (self.name or self.description or self.input_schema):
+            object.__setattr__(
+                self,
+                "estimated_tokens",
+                estimate_tool_tokens(self.name, self.description, self.input_schema),
+            )
 
 
 @dataclass(frozen=True)
@@ -93,6 +104,16 @@ class ServerSnapshot:
     startup_seconds: float
     tools: tuple[ToolInfo, ...]
     transport: str = "stdio"
+    tools_tokens: int = 0
+    """Estimated total tokens consumed by all tools on this server."""
+
+    def __post_init__(self) -> None:
+        if not self.tools_tokens and self.tools:
+            object.__setattr__(
+                self,
+                "tools_tokens",
+                sum(t.estimated_tokens for t in self.tools),
+            )
 
 
 class ServerError(Exception):

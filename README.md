@@ -5,9 +5,18 @@
 [![Coverage](https://raw.githubusercontent.com/mcp-harness-io/mcph/python-coverage-comment-action-data/badge.svg)](https://github.com/mcp-harness-io/mcph/tree/python-coverage-comment-action-data)
 [![Documentation](https://img.shields.io/badge/docs-latest-blue.svg)](https://mcp-harness-io.github.io/mcph/latest/)
 
-Check your MCP server, watch a real client use it, and measure whether an agent succeeds.
+Inspect tool schemas and token footprints, run pre-flight diagnostics, watch a real client, and measure whether an agent succeeds.
 
-**MCP Harness** (`mcph`) is a command-line tool for developers who build MCP servers. `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar.
+**MCP Harness** (`mcph`) is a language-agnostic CLI toolkit for developing, testing, and auditing MCP servers—whether run locally (Python, TypeScript/Node.js, Go, Rust, Java, C#, or standalone binaries) or accessed via external HTTP endpoints.
+
+Each stage works independently or together as a pipeline:
+
+- **Inspect** (`mcph server inspect`) — explore tool schemas and measure token consumption.
+- **Check** (`mcph doctor`) — validate handshakes, tool definitions, and organizational rules in CI.
+- **Proxy** (`mcph proxy`) — record live client-server traffic or unify multiple servers behind one gateway.
+- **Eval** (`mcph eval`) — run real agents against task suites and score regressions.
+
+Shareable **packs** bundle `doctor` rules and `eval` rubrics so every team's servers meet the same quality bar, regardless of implementation language.
 
 > **Early development:** Commands and `mcph.yaml` may still change between 0.x releases.
 
@@ -22,14 +31,14 @@ pip install 'mcph[gateway]'     # with multi-server gateway support
 ## Quick start
 
 ### 1. Initialize
-Generate a starter `mcph.yaml` for your server:
+`mcph` works with MCP servers implemented in **any language**. Generate a starter `mcph.yaml` for your server:
 
 ```bash
 mcph init --server-cmd "uv run python src/server.py"
 mcph init --template multi-server   # or --template oauth
 ```
 
-`mcph.yaml` describes your `stdio` (Python, Node.js, Rust, Go, binary) and `http` servers:
+`mcph.yaml` describes your `stdio` (Python, Node.js, Rust, Go, Java, Docker/binary) and `http` servers:
 
 ```yaml
 # yaml-language-server: $schema=https://mcp-harness-io.github.io/mcph/latest/schemas/mcph.schema.json
@@ -58,23 +67,75 @@ servers:
 
 *Docs:* [Configuration & Auth](https://mcp-harness-io.github.io/mcph/latest/getting-started/configuration/) · [Environment & Secrets](https://mcp-harness-io.github.io/mcph/latest/getting-started/environment/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/orders-with-key`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-with-key), [`examples/docs-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/docs-server)
 
-### 2. Diagnose
-Run pre-flight checks to verify startup, MCP handshake, tool schemas, and OAuth 2.1 metadata:
+### 2. Inspect & Profile Token Footprints
+In MCP, tool schemas and descriptions are injected into the context window on **every single interaction turn**. Inspect tools, parameters, and analyze token consumption before connecting models:
+
+```console
+$ mcph server inspect orders
+Server:   orders (stdio)
+Identity: orders-server 1.0.0
+Protocol: MCP 2024-11-05
+Startup:  85 ms
+Tools:    3 tools, 940 estimated tokens
+
+## get_order (220 tokens) [read-only]
+### Parameters (180 tokens)
+  - order_id (string, required): The unique UUID of the order.
+### Tool Description (40 tokens)
+Fetch order details by order_id.
+
+## list_orders (310 tokens) [read-only]
+### Parameters (260 tokens)
+  - customer_id (string, optional): Filter by customer ID.
+  - status (enum: pending, shipped, cancelled, optional)
+  - limit (integer, optional, default: 20)
+### Tool Description (50 tokens)
+Search orders with filtering and pagination.
+```
+
+Profile tool schema weight rankings to identify bloated docstrings or deeply nested schemas:
+
+```console
+$ mcph server inspect orders --profile
+Server:   orders (stdio)
+Startup:  85 ms
+Tools:    3 tools, 940 estimated tokens
+Stats:    3572 chars, 412 words, est: 893-1021 tokens
+
+Token Profile:
+
+1. cancel_order  — 410 tokens (43.6%) [█████]
+   ├─ stats:        1560 chars, 180 words, est: 390-446 tokens
+   ├─ description:  50 tokens
+   └─ input_schema: 360 tokens
+
+2. list_orders   — 310 tokens (33.0%) [████]
+   ├─ stats:        1180 chars, 140 words, est: 295-337 tokens
+   ├─ description:  50 tokens
+   └─ input_schema: 260 tokens
+```
+
+*Docs:* [Inspector](https://mcp-harness-io.github.io/mcph/latest/inspect/inspector/) · [Tool Token Profiler](https://mcp-harness-io.github.io/mcph/latest/inspect/profiler/)
+
+### 3. Diagnose with Doctor
+Run automated pre-flight checks to verify startup, MCP handshake, tool naming conventions, and OAuth 2.1 metadata:
 
 ```console
 $ mcph doctor run
 Checking 1 server from /path/to/mcph.yaml
 
 orders
-  OK     started in 350 ms (orders-server, MCP 2026-07-28), 3 tools
+  OK     started in 85 ms (orders-server, MCP 2024-11-05), 3 tools
   WARN   core.tool_name_snake_case: tool 'cancelOrder' is not snake_case (try 'cancel_order')
 
 All servers OK, 1 warning.
 ```
 
+Pass `--profile` to include tool token footprints in doctor runs: `mcph doctor run --profile`.
+
 *Docs:* [Running Doctor](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [Configuring Rules](https://mcp-harness-io.github.io/mcph/latest/checks/rules/) · [OAuth & Auth Checks](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
 
-### 3. Test with a real agent
+### 4. Test with a real agent
 Ask an agent to use your server in a safe sandbox — no suite configuration needed:
 
 ```console
@@ -100,7 +161,7 @@ Problems: none
 
 *Docs:* [Interactive Testing](https://mcp-harness-io.github.io/mcph/latest/agents/client-test/) · [The Sandbox & Presets](https://mcp-harness-io.github.io/mcph/latest/agents/sandbox/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
 
-### 4. Record traffic & gateway
+### 5. Record traffic & gateway
 Place `mcph proxy` between your MCP client (Cursor, Claude Desktop, VS Code) and server to record `.jsonl` traces, or serve multiple servers behind one gateway:
 
 ```bash
@@ -132,7 +193,7 @@ Problems: none
 
 *Docs:* [Proxy & Relays](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/) · [The Gateway](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/) · [Inspecting Traces](https://mcp-harness-io.github.io/mcph/latest/proxy/traces/) · [Trace Format](https://mcp-harness-io.github.io/mcph/latest/reference/trace-format/) · *Examples:* [`examples/client`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client), [`examples/gateway`](https://github.com/mcp-harness-io/mcph/tree/main/examples/gateway)
 
-### 5. Continuous evals in CI
+### 6. Continuous evals in CI
 Run multi-turn test suites against your server across models and repeated trials:
 
 ```console
@@ -150,6 +211,16 @@ Mean scores of each task of orders in each cell:
   cancel-an-order    order-handling  0.75
 
 Judge haiku: 4 rubrics judged, $0.0356, 4,097 tokens out.
+1 of 4 traces failed.
+```
+
+Gate CI on regressions by comparing run reports:
+
+```bash
+mcph report diff .mcph/evals/base.json .mcph/evals/head.json --fail-on-regression
+```
+
+*Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [LLM Judges](https://mcp-harness-io.github.io/mcph/latest/evals/judges/) · [Comparing Reports](https://mcp-harness-io.github.io/mcph/latest/evals/report-diff/) · *Example:* [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
 1 of 4 traces failed.
 ```
 

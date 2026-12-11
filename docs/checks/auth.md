@@ -54,7 +54,7 @@ A server that needs authentication announces how to get a token: its protected r
 | `oauth.pkce` | error | PKCE with `S256` is advertised. |
 | `oauth.registration` | warning | Dynamic client registration is offered. |
 
-They only send unauthenticated requests, and only for a server that needs authentication. For a server that accepted the connection they are listed as `SKIP: not needed, the server accepted the connection`, as in the outputs on [Running Doctor](doctor.md#reading-the-output).
+They only send unauthenticated requests, and only for a server that needs authentication. For a server that accepted the connection they are listed as `SKIP: not needed, the server accepted the connection`, as in the outputs on [Diagnostic Checks](checks.md#reading-the-output).
 
 This is the [`oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server) example before anyone signed in. The server refused, so the tools could not be listed, but the OAuth setup is fine:
 

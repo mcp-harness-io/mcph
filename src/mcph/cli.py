@@ -1,6 +1,7 @@
 # src/mcph/cli.py
 import asyncio
 import os
+import time
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -20,7 +21,14 @@ from mcph.config import (
     default_config_path,
     load_config,
 )
-from mcph.doctor import format_report, format_rules, run_doctor
+from mcph.doctor import (
+    format_report,
+    format_rules,
+    format_server_inspect,
+    format_server_inspect_json,
+    format_server_inspect_schema,
+    run_doctor,
+)
 from mcph.eval import (
     EvalError,
     Runner,
@@ -60,7 +68,13 @@ from mcph.extensions import (
     load_packs,
     verify_pack,
 )
-from mcph.mcp_client import DEFAULT_TIMEOUT_SECONDS, ServerError
+from mcph.mcp_client import (
+    DEFAULT_TIMEOUT_SECONDS,
+    ServerError,
+    ServerSnapshot,
+    ToolInfo,
+    snapshot_server,
+)
 from mcph.oauth_login import DEFAULT_LOGIN_TIMEOUT_SECONDS, LoginError
 from mcph.oauth_login import login as sign_in
 from mcph.oauth_m2m import get_client_credentials, obtain_token_with_client_credentials
@@ -242,6 +256,14 @@ def run(
             "--strict", help="Also exit with 1 if there are warnings (for CI)."
         ),
     ] = False,
+    profile: Annotated[
+        bool,
+        typer.Option(
+            "--profile",
+            "-p",
+            help="Show estimated token budget breakdown for tools on each server.",
+        ),
+    ] = False,
     config: ConfigOption = None,
 ) -> None:
     """Check that the configured MCP servers respond.
@@ -255,7 +277,7 @@ def run(
     config_obj = _load_config_or_exit(ctx)
     registry = _load_extensions_or_exit(config_obj)
     report = asyncio.run(run_doctor(config_obj, rules=registry.rules, timeout=timeout))
-    typer.echo(format_report(report, config_path=config_obj.path))
+    typer.echo(format_report(report, config_path=config_obj.path, profile=profile))
     raise typer.Exit(0 if report.passed(strict=strict) else 1)
 
 
@@ -458,6 +480,108 @@ def logout(ctx: typer.Context, server: ServerArgument, config: ConfigOption = No
         typer.echo(f"Logged out of {target.name}.")
     else:
         typer.echo(f"{target.name} was not logged in.")
+
+
+@server_app.command(name="inspect")
+def inspect(
+    ctx: typer.Context,
+    server: Annotated[
+        str,
+        typer.Argument(
+            help="Name of the server in mcph.yaml (or 'gateway' for all servers).",
+            show_default=False,
+        ),
+    ],
+    profile: Annotated[
+        bool,
+        typer.Option(
+            "--profile",
+            "-p",
+            help="Show estimated token weight breakdown for tools and schemas.",
+        ),
+    ] = False,
+    json_output: Annotated[
+        bool,
+        typer.Option(
+            "--json",
+            help="Output server inspection details and schemas as JSON.",
+        ),
+    ] = False,
+    schema_only: Annotated[
+        bool,
+        typer.Option(
+            "--schema",
+            help="Output only the input JSON schemas of the tools.",
+        ),
+    ] = False,
+    timeout: Annotated[
+        float,
+        typer.Option(
+            min=0.1,
+            help="Seconds to wait for the server to start and answer.",
+        ),
+    ] = DEFAULT_TIMEOUT_SECONDS,
+    config: ConfigOption = None,
+) -> None:
+    """Inspect an MCP server, its tools, parameter schemas, and estimated token footprint."""
+    config_obj = _load_config_or_exit(ctx)
+
+    async def _inspect_single(target: ServerConfig) -> ServerSnapshot:
+        return await snapshot_server(target, cwd=config_obj.base_dir, timeout=timeout)
+
+    async def _inspect_gateway() -> ServerSnapshot:
+        if not config_obj.servers:
+            typer.echo("Error: no servers configured in mcph.yaml", err=True)
+            raise typer.Exit(2)
+        all_tools: list[ToolInfo] = []
+        started = time.perf_counter()
+        for s in config_obj.servers:
+            snap = await snapshot_server(s, cwd=config_obj.base_dir, timeout=timeout)
+            for tool in snap.tools:
+                prefixed_name = (
+                    f"{s.name}_{tool.name}"
+                    if len(config_obj.servers) > 1
+                    else tool.name
+                )
+                all_tools.append(
+                    ToolInfo(
+                        name=prefixed_name,
+                        description=tool.description,
+                        title=tool.title,
+                        input_schema=tool.input_schema,
+                        output_schema=tool.output_schema,
+                        annotations=tool.annotations,
+                        estimated_tokens=tool.estimated_tokens,
+                    )
+                )
+        elapsed = time.perf_counter() - started
+        return ServerSnapshot(
+            server_name="gateway",
+            server_version=None,
+            protocol_version="2024-11-05",
+            startup_seconds=elapsed,
+            tools=tuple(all_tools),
+            transport="gateway",
+        )
+
+    try:
+        if server == "gateway":
+            snapshot = asyncio.run(_inspect_gateway())
+        else:
+            target_server = _find_server_or_exit(config_obj, server)
+            snapshot = asyncio.run(_inspect_single(target_server))
+    except ServerError as exc:
+        typer.echo(f"Error: {exc.message}", err=True)
+        if exc.stderr_tail:
+            typer.echo(exc.stderr_tail, err=True)
+        raise typer.Exit(1) from None
+
+    if json_output:
+        typer.echo(format_server_inspect_json(snapshot, server))
+    elif schema_only:
+        typer.echo(format_server_inspect_schema(snapshot))
+    else:
+        typer.echo(format_server_inspect(snapshot, server, profile=profile))
 
 
 def _load_config_or_exit(ctx: typer.Context) -> Config:

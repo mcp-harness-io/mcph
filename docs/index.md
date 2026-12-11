@@ -1,24 +1,33 @@
 # mcph
 
-**MCP Harness** is a command-line tool for developers who build MCP servers. `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar.
+**MCP Harness** (`mcph`) is a language-agnostic CLI toolkit for developing, testing, and auditing MCP servers—whether run locally (Python, TypeScript/Node.js, Go, Rust, Java, C#, or standalone binaries) or accessed via external HTTP endpoints.
 
-!!! warning "Early development"
-    The commands and `mcph.yaml` may still change between 0.x releases.
+Each stage works independently or together as a pipeline:
+
+- **Inspect** (`mcph server inspect`) — explore tool schemas and measure token consumption.
+- **Check** (`mcph doctor`) — validate handshakes, tool definitions, and organizational rules in CI.
+- **Proxy** (`mcph proxy`) — record live client-server traffic or unify multiple servers behind one gateway.
+- **Eval** (`mcph eval`) — run real agents against task suites and score regressions.
+
+Shareable **packs** bundle `doctor` rules and `eval` rubrics so every team's servers meet the same quality bar, regardless of implementation language.
 
 ## What it does
 
-| You want to | Use | What happens |
+| Goal | Command | What happens |
 |---|---|---|
-| Find out whether a server starts, answers and follows the rules | [`mcph doctor run`](checks/doctor.md) | Starts a `stdio` server, or connects to an `http` one, completes the handshake, lists its tools and checks them against rules. |
-| See which rules `doctor` applies, and how serious each one is | [`mcph doctor rules`](checks/rules.md#choosing-the-rules) | Lists the rules of the packs you use with the severity each has now. It starts no server. |
-| Sign in to a server that uses OAuth | [`mcph server login`](checks/auth.md#signing-in) | Signs in through the browser and keeps the token, so that the other commands can use it. |
-| See what a client and a server say to each other | [`mcph proxy`](proxy/proxy.md) | Sits between the two and records every message to a trace. |
-| Give a client one endpoint for all your servers | [`mcph proxy --target gateway`](proxy/gateway.md) | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
-| Read a recording | [`mcph trace print`](proxy/traces.md#reading-a-trace) | Prints a trace in plain words: the tools offered, every call, what went wrong. |
-| See what an agent makes of a server | [`mcph agent test`](agents/client-test.md) | Runs one prompt with an agent (`claude`, `codex`, or from `agents:`) against your server and shows the answer and the calls. |
-| Know whether an agent still does the job after a change | [`mcph eval run`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
-| Compare two runs | [`mcph report diff`](evals/report-diff.md) | Says which tasks stopped passing, and which scores fell. |
-| Add your own checks | [`mcph pack`](extending/packs.md) | Packs hold rules for `doctor` and rubrics for `eval`. |
+| **Inspect tool schemas & parameters** | [`mcph server inspect`](inspect/inspector.md) | Connects to a server, lists its tools, parses parameter details, and measures token weights. |
+| **Profile token consumption & bloat** | [`mcph server inspect --profile`](inspect/profiler.md) | Ranks tools by token footprint, reporting character/word counts and token estimation ranges. |
+| **Run pre-flight health checks** | [`mcph doctor run`](checks/doctor.md) | Starts a `stdio` server, or connects to an `http` one, completes the handshake, lists its tools and checks them against rules. |
+| **Profile tokens during doctor checks** | [`mcph doctor run --profile`](checks/profile.md) | Displays aggregate tool token footprints and per-tool token breakdowns during doctor checks. |
+| **List active diagnostic rules** | [`mcph doctor rules`](checks/rules.md#choosing-the-rules) | Lists the rules of the packs you use with the severity each has now. It starts no server. |
+| **Sign in to an OAuth server** | [`mcph server login`](checks/auth.md#signing-in) | Signs in through the browser and keeps the token, so that the other commands can use it. |
+| **Record client-server traffic** | [`mcph proxy`](proxy/proxy.md) | Sits between the two and records every message to a trace. |
+| **Combine servers into one endpoint** | [`mcph proxy --target gateway`](proxy/gateway.md) | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
+| **Inspect recorded traces** | [`mcph trace print`](proxy/traces.md#reading-a-trace) | Prints a trace in plain words: the tools offered, every call, what went wrong. |
+| **Test single prompts with an agent** | [`mcph agent test`](agents/client-test.md) | Runs one prompt with an agent (`claude`, `codex`, or from `agents:`) against your server and shows the answer and the calls. |
+| **Run multi-turn scored eval suites** | [`mcph eval run`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
+| **Compare eval reports for regressions** | [`mcph report diff`](evals/report-diff.md) | Says which tasks stopped passing, and which scores fell. |
+| **Extend rules & rubrics** | [`mcph pack`](extending/packs.md) | Packs hold rules for `doctor` and rubrics for `eval`. |
 
 ## Install
 

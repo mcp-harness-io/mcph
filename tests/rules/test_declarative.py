@@ -272,6 +272,51 @@ def test_schema_depth_validation():
         })
 
 
+def test_tool_tokens_validation():
+    with pytest.raises(Exception, match="at least one of 'max' or 'per_tool_max'"):
+        DeclarativeRule.model_validate({
+            "id": "acme.tools",
+            "description": "desc",
+            "assert": {"tool_tokens": {}},
+        })
+
+    rule = DeclarativeRule.model_validate({
+        "id": "acme.tool_tokens",
+        "description": "desc",
+        "assert": {"tool_tokens": {"max": 4000, "per_tool_max": 800}},
+    })
+    assert rule.assert_.tool_tokens.max == 4000
+    assert rule.assert_.tool_tokens.per_tool_max == 800
+
+
+def test_tool_tokens_execution():
+    decl = DeclarativeRule.model_validate({
+        "id": "acme.tool_tokens",
+        "description": "desc",
+        "assert": {"tool_tokens": {"max": 100, "per_tool_max": 50}},
+    })
+    rule = compile_declarative_rule(decl)
+
+    # Within budget
+    tools_small = [
+        ToolInfo(name="t1", description="d1", input_schema={}),
+        ToolInfo(name="t2", description="d2", input_schema={}),
+    ]
+    ctx_small = _make_context(tools_small)
+    res = asyncio.run(run_rule(rule, ctx_small))
+    assert res.findings == ()
+
+    # Exceeds per_tool_max
+    huge_schema = {"type": "object", "properties": {f"param_{i}": {"type": "string", "description": "a long description " * 10} for i in range(20)}}
+    tools_huge = [
+        ToolInfo(name="huge_tool", description="A very huge tool", input_schema=huge_schema),
+    ]
+    ctx_huge = _make_context(tools_huge)
+    res_huge = asyncio.run(run_rule(rule, ctx_huge))
+    assert len(res_huge.findings) > 0
+    assert any("consumes" in f.message for f in res_huge.findings)
+
+
 def test_empty_assert_rejected():
     with pytest.raises(Exception, match="assert must declare at least one assertion"):
         DeclarativeRule.model_validate({

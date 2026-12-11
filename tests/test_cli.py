@@ -85,6 +85,7 @@ def test_doctor_is_a_group_and_its_run_command_has_the_options():
     assert re.search(r"\brules\b", plain(group.output))
     assert "--timeout" in plain(run.output)
     assert "--strict" in plain(run.output)
+    assert "--profile" in plain(run.output)
 
 
 @pytest.mark.parametrize("group", GROUPS)
