@@ -189,6 +189,10 @@ Tool calls (2: 2 ok):
          ok, 0.8 ms, 274 B: Order 1043: cancelled
 
 Problems: none
+
+$ mcph trace check .mcph/traces/*.jsonl
+✓ .mcph/traces/orders.jsonl (valid: 8 messages in 381 ms)
+All 1 traces passed.
 ```
 
 *Docs:* [Proxy & Relays](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/) · [The Gateway](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/) · [Inspecting Traces](https://mcp-harness-io.github.io/mcph/latest/proxy/traces/) · [Trace Format](https://mcp-harness-io.github.io/mcph/latest/reference/trace-format/) · *Examples:* [`examples/client`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client), [`examples/gateway`](https://github.com/mcp-harness-io/mcph/tree/main/examples/gateway)

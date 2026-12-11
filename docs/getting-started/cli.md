@@ -43,6 +43,7 @@ $ mcph --help
 | [`mcph server inspect`](#mcph-server-inspect) | Inspects a server, its tools, parameter schemas, and estimated token footprint. |
 | [`mcph proxy`](#mcph-proxy) | Records the traffic between a client and a server, or serves every server behind one endpoint. |
 | [`mcph trace print`](#mcph-trace-print) | Prints a recorded trace in plain words. |
+| [`mcph trace check`](#mcph-trace-check) | Validates recorded traces for schema, protocol, lifecycle, and integrity rules. |
 | [`mcph eval run`](#mcph-eval-run) | Runs tasks with an agent and checks the sessions, or checks recorded traces. |
 | [`mcph agent test`](#mcph-agent-test) | Runs one prompt with an agent against a server. |
 | [`mcph report print`](#mcph-report-print) | Prints a run report. |
@@ -226,6 +227,26 @@ mcph trace print FILE
 Prints what a trace says, in plain words: the session (how it ended, the servers, the client), the tools the client was offered, every tool call with its arguments, how it ended and how long it took, and what went wrong (error answers, requests that were never answered, frames that are not JSON-RPC). A tool is named `server.tool`; behind a gateway the name the client used is shown next to it. `FILE` is a trace that `mcph proxy` wrote, a `.jsonl` file.
 
 Exits with `0` when the trace could be read (the problems it lists do not change that), and with `1` when it could not. A file that does not exist exits with `2`.
+
+### `mcph trace check`
+
+```
+mcph trace check [OPTIONS] FILES...
+```
+
+Validates one or more trace files for schema conformance, JSON-RPC protocol pairing, session lifecycle, tool argument schemas, and integrity rules.
+
+| Option | What it does |
+|---|---|
+| `FILES...` | One or more trace files (`.jsonl`) to validate. **Required.** |
+| `--strict` | Fails (exit `1`) if any tool call returned an error (`isError: true`) or request timed out. |
+| `--format FORMAT` | Output format: `text` (default) or `json`. |
+
+| Exit code | When |
+|---|---|
+| `0` | All traces passed validation. |
+| `1` | At least one trace failed validation or was corrupted. |
+| `2` | Bad options, missing file, or a directory was given. |
 
 ### `mcph agent test`
 
