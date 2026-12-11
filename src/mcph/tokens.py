@@ -4,10 +4,35 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from typing import Any
 
 # Standard BPE heuristic ratio: ~3.8 characters per token in JSON schemas and English text.
 _CHARS_PER_TOKEN = 3.8
+
+
+@dataclass(frozen=True)
+class TextStats:
+    """Detailed character, word, and token estimation statistics."""
+
+    chars: int
+    words: int
+    tokens: int
+    est_3_5: float
+    est_4_0: float
+
+
+def compute_text_stats(text: str) -> TextStats:
+    """Calculate character, word, and token estimates for a string."""
+    chars = len(text)
+    words = len(text.split()) if text else 0
+    return TextStats(
+        chars=chars,
+        words=words,
+        tokens=estimate_tokens(text),
+        est_3_5=round(chars / 3.5, 1) if chars else 0.0,
+        est_4_0=round(chars / 4.0, 1) if chars else 0.0,
+    )
 
 
 def estimate_tokens(text: str) -> int:
@@ -50,6 +75,16 @@ def estimate_tool_tokens(
     return estimate_tokens(serialized)
 
 
+def compute_tool_stats(
+    name: str,
+    description: str | None = None,
+    input_schema: dict[str, Any] | None = None,
+) -> TextStats:
+    """Calculate character, word, and token estimates for a full tool definition."""
+    serialized = serialize_tool_definition(name, description, input_schema)
+    return compute_text_stats(serialized)
+
+
 def estimate_schema_tokens(schema: dict[str, Any] | None) -> int:
     """Estimate the token footprint of a JSON Schema alone."""
     if not schema:
@@ -63,3 +98,4 @@ def estimate_description_tokens(description: str | None) -> int:
     if not description:
         return 0
     return estimate_tokens(description)
+

@@ -331,13 +331,13 @@ def compile_declarative_rule(decl: DeclarativeRule) -> Rule:
             tt = decl.assert_.tool_tokens
             if tt.max is not None and context.snapshot.tools_tokens > tt.max:
                 messages.append(
-                    f"server tool definitions consume {context.snapshot.tools_tokens:,} tokens (maximum {tt.max:,})"
+                    f"server tool definitions consume {context.snapshot.tools_tokens} tokens (maximum {tt.max})"
                 )
             if tt.per_tool_max is not None:
                 for tool in tools:
                     if tool.estimated_tokens > tt.per_tool_max:
                         messages.append(
-                            f"tool {tool.name!r} consumes {tool.estimated_tokens:,} tokens (maximum {tt.per_tool_max:,})"
+                            f"tool {tool.name!r} consumes {tool.estimated_tokens} tokens (maximum {tt.per_tool_max})"
                         )
 
         return messages

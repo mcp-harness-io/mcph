@@ -2,6 +2,8 @@
 
 from mcph.mcp_client import ToolAnnotations, ToolInfo
 from mcph.tokens import (
+    compute_text_stats,
+    compute_tool_stats,
     estimate_description_tokens,
     estimate_schema_tokens,
     estimate_tool_tokens,
@@ -75,6 +77,25 @@ def test_estimate_description_tokens():
     assert estimate_description_tokens("A tool description") > 0
 
 
+def test_compute_text_stats():
+    text = "hello world from token profiler"
+    stats = compute_text_stats(text)
+    assert stats.chars == len(text)
+    assert stats.words == 5
+    assert stats.tokens > 0
+    assert stats.est_3_5 == round(len(text) / 3.5, 1)
+    assert stats.est_4_0 == round(len(text) / 4.0, 1)
+
+
+def test_compute_tool_stats():
+    stats = compute_tool_stats("my_tool", "A description", {"type": "object"})
+    assert stats.chars > 0
+    assert stats.words > 0
+    assert stats.tokens > 0
+    assert stats.est_3_5 > 0
+    assert stats.est_4_0 > 0
+
+
 def test_tool_info_auto_token_computation():
     tool = ToolInfo(
         name="test_tool",
@@ -85,3 +106,4 @@ def test_tool_info_auto_token_computation():
     assert tool.estimated_tokens == estimate_tool_tokens(
         tool.name, tool.description, tool.input_schema
     )
+

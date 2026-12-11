@@ -1043,9 +1043,10 @@ def test_format_server_inspect_text():
     assert "Protocol: MCP 2024-11-05" in text
     assert "Startup:  85 ms" in text
     assert "Tools:    1 tools," in text
-    assert "• get_order" in text
+    assert "### get_order" in text
     assert "[read-only]" in text
     assert "Fetch an order by ID" in text
+    assert "#### Parameters" in text
     assert "order_id (string, required): The order UUID" in text
     assert "include_history (boolean, optional, default: False)" in text
 

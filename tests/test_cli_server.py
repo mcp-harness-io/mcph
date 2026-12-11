@@ -363,8 +363,9 @@ def test_server_inspect_single_server(run, monkeypatch):
     assert "Server:   docs (http)" in result.output
     assert "Identity: docs-server 1.0.0" in result.output
     assert "Tools:    1 tools," in result.output
-    assert "• search_docs" in result.output
+    assert "### search_docs" in result.output
     assert "[read-only]" in result.output
+    assert "#### Parameters" in result.output
     assert "query (string, required): Search term" in result.output
 
 

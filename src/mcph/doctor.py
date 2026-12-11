@@ -18,7 +18,13 @@ from mcph.mcp_client import (
     ToolAnnotations,
     snapshot_server,
 )
-from mcph.tokens import estimate_description_tokens, estimate_schema_tokens
+from mcph.tokens import (
+    compute_text_stats,
+    compute_tool_stats,
+    estimate_description_tokens,
+    estimate_schema_tokens,
+    serialize_tool_definition,
+)
 from mcph.rules import (
     Finding,
     Outcome,
@@ -153,7 +159,7 @@ def format_report(
         if server.snapshot is not None:
             lines.append(_status("OK", _describe(server.snapshot)))
             if profile and server.snapshot.tools:
-                lines.append(_continuation(f"tools token footprint: {server.snapshot.tools_tokens:,} tokens"))
+                lines.append(_continuation(f"tools token footprint: {server.snapshot.tools_tokens} tokens"))
                 sorted_tools = sorted(
                     server.snapshot.tools,
                     key=lambda t: t.estimated_tokens,
@@ -167,7 +173,7 @@ def format_report(
                     )
                     lines.append(
                         _continuation(
-                            f"  {tool.estimated_tokens:>5,} tokens ({pct:>4.1f}%)  {tool.name}"
+                            f"  {tool.estimated_tokens:>5} tokens ({pct:>4.1f}%)  {tool.name}"
                         )
                     )
         elif server.error is not None:
@@ -356,7 +362,7 @@ def format_server_inspect(
         lines.append(f"Protocol: MCP {snapshot.protocol_version}")
     lines.append(f"Startup:  {round(snapshot.startup_seconds * 1000)} ms")
     lines.append(
-        f"Tools:    {len(snapshot.tools)} tools, {snapshot.tools_tokens:,} estimated tokens"
+        f"Tools:    {len(snapshot.tools)} tools, {snapshot.tools_tokens} estimated tokens"
     )
 
     if not snapshot.tools:
@@ -365,13 +371,20 @@ def format_server_inspect(
         return "\n".join(lines)
 
     if profile:
+        total_serialized = "".join(
+            serialize_tool_definition(t.name, t.description, t.input_schema)
+            for t in snapshot.tools
+        )
+        total_stats = compute_text_stats(total_serialized)
+        lines.append(
+            f"Stats:    {total_stats.chars} chars, {total_stats.words} words, {total_stats.tokens} tokens (est 3.5: {total_stats.est_3_5:.1f}, est 4.0: {total_stats.est_4_0:.1f})"
+        )
         lines.extend(["", "Token Profile:"])
         sorted_tools = sorted(
             snapshot.tools,
             key=lambda t: t.estimated_tokens,
             reverse=True,
         )
-        width = max(len(t.name) for t in sorted_tools)
         for idx, tool in enumerate(sorted_tools, 1):
             ratio = (
                 (tool.estimated_tokens / snapshot.tools_tokens)
@@ -380,28 +393,40 @@ def format_server_inspect(
             )
             pct = ratio * 100
             bar = _token_bar(ratio)
+            tool_stat = compute_tool_stats(tool.name, tool.description, tool.input_schema)
             desc_tokens = estimate_description_tokens(tool.description)
             schema_tokens = estimate_schema_tokens(tool.input_schema)
-            lines.append(
-                f"  {idx:>2}. {tool.name:<{width}}  {tool.estimated_tokens:>5,} tokens ({pct:>4.1f}%) [{bar}]"
+            lines.extend(
+                [
+                    "",
+                    f"### {idx}. {tool.name} — {tool.estimated_tokens} tokens ({pct:.1f}%) [{bar}]",
+                    f"  ├─ stats:        {tool_stat.chars} chars, {tool_stat.words} words (est 3.5: {tool_stat.est_3_5:.1f}, est 4.0: {tool_stat.est_4_0:.1f})",
+                    f"  ├─ description:  {desc_tokens} tokens",
+                    f"  └─ input_schema: {schema_tokens} tokens",
+                ]
             )
-            lines.append(f"      ├─ description:  {desc_tokens:>4,} tokens")
-            lines.append(f"      └─ input_schema: {schema_tokens:>4,} tokens")
     else:
-        lines.extend(["", "Tools:"])
         for tool in snapshot.tools:
             annotations = _format_annotations(tool.annotations)
-            lines.append(f"  • {tool.name} ({tool.estimated_tokens:,} tokens){annotations}")
+            lines.extend(["", f"### {tool.name} ({tool.estimated_tokens} tokens){annotations}"])
             if tool.description:
-                lines.append(f"    {tool.description}")
+                lines.append(tool.description)
             params = _format_parameters(tool.input_schema)
-            lines.extend(params)
+            if params:
+                lines.append("")
+                lines.append("#### Parameters")
+                lines.extend(params)
 
     return "\n".join(lines)
 
 
 def format_server_inspect_json(snapshot: ServerSnapshot, server_name: str) -> str:
     """Format server inspection details as raw JSON."""
+    total_serialized = "".join(
+        serialize_tool_definition(t.name, t.description, t.input_schema)
+        for t in snapshot.tools
+    )
+    total_stats = compute_text_stats(total_serialized)
     data = {
         "server": server_name,
         "transport": snapshot.transport,
@@ -411,12 +436,26 @@ def format_server_inspect_json(snapshot: ServerSnapshot, server_name: str) -> st
         "startup_seconds": round(snapshot.startup_seconds, 4),
         "tools_count": len(snapshot.tools),
         "tools_tokens": snapshot.tools_tokens,
+        "stats": {
+            "chars": total_stats.chars,
+            "words": total_stats.words,
+            "tokens": total_stats.tokens,
+            "est_3_5": total_stats.est_3_5,
+            "est_4_0": total_stats.est_4_0,
+        },
         "tools": [
             {
                 "name": t.name,
                 "description": t.description,
                 "title": t.title,
                 "estimated_tokens": t.estimated_tokens,
+                "stats": {
+                    "chars": (t_stat := compute_tool_stats(t.name, t.description, t.input_schema)).chars,
+                    "words": t_stat.words,
+                    "tokens": t_stat.tokens,
+                    "est_3_5": t_stat.est_3_5,
+                    "est_4_0": t_stat.est_4_0,
+                },
                 "annotations": {
                     "read_only_hint": t.annotations.read_only_hint,
                     "destructive_hint": t.annotations.destructive_hint,
@@ -456,7 +495,7 @@ def _format_parameters(schema: dict[str, Any]) -> list[str]:
     if not isinstance(properties, dict) or not properties:
         return []
     required = set(schema.get("required") or [])
-    lines: list[str] = ["    Parameters:"]
+    lines: list[str] = []
     for param_name, prop in properties.items():
         if not isinstance(prop, dict):
             continue
@@ -468,7 +507,7 @@ def _format_parameters(schema: dict[str, Any]) -> list[str]:
         if "default" in prop:
             extras.append(f"default: {prop['default']!r}")
         desc = prop.get("description", "").strip()
-        prefix = f"      - {param_name} ({', '.join(extras)})"
+        prefix = f"  - {param_name} ({', '.join(extras)})"
         if desc:
             lines.append(f"{prefix}: {desc}")
         else:
