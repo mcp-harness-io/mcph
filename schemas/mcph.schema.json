@@ -2,7 +2,7 @@
   "$defs": {
     "AgentConfig": {
       "additionalProperties": false,
-      "description": "An agent definition that can be used as an eval runner, judge, or in client-test.",
+      "description": "An agent definition that can be used as an eval runner, judge, or in agent test.",
       "properties": {
         "preset": {
           "anyOf": [

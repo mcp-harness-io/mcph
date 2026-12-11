@@ -1,6 +1,6 @@
-$ mcph server auth logout docs
+$ mcph server logout docs
 Logged out of docs.
-$ mcph server auth logout docs
+$ mcph server logout docs
 docs was not logged in.
-$ mcph server auth status
+$ mcph server status
 docs  not logged in

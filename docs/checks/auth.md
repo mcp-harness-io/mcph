@@ -22,10 +22,10 @@ What the first line says depends on how the server is set up in `mcph.yaml`:
 | none | ``authentication required: the server answered 401 (add `auth` to this server in mcph.yaml)`` |
 | `bearer`, the token is rejected | `the server rejected the token in $DOCS_TOKEN (HTTP 401)` |
 | `bearer`, the token lacks a scope | `the token in $DOCS_TOKEN lacks a scope the server requires` |
-| `oauth`, not logged in | ``not logged in (run `mcph server auth login docs`)`` |
-| `oauth`, the token expired and cannot be renewed | ``the stored token expired 3 min ago (run `mcph server auth login docs`)`` |
-| `oauth`, the server rejects the stored token | ``the server rejected the stored token (HTTP 401); run `mcph server auth login docs` again`` |
-| `oauth`, the token lacks a scope | ``the stored token lacks a scope the server requires (add it to `scopes`, then run `mcph server auth login docs` again)`` |
+| `oauth`, not logged in | ``not logged in (run `mcph server login docs`)`` |
+| `oauth`, the token expired and cannot be renewed | ``the stored token expired 3 min ago (run `mcph server login docs`)`` |
+| `oauth`, the server rejects the stored token | ``the server rejected the stored token (HTTP 401); run `mcph server login docs` again`` |
+| `oauth`, the token lacks a scope | ``the stored token lacks a scope the server requires (add it to `scopes`, then run `mcph server login docs` again)`` |
 
 The `bearer` cases with their output are on [Configuration & Auth](../getting-started/configuration.md#bearer-token). The scope cases are the ones with no live example here: a server has to answer `403` with `insufficient_scope`, and the messages above are those of the code, which its tests check. (With the MCP SDK that `mcph` uses, `scopes` does not change what a sign-in asks for: see [below](#scopes).)
 
@@ -73,7 +73,7 @@ The other rules are skipped because they need that metadata.
 
 ## Signing in
 
-A server that uses OAuth has `auth: {type: oauth}` in `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md#oauth-and-client_credentials)), and you sign in once with `mcph server auth login`. To try it on your machine, use the `oauth-server` example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying `mcph` and nothing else:
+A server that uses OAuth has `auth: {type: oauth}` in `mcph.yaml` (see [Configuration & Auth](../getting-started/configuration.md#oauth-and-client_credentials)), and you sign in once with `mcph server login`. To try it on your machine, use the `oauth-server` example. It runs a complete OAuth server in memory, which approves every sign-in without asking for a password, so it is for trying `mcph` and nothing else:
 
 ```bash
 pip install "mcph[gateway]"       # the example uses the server part of FastMCP
@@ -107,7 +107,7 @@ From then on every command uses the token:
 --8<-- "examples/oauth-server/outputs/3-status-doctor.txt"
 ```
 
-`mcph server auth status` lists every OAuth server of the file (or the one you name), with when its token expires and whether a refresh token is kept. `mcph server auth logout docs` deletes the stored token:
+`mcph server status` lists every OAuth server of the file (or the one you name), with when its token expires and whether a refresh token is kept. `mcph server logout docs` deletes the stored token:
 
 ```console
 --8<-- "examples/oauth-server/outputs/4-logout.txt"

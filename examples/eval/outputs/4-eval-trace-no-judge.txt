@@ -1,4 +1,4 @@
-$ mcph eval suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl --no-judge
+$ mcph eval run suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl --no-judge
 Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OK     expect_tools
   SKIP   answer: a recorded trace has no answer: the final text of the agent is not part of the traffic

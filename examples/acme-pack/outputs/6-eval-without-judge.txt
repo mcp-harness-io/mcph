@@ -1,2 +1,2 @@
-$ mcph eval suites/hygiene.yaml --task cancel-order --trace ../client-test/traces/cancel-order.jsonl --no-judge
+$ mcph eval run suites/hygiene.yaml --task cancel-order --trace ../client-test/traces/cancel-order.jsonl --no-judge
 Error: the task 'cancel-order' asks for the check 'acme.session_hygiene', which no pack under `extends` provides (the checks of the packs are: acme.no_unredacted_keys). To use the check of another pack, add the pack to `extends` in mcph.yaml.

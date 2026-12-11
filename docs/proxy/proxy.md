@@ -27,7 +27,7 @@ The global `-c` goes before the command (the default is `./mcph.yaml`). The two 
 
 **A `stdio` server** is run with the `command` and `args` of its entry, in the directory of `mcph.yaml`, and with the environment the entry gives it: the minimal one plus `env_file` and `env`, as `mcph doctor run` starts it (see [Environment & Secrets](../getting-started/environment.md)). A client that has none of your shell's variables still gets them from `mcph.yaml` and your `.env`.
 
-**An `http` server** is reached over Streamable HTTP with the `auth` of its entry. With no `auth`, nothing is sent. With `type: bearer`, the token comes from the environment *of the proxy* or, if that does not have it, from the `env_file` of the entry. With `type: oauth`, run `mcph server auth login NAME` first: the proxy sends the stored token and renews it with its refresh token whenever it has expired, also in the middle of a session, and a login made in another terminal is used at once. See [Authentication Through the Proxy](auth.md) for how the client needs none of it, and [Authentication & OAuth](../checks/auth.md) for the sign-in itself.
+**An `http` server** is reached over Streamable HTTP with the `auth` of its entry. With no `auth`, nothing is sent. With `type: bearer`, the token comes from the environment *of the proxy* or, if that does not have it, from the `env_file` of the entry. With `type: oauth`, run `mcph server login NAME` first: the proxy sends the stored token and renews it with its refresh token whenever it has expired, also in the middle of a session, and a login made in another terminal is used at once. See [Authentication Through the Proxy](auth.md) for how the client needs none of it, and [Authentication & OAuth](../checks/auth.md) for the sign-in itself.
 
 The two servers of the examples:
 
@@ -119,7 +119,7 @@ and with a token that the server rejects (`wrong-token.yaml`, whose `env_file` h
 --8<-- "examples/client/outputs/5-proxy-token-rejected.txt"
 ```
 
-An OAuth server that you have not signed in to says `mcph proxy: not logged in (run `mcph server auth login docs`)` the same way. These answers are in the trace too, as frames that start with `mcph proxy:`.
+An OAuth server that you have not signed in to says `mcph proxy: not logged in (run `mcph server login docs`)` the same way. These answers are in the trace too, as frames that start with `mcph proxy:`.
 
 ## Over HTTP
 

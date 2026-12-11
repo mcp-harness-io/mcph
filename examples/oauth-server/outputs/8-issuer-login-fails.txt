@@ -1,3 +1,3 @@
-$ mcph server auth login docs
+$ mcph server login docs
 Signing in to docs (http://127.0.0.1:8080/mcp)
 Error: Authorization server metadata issuer mismatch: http://127.0.0.1:8080 != http://127.0.0.1:8080/ (if the two differ only by a trailing slash, set `ignore_issuer_trailing_slash: true` under `auth` to accept that)

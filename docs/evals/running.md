@@ -1,6 +1,6 @@
 # Running Evals
 
-[`mcph client-test`](../agents/client-test.md) asks a real client one question. **`mcph eval` asks it many, as often as you want, and says what held.** You write the questions down as **tasks** in a suite file, with what each should do, and `mcph eval` runs every task with an agent that has your server as its only tool, checks every session, and prints which tasks passed. The same suite can be run again after you change the server, a description or the model, and the two results compared: that is how you notice that something that worked has stopped.
+[`mcph agent test`](../agents/client-test.md) asks a real client one question. **`mcph eval run` asks it many, as often as you want, and says what held.** You write the questions down as **tasks** in a suite file, with what each should do, and `mcph eval run` runs every task with an agent that has your server as its only tool, checks every session, and prints which tasks passed. The same suite can be run again after you change the server, a description or the model, and the two results compared: that is how you notice that something that worked has stopped.
 
 An agent does not do the same thing every time, so an eval is built for that: a task can be **repeated** and has to pass **often enough**, runs can be spread over several agents and models (see [Repeats & Matrix](repeats.md)), and what no check can see, such as whether the answer is true, is scored by a **judge** ([Rubrics](rubrics.md), [Judges](judges.md)).
 
@@ -26,13 +26,13 @@ The pages use [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main
 ## Running
 
 ```console
-$ mcph eval                           # every suite of eval: suites:, each in every cell of its matrix
-$ mcph eval orders                    # only this suite (the names of one or several)
-$ mcph eval --task where-is-my-order  # only the tasks with this id
-$ mcph eval --trace FILE              # check a recorded session instead of running anything
+$ mcph eval run                           # every suite of eval: suites:, each in every cell of its matrix
+$ mcph eval run orders                    # only this suite (the names of one or several)
+$ mcph eval run --task where-is-my-order  # only the tasks with this id
+$ mcph eval run --trace FILE              # check a recorded session instead of running anything
 ```
 
-The `-c` of `mcph` goes before the command (`mcph -c other/mcph.yaml eval ...`). This is the suite `orders` of the project, two tasks twice each. The first lines go to the standard error, as the runs are made:
+The `-c` of `mcph` can be passed anywhere (`mcph -c other/mcph.yaml eval run ...` or `mcph eval run -c other/mcph.yaml ...`). This is the suite `orders` of the project, two tasks twice each. The first lines go to the standard error, as the runs are made:
 
 ```console
 --8<-- "examples/eval/outputs/1a-eval-orders-progress.txt"
@@ -74,7 +74,7 @@ The blocks are followed by the **grids**, which are what to read first when ther
 
 ### What `mcph` does for each run
 
-It does what `mcph client-test` does ([Interactive Testing](../agents/client-test.md#what-mcph-does-for-each-run)): it writes a client configuration with one entry that starts `mcph proxy` for the target, runs the agent in an empty directory in the [sandbox](../agents/sandbox.md#the-sandbox), waits for the proxy to end the trace, and holds the trace against the checks, with the answer of the agent for the `answer` check. Ctrl-C, or the time running out, stops the agent and everything it started.
+It does what `mcph agent test` does ([Interactive Testing](../agents/client-test.md#what-mcph-does-for-each-run)): it writes a client configuration with one entry that starts `mcph proxy` for the target, runs the agent in an empty directory in the [sandbox](../agents/sandbox.md#the-sandbox), waits for the proxy to end the trace, and holds the trace against the checks, with the answer of the agent for the `answer` check. Ctrl-C, or the time running out, stops the agent and everything it started.
 
 ## Options
 
@@ -82,7 +82,7 @@ It does what `mcph client-test` does ([Interactive Testing](../agents/client-tes
 |---|---|
 | `SUITE...` | The suites to run: their names in `eval: suites:`, in the order given. Without any, all of them. With `--trace`, the suite whose checks the trace is held against: a name or a suite file. |
 | `--task ID` | Only the tasks with this id. With `--trace`, the task whose expectations the trace is held against. |
-| `--runner NAMES`, `--model NAMES`, `--target NAMES` | Run with these runners, models and servers instead of the matrix of the suite ([Repeats & Matrix](repeats.md#the-matrix)). |
+| `--agent NAMES`, `--model NAMES`, `--target NAMES` | Run with these agents, models and servers instead of the matrix of the suite ([Repeats & Matrix](repeats.md#the-matrix)). |
 | `--repeat N` | Every task N times in each cell, whatever the suites and the tasks say. |
 | `--judge NAME`, `--no-judge`, `--no-cache`, `--require-scores` | What happens to the rubrics: [Judges](judges.md). |
 | `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. See [Recorded traces](suites.md#recorded-traces). |

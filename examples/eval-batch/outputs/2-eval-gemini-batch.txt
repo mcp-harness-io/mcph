@@ -1,4 +1,4 @@
-$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-batch --no-cache
+$ uv run mcph eval run --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-batch --no-cache
 mcph eval: judging with gemini-batch: 1 judgment to ask
 mcph eval: [1/1] gemini-batch: traces/cancel-an-order.jsonl: answered
 Checks of traces/cancel-an-order.jsonl (task cancel-an-order)

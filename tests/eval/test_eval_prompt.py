@@ -33,7 +33,7 @@ def test_one_prompt_is_one_run_of_one_task_in_one_cell_without_a_suite_file(tmp_
 
     (run,) = plan.runs
     assert run.task.prompt == "Where is order 1042?" and run.task.id == "prompt"
-    assert run.suite.name == "client-test" and run.suite.suite.tasks == [run.task]
+    assert run.suite.name == "agent-test" and run.suite.suite.tasks == [run.task]
     assert (run.cell.runner, run.cell.target, run.cell.model, run.cell.id) == ("claude", "orders", None, "claude/orders")
     assert (run.repetition.index, run.repetition.of, run.repetition.required) == (1, 1, 1.0)
     assert plan.targets.keys() == {"orders"}
@@ -63,7 +63,7 @@ def test_a_server_of_several_or_the_gateway_can_be_asked_for(tmp_path):
     server = plan_prompt(config, "hi", target="billing")
     gateway = plan_prompt(config, "hi", target="gateway")
 
-    assert server.runs[0].cell.id == "claude/billing" and server.targets["billing"].proxy_args == ("proxy", "--server", "billing")
+    assert server.runs[0].cell.id == "claude/billing" and server.targets["billing"].proxy_args == ("proxy", "--target", "billing")
     assert gateway.runs[0].cell.id == "claude/gateway" and gateway.targets["gateway"].proxy_args == ("proxy", "--gateway")
 
 
@@ -140,7 +140,7 @@ def test_there_is_nothing_to_ask_without_a_prompt(tmp_path, prompt):
 
 
 def test_only_the_presets_can_be_run_because_they_are_the_ones_that_have_a_sandbox(tmp_path):
-    with pytest.raises(EvalError, match="'gemini' is not a runner of mcph client-test \\(it runs claude or codex\\)"):
+    with pytest.raises(EvalError, match="'gemini' is not an agent of mcph agent test \\(it runs claude or codex\\)"):
         plan_prompt(config_of(tmp_path), "hi", runner="gemini")
 
 

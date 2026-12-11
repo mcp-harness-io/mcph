@@ -159,19 +159,19 @@ def test_oauth_server_asks_you_to_log_in_and_works_after_you_did(tmp_path, brows
         before = doctor(folder)
 
         assert before.exit_code == 1, before.output
-        assert "ERROR  not logged in (run `mcph server auth login docs`)" in before.output
+        assert "ERROR  not logged in (run `mcph server login docs`)" in before.output
         assert "authorization server: http://127.0.0.1:" in before.output
         assert "scopes: api.read, api.write" in before.output
         for rule in ("oauth.metadata", "oauth.issuer", "oauth.pkce", "oauth.registration"):
             assert f"OK     {rule}\n" in before.output
 
-        login = mcph(folder, "server", "auth", "login", "docs")
+        login = mcph(folder, "server", "login", "docs")
 
         assert login.exit_code == 0, login.output
         assert "Opening your browser. If it does not open, visit:" in login.output
         assert "scope=api.read+api.write" in browser[0]  # what the server announces, see the page
         assert re.search(r"Logged in to docs; the token expires in \d+ min\.", login.output)
-        assert mcph(folder, "server", "auth", "status").output.strip() == (
+        assert mcph(folder, "server", "status").output.strip() == (
             "docs  logged in; the token expires in 60 min; refresh token stored"
         )
 
@@ -181,8 +181,8 @@ def test_oauth_server_asks_you_to_log_in_and_works_after_you_did(tmp_path, brows
         assert re.search(r"OK +connected in \d+ ms \(docs-server \S+, MCP \S+\), 2 tools", after.output)
         assert "SKIP   oauth.metadata, oauth.issuer, oauth.pkce, oauth.registration: not needed" in after.output
 
-        assert mcph(folder, "server", "auth", "logout", "docs").output.strip() == "Logged out of docs."
-        assert mcph(folder, "server", "auth", "status").output.strip() == "docs  not logged in"
+        assert mcph(folder, "server", "logout", "docs").output.strip() == "Logged out of docs."
+        assert mcph(folder, "server", "status").output.strip() == "docs  not logged in"
 
 
 def test_oauth_server_that_announces_its_issuer_wrongly_needs_the_option(tmp_path, browser):
@@ -193,7 +193,7 @@ def test_oauth_server_that_announces_its_issuer_wrongly_needs_the_option(tmp_pat
         assert "differ only by a trailing slash" in warned.output
         assert "set `ignore_issuer_trailing_slash: true` under `auth`" in warned.output
 
-        refused = mcph(folder, "server", "auth", "login", "docs")
+        refused = mcph(folder, "server", "login", "docs")
 
         assert refused.exit_code == 1, refused.output
         assert "Authorization server metadata issuer mismatch" in refused.output
@@ -204,7 +204,7 @@ def test_oauth_server_that_announces_its_issuer_wrongly_needs_the_option(tmp_pat
             config.read_text(encoding="utf-8").replace("type: oauth\n", "type: oauth\n      ignore_issuer_trailing_slash: true\n"),
             encoding="utf-8",
         )
-        accepted = mcph(folder, "server", "auth", "login", "docs", config="tolerant.yaml")
+        accepted = mcph(folder, "server", "login", "docs", config="tolerant.yaml")
 
         assert accepted.exit_code == 0, accepted.output
         assert "Logged in to docs" in accepted.output

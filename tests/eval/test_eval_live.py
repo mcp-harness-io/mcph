@@ -71,7 +71,7 @@ def agent_on_path(monkeypatch):
 def test_a_server_is_a_target_that_starts_its_proxy(tmp_path):
     target = target_of("orders", config_of(tmp_path, "orders"))
 
-    assert target == Target("orders", ("proxy", "--server", "orders"), (Upstream(transport="stdio", name="orders"),), gateway=False)
+    assert target == Target("orders", ("proxy", "--target", "orders"), (Upstream(transport="stdio", name="orders"),), gateway=False)
 
 
 def test_the_gateway_has_every_server_behind_it(tmp_path):
@@ -91,7 +91,7 @@ def test_the_gateway_can_be_the_target_with_one_server_too(tmp_path):
 def test_one_server_of_several_can_be_the_target(tmp_path):
     target = target_of("billing", config_of(tmp_path, "orders", "billing"))
 
-    assert (target.entry, target.proxy_args, target.gateway) == ("billing", ("proxy", "--server", "billing"), False)
+    assert (target.entry, target.proxy_args, target.gateway) == ("billing", ("proxy", "--target", "billing"), False)
     assert [u.name for u in target.upstreams] == ["billing"]
 
 
@@ -643,7 +643,7 @@ def test_the_agent_is_told_to_start_the_proxy_of_the_target_with_the_python_that
         "mcpServers": {
             "orders": {
                 "command": sys.executable,
-                "args": ["-m", "mcph", "-c", str(config.path), "proxy", "--server", "orders", "--trace-out", str(trace)],
+                "args": ["-m", "mcph", "-c", str(config.path), "proxy", "--target", "orders", "--trace-out", str(trace)],
             }
         }
     }
@@ -1112,7 +1112,7 @@ def test_codex_is_given_the_prompt_on_its_input_and_the_server_under_test_in_the
     assert json.loads(overrides["mcp_servers.orders.command"]) == sys.executable
     arguments = json.loads(overrides["mcp_servers.orders.args"])
     assert arguments[:3] == ["-m", "mcph", "-c"] and arguments[3].endswith("mcph.yaml")
-    assert arguments[4:7] == ["proxy", "--server", "orders"]
+    assert arguments[4:7] == ["proxy", "--target", "orders"]
     assert arguments[-2] == "--trace-out" and arguments[-1].endswith("t.jsonl")
     assert not any("{" in word for word in argv)  # every placeholder was filled
 

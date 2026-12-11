@@ -78,8 +78,8 @@ All servers OK, 1 warning.
 Ask an agent to use your server in a safe sandbox — no suite configuration needed:
 
 ```console
-$ mcph client-test --runner claude --prompt "Where is order 1042?"
-mcph client-test: running claude against orders: at most 120 s, 10 turns, $1
+$ mcph agent test --agent claude --prompt "Where is order 1042?"
+mcph agent test: running claude against orders: at most 120 s, 10 turns, $1
 Ran claude in 3.8 s, exit code 0, 2 turns, $0.0068
 
 Answer:
@@ -96,7 +96,7 @@ Problems: none
 7 checks passed, 2 off.
 ```
 
-*(You can also use `--runner codex`.)*
+*(You can also use `--agent codex`.)*
 
 *Docs:* [Interactive Testing](https://mcp-harness-io.github.io/mcph/latest/agents/client-test/) · [The Sandbox & Presets](https://mcp-harness-io.github.io/mcph/latest/agents/sandbox/) · *Example:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test)
 
@@ -106,7 +106,7 @@ Place `mcph proxy` between your MCP client (Cursor, Claude Desktop, VS Code) and
 ```bash
 # In client configuration (stdio proxy):
 mcph proxy -- uv run python src/server.py
-mcph proxy --gateway    # serve all servers in mcph.yaml behind one endpoint (needs mcph[gateway])
+mcph proxy --target gateway    # serve all servers in mcph.yaml behind one endpoint (needs mcph[gateway])
 ```
 
 Inspect recorded traces and get session insights:
@@ -136,7 +136,7 @@ Problems: none
 Run multi-turn test suites against your server across models and repeated trials:
 
 ```console
-$ mcph eval
+$ mcph eval run
 mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats
 
 Results of each task of orders in each cell:
@@ -170,10 +170,10 @@ Full guides, architecture details, and verified examples are on the **[Documenta
   *Docs:* [Server Checks](https://mcp-harness-io.github.io/mcph/latest/checks/doctor/) · [OAuth & Auth](https://mcp-harness-io.github.io/mcph/latest/checks/auth/) · *Examples:* [`examples/orders-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/orders-server), [`examples/oauth-server`](https://github.com/mcp-harness-io/mcph/tree/main/examples/oauth-server)
 
 - **[Traffic Recorder & Gateway (`mcph proxy`)](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/)**  
-  Transparent proxy for debugging real client-server conversations. Records `.jsonl` session traces with automatic secret redaction. Combine multiple backend servers under a single endpoint with [`mcph proxy --gateway`](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/).  
+  Transparent proxy for debugging real client-server conversations. Records `.jsonl` session traces with automatic secret redaction. Combine multiple backend servers under a single endpoint with [`mcph proxy --target gateway`](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/).  
   *Docs:* [Proxy & Relays](https://mcp-harness-io.github.io/mcph/latest/proxy/proxy/) · [The Gateway](https://mcp-harness-io.github.io/mcph/latest/proxy/gateway/) · [Trace Format](https://mcp-harness-io.github.io/mcph/latest/reference/trace-format/) · *Examples:* [`examples/client`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client), [`examples/gateway`](https://github.com/mcp-harness-io/mcph/tree/main/examples/gateway)
 
-- **[Single-Prompt & Matrix Evals (`mcph eval`, `mcph client-test`)](https://mcp-harness-io.github.io/mcph/latest/evals/running/)**  
+- **[Single-Prompt & Matrix Evals (`mcph eval run`, `mcph agent test`)](https://mcp-harness-io.github.io/mcph/latest/evals/running/)**  
   Execute tasks with sandboxed Claude or Codex runners. Run matrix sweeps across models and targets, measure pass^k with repeats, and enforce session-level tool constraints.  
   *Docs:* [Running Evals](https://mcp-harness-io.github.io/mcph/latest/evals/running/) · [Suite Files](https://mcp-harness-io.github.io/mcph/latest/evals/suites/) · [Interactive Testing](https://mcp-harness-io.github.io/mcph/latest/agents/client-test/) · *Examples:* [`examples/client-test`](https://github.com/mcp-harness-io/mcph/tree/main/examples/client-test), [`examples/eval`](https://github.com/mcp-harness-io/mcph/tree/main/examples/eval)
 

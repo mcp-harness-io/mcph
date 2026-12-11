@@ -65,35 +65,27 @@ def store_token(config_path, name="docs", **fields) -> None:
 # --- help ---------------------------------------------------------------------------------
 
 
-def test_auth_without_a_command_shows_its_commands():
-    result = runner.invoke(app, ["server", "auth"])
-
-    text = ANSI.sub("", result.output)
-    assert result.exit_code in (0, 2)  # depends on the installed click version
-    assert all(command in text for command in ("login", "status", "logout"))
-
-
-def test_server_without_a_command_shows_its_commands_which_for_now_are_auth():
+def test_server_without_a_command_shows_its_commands():
     result = runner.invoke(app, ["server"])
 
     text = ANSI.sub("", result.output)
-    assert result.exit_code in (0, 2)
-    assert "Work with the servers of mcph.yaml" in text and "auth" in text
+    assert result.exit_code == 2
+    assert "Work with the servers of mcph.yaml" in text
+    assert all(command in text for command in ("login", "status", "logout"))
 
 
-def test_auth_is_a_command_of_server_and_no_longer_one_of_mcph():
-    top = ANSI.sub("", runner.invoke(app, ["--help"]).output)
-    old = [runner.invoke(app, ["auth", *rest]) for rest in ([], ["status"], ["login", "docs"], ["logout", "docs"])]
+def test_auth_subgroup_is_removed():
+    result = runner.invoke(app, ["server", "auth"])
 
-    assert re.search(r"^\W*server\s", top, re.M) and not re.search(r"^\W*auth\s", top, re.M)
-    assert all(result.exit_code == 2 and "No such command 'auth'" in ANSI.sub("", result.output) for result in old)
+    assert result.exit_code == 2
+    assert "No such command 'auth'" in ANSI.sub("", result.output)
 
 
 # --- status -------------------------------------------------------------------------------
 
 
 def test_status_lists_the_oauth_servers_only(run):
-    result = run("server", "auth", "status")
+    result = run("server", "status")
 
     assert result.exit_code == 0, result.output
     assert re.search(r"^docs +not logged in$", result.output, re.M)
@@ -104,7 +96,7 @@ def test_status_lists_the_oauth_servers_only(run):
 def test_status_shows_who_is_logged_in_and_when_the_token_expires(run, config_path):
     store_token(config_path, expires_in=900)
 
-    result = run("server", "auth", "status")
+    result = run("server", "status")
 
     assert re.search(
         r"^docs +logged in; the token expires in 1[45] min; no refresh token$",
@@ -118,7 +110,7 @@ def test_status_shows_who_is_logged_in_and_when_the_token_expires(run, config_pa
 def test_status_says_when_a_refresh_token_is_stored_and_never_shows_it(run, config_path):
     store_token(config_path, expires_in=900, refresh_token="secret-refresh-token")
 
-    result = run("server", "auth", "status")
+    result = run("server", "status")
 
     assert re.search(
         r"^docs +logged in; the token expires in 1[45] min; refresh token stored$",
@@ -132,7 +124,7 @@ def test_status_shows_an_expired_token(run, config_path):
     store_token(config_path, expires_in=1)
     time.sleep(1.2)
 
-    result = run("server", "auth", "status")
+    result = run("server", "status")
 
     assert re.search(
         r"^docs +logged in; the token expired \d+ s ago; no refresh token$",
@@ -142,7 +134,7 @@ def test_status_shows_an_expired_token(run, config_path):
 
 
 def test_status_can_be_limited_to_one_server(run):
-    result = run("server", "auth", "status", "docs")
+    result = run("server", "status", "docs")
 
     assert result.exit_code == 0, result.output
     assert "docs" in result.output and "knowledge-base" not in result.output
@@ -154,7 +146,7 @@ def test_status_reports_an_unreadable_token(run, config_path):
     [token_file] = [p for p in directory.rglob("*_tokens-*.json") if p.is_file()]
     token_file.write_text("garbage")
 
-    result = run("server", "auth", "status", "docs")
+    result = run("server", "status", "docs")
 
     assert result.exit_code == 0, result.output
     assert re.search(r"^docs +unreadable: cannot read the stored token", result.output, re.M)
@@ -164,7 +156,7 @@ def test_status_without_any_oauth_server_says_so(tmp_path):
     path = tmp_path / "plain.yaml"
     path.write_text("servers:\n  - {name: local, transport: stdio, command: uv}\n")
 
-    result = runner.invoke(app, ["-c", str(path), "server", "auth", "status"])
+    result = runner.invoke(app, ["-c", str(path), "server", "status"])
 
     assert result.exit_code == 0, result.output
     assert "No server in the config uses `auth: {type: oauth}`." in result.output
@@ -176,12 +168,12 @@ def test_status_without_any_oauth_server_says_so(tmp_path):
 def test_logout_deletes_the_token(run, config_path):
     store_token(config_path, expires_in=900)
 
-    first = run("server", "auth", "logout", "docs")
-    second = run("server", "auth", "logout", "docs")
+    first = run("server", "logout", "docs")
+    second = run("server", "logout", "docs")
 
     assert "Logged out of docs." in first.output
     assert "docs was not logged in." in second.output
-    assert "docs  not logged in" in run("server", "auth", "status", "docs").output
+    assert "docs  not logged in" in run("server", "status", "docs").output
 
 
 # --- login --------------------------------------------------------------------------------
@@ -208,7 +200,7 @@ def fake_sign_in(monkeypatch):
 def test_login_announces_the_url_and_reports_the_expiry(run, fake_sign_in):
     calls, _ = fake_sign_in
 
-    result = run("server", "auth", "login", "docs")
+    result = run("server", "login", "docs")
 
     assert result.exit_code == 0, result.output
     assert "Signing in to docs (http://localhost:8080/mcp)" in result.output
@@ -225,7 +217,7 @@ def test_login_says_the_token_will_be_renewed_when_a_refresh_token_was_stored(ru
     _, outcome = fake_sign_in
     outcome["result"] = StoredToken("secret", expires_at=time.time() + 900, refreshable=True)
 
-    result = run("server", "auth", "login", "docs")
+    result = run("server", "login", "docs")
 
     assert result.exit_code == 0, result.output
     assert "mcph renews it with the refresh token that the server issued." in result.output
@@ -233,7 +225,7 @@ def test_login_says_the_token_will_be_renewed_when_a_refresh_token_was_stored(ru
 
 
 def test_login_warns_when_the_server_issued_no_refresh_token(run, fake_sign_in):
-    result = run("server", "auth", "login", "docs")
+    result = run("server", "login", "docs")
 
     assert result.exit_code == 0, result.output
     assert (
@@ -245,14 +237,14 @@ def test_login_warns_when_the_server_issued_no_refresh_token(run, fake_sign_in):
 def test_login_passes_the_timeout_on(run, fake_sign_in):
     calls, _ = fake_sign_in
 
-    result = run("server", "auth", "login", "docs", "--timeout", "45")
+    result = run("server", "login", "docs", "--timeout", "45")
 
     assert result.exit_code == 0, result.output
     assert calls[0]["timeout"] == 45.0
 
 
 def test_login_rejects_a_silly_timeout(run, fake_sign_in):
-    result = run("server", "auth", "login", "docs", "--timeout", "0.2")
+    result = run("server", "login", "docs", "--timeout", "0.2")
 
     assert result.exit_code == 2
 
@@ -264,7 +256,7 @@ def test_a_failed_login_is_reported_and_fails_the_command(run, fake_sign_in, err
     _, outcome = fake_sign_in
     outcome["result"] = error
 
-    result = run("server", "auth", "login", "docs")
+    result = run("server", "login", "docs")
 
     assert result.exit_code == 1
     assert f"Error: {error}" in result.output
@@ -301,7 +293,7 @@ def test_login_acquires_token_with_client_credentials(cc_config_path, monkeypatc
 
     monkeypatch.setattr(cli, "obtain_token_with_client_credentials", fake_obtain)
 
-    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "auth", "login", "m2m-server"])
+    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "login", "m2m-server"])
 
     assert result.exit_code == 0, result.output
     assert "Acquiring token for m2m-server (http://localhost:8080/mcp) from http://localhost:8080/oauth/token using client_credentials grant" in result.output
@@ -317,7 +309,7 @@ def test_login_client_credentials_failure_reports_error(cc_config_path, monkeypa
 
     monkeypatch.setattr(cli, "obtain_token_with_client_credentials", fake_obtain)
 
-    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "auth", "login", "m2m-server"])
+    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "login", "m2m-server"])
 
     assert result.exit_code == 1
     assert "Error: the token endpoint answered 401" in result.output
@@ -326,7 +318,7 @@ def test_login_client_credentials_failure_reports_error(cc_config_path, monkeypa
 def test_status_with_client_credentials(cc_config_path, tmp_path):
     store_token(cc_config_path, "m2m-server", expires_in=900)
 
-    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "auth", "status"])
+    result = runner.invoke(app, ["-c", str(cc_config_path), "server", "status"])
 
     assert result.exit_code == 0, result.output
     assert re.search(
@@ -336,13 +328,12 @@ def test_status_with_client_credentials(cc_config_path, tmp_path):
     )
 
 
-
 # --- picking the server -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("command", ["login", "logout", "status"])
 def test_an_unknown_server_is_reported_with_the_known_ones(run, command):
-    result = run("server", "auth", command, "nope")
+    result = run("server", command, "nope")
 
     assert result.exit_code == 2
     assert "no server named 'nope'" in result.output
@@ -352,7 +343,7 @@ def test_an_unknown_server_is_reported_with_the_known_ones(run, command):
 @pytest.mark.parametrize("name", ["plain", "local"])
 @pytest.mark.parametrize("command", ["login", "logout", "status"])
 def test_a_server_without_oauth_login_is_refused(run, command, name):
-    result = run("server", "auth", command, name)
+    result = run("server", command, name)
 
     assert result.exit_code == 2
     assert f"server {name!r} does not use OAuth login" in result.output
@@ -361,7 +352,7 @@ def test_a_server_without_oauth_login_is_refused(run, command, name):
 
 @pytest.mark.parametrize("command", ["login", "logout", "status"])
 def test_a_missing_config_is_reported(tmp_path, command):
-    args = ["-c", str(tmp_path / "nope.yaml"), "server", "auth", command]
+    args = ["-c", str(tmp_path / "nope.yaml"), "server", command]
     result = runner.invoke(app, args if command == "status" else [*args, "docs"])
 
     assert result.exit_code == 2

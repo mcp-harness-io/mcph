@@ -1,4 +1,4 @@
-$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge ollama-judge --no-cache
+$ uv run mcph eval run --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge ollama-judge --no-cache
 mcph eval: judging with ollama-judge: 1 judgment to ask
 mcph eval: [1/1] ollama-judge: traces/cancel-an-order.jsonl: answered
 mcph eval: judging with ollama-judge: asking again for 1 answer that was not valid

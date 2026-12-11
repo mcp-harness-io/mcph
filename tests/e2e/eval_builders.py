@@ -72,9 +72,9 @@ def traces(project) -> list[Path]:
 
 
 def report_of(project, *args: str):
-    """Run ``mcph eval`` with ``--report``, and give the result and what the report says."""
+    """Run ``mcph eval run`` with ``--report``, and give the result and what the report says."""
     report = project.root / "report.json"
-    result = project.mcph("eval", *args, "--report", str(report))
+    result = project.mcph("eval", "run", *args, "--report", str(report))
     return result, json.loads(report.read_text()) if report.exists() else None
 
 

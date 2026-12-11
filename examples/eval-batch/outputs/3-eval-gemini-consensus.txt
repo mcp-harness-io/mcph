@@ -1,4 +1,4 @@
-$ uv run mcph eval --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-consensus --no-cache
+$ uv run mcph eval run --trace traces/cancel-an-order.jsonl --task cancel-an-order orders --judge gemini-consensus --no-cache
 mcph eval: judging with gemini-consensus: 3 judgments to ask
 mcph eval: [1/3] gemini-consensus: traces/cancel-an-order.jsonl: answered
 mcph eval: [2/3] gemini-consensus: traces/cancel-an-order.jsonl: answered

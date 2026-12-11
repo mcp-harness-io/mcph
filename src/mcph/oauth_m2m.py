@@ -1,6 +1,6 @@
 """Acquire an OAuth access token using the OAuth 2.1 client_credentials grant.
 
-For automated and headless runs (CI, proxy, doctor, eval, client-test), mcph can
+For automated and headless runs (CI, proxy, doctor, eval, agent test), mcph can
 authenticate against enterprise authorization servers without opening a browser:
 
 1. Look up the authorization server's metadata (RFC 8414 / RFC 9728) to find its token endpoint

@@ -75,10 +75,10 @@ def config(tmp_path):
 
 
 def test_a_server_and_the_gateway_exclude_each_other(tmp_path, config):
-    result = invoke(config, "--gateway", "--server", "orders")
+    result = invoke(config, "--gateway", "--target", "orders")
 
     assert result.exit_code == 2
-    assert "--gateway serves every server of mcph.yaml: leave out --server and the command after `--`" in plain(
+    assert "--gateway serves every server of mcph.yaml: leave out --target and the command after `--`" in plain(
         result.output
     )
     assert not (tmp_path / ".mcph").exists()
@@ -94,7 +94,7 @@ def test_a_command_and_the_gateway_exclude_each_other(tmp_path, config):
 
 @pytest.mark.parametrize("option", ["--namespace-tools", "--no-namespace-tools"])
 def test_the_naming_of_tools_is_for_the_gateway_only(tmp_path, config, option):
-    result = invoke(config, "--server", "orders", option)
+    result = invoke(config, "--target", "orders", option)
 
     assert result.exit_code == 2
     assert "--namespace-tools and --no-namespace-tools only with --gateway" in plain(result.output)
@@ -112,7 +112,14 @@ def test_nothing_to_proxy_says_the_gateway_is_a_way_too(tmp_path, config):
     result = invoke(config)
 
     assert result.exit_code == 2
-    assert "or every server with --gateway" in plain(result.output)
+    assert "or every server with --target gateway (or --gateway)" in plain(result.output)
+
+
+def test_target_gateway_works_identically_to_gateway_flag(tmp_path, config, running):
+    result = invoke(config, "--target", "gateway")
+
+    assert result.exit_code == 5
+    assert (tmp_path / ".mcph").exists()
 
 
 def test_a_missing_config_is_reported(tmp_path):

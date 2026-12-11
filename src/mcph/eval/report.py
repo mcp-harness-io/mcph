@@ -56,7 +56,7 @@ def _judged(total: JudgeTotal) -> str:
 
 
 def format_prompt_result(result: TraceResult, analysis: Analysis) -> str:
-    """The text of ``mcph client-test``: how the run went, the whole answer, the session as ``mcph trace print``
+    """The text of ``mcph agent test``: how the run went, the whole answer, the session as ``mcph trace print``
     shows it, and the checks that failed or were skipped, with the count of those that ran."""
     assert result.run is not None, "a prompt is run by mcph"
     run = result.run

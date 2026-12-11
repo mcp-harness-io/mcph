@@ -374,7 +374,7 @@ _CLI_PRESETS = {"claude", "codex"}
 
 
 class AgentConfig(_StrictModel):
-    """An agent definition that can be used as an eval runner, judge, or in client-test."""
+    """An agent definition that can be used as an eval runner, judge, or in agent test."""
 
     preset: Literal["claude", "codex", "openai", "anthropic", "ollama"] | None = None
     command: list[str] | None = None
@@ -464,7 +464,7 @@ class AgentConfig(_StrictModel):
         return self
 
     def as_runner(self) -> Runner:
-        """Convert this agent definition to a Runner for eval suites or client-test."""
+        """Convert this agent definition to a Runner for eval suites or agent test."""
         if self.preset in _API_PRESETS:
             raise ValueError(
                 f"preset: {self.preset} cannot be used as an eval runner: runners execute interactive tool loops "
@@ -519,7 +519,7 @@ class Config(_StrictModel):
     version: Literal["1"] = CONFIG_VERSION
     servers: list[ServerConfig] = Field(min_length=1)
     agents: dict[str, AgentConfig] = Field(default_factory=dict)
-    """Named agents that can be shared across eval runners, rubric judges, and client-test."""
+    """Named agents that can be shared across eval runners, rubric judges, and agent test."""
     extends: list[str] = Field(default_factory=list)
     """The packs whose rules doctor uses: directories, or ``builtin:<name>``.
 

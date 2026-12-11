@@ -1,6 +1,6 @@
 # Interactive Testing
 
-`mcph client-test --prompt TEXT` asks **a real AI client**, `claude` (Claude Code) or `codex` (OpenAI Codex), or any named agent configured in `mcph.yaml`, one question, with **your server** as its only tool. Then it shows you what happened: what the client answered, which tools it was offered, which it called with what arguments, and whether the session was clean.
+`mcph agent test --prompt TEXT` asks **a real AI client**, `claude` (Claude Code) or `codex` (OpenAI Codex), or any named agent configured in `mcph.yaml`, one question, with **your server** as its only tool. Then it shows you what happened: what the client answered, which tools it was offered, which it called with what arguments, and whether the session was clean.
 
 This is not a simulation. The client is the program you use every day, signed in as you use it, with its own model. It decides for itself which tool to call and how, and **that is what you want to see**: does it find the right tool, does it pass the right arguments, does it read your descriptions the way you meant them. A server that passes `mcph doctor run` can still confuse a client, and this is the way to find out before your users do.
 
@@ -21,25 +21,24 @@ All it needs is a `mcph.yaml` with the servers, and the client installed (`claud
 --8<-- "examples/client-test/outputs/1-cancel-order.txt"
 ```
 
-The first line goes to the standard error before the run starts, and the result to the standard output when it is over, so `mcph client-test ... > result.txt` keeps the result.
+The first line goes to the standard error before the run starts, and the result to the standard output when it is over, so `mcph agent test ... > result.txt` keeps the result.
 
 | Option | What it does |
 |---|---|
 | `--prompt TEXT` | What to ask the client. **Required.** A prompt that starts with a dash is fine: it goes to the client on its standard input, not on its command line. |
 | `--agent NAME` | The agent: a named agent from `agents:` in `mcph.yaml`, or a preset (`claude` or `codex`). Default is `claude`. |
-| `--runner NAME` | Alias for `--agent`. |
 | `--model NAME` | The model, as the client names it (`haiku`, `sonnet`, ...; for `codex` a slug from `codex debug models`). Without it the agent chooses its own or uses its configured model. |
 | `--target NAME` | A server of `mcph.yaml`, or `gateway` for all of them. Without it: the only server, or the gateway when there are several. See [One server or all of them](#one-server-or-all-of-them). |
 | `--timeout SECONDS` | How long the client may take (default `120`). When the time is up, the client and everything it started are stopped. |
 | `--max-turns N` | Only for `claude`: the turns it may take (default `10`). |
 | `--max-budget-usd X` | Only for `claude`: what the run may cost, in dollars (default `1`). |
 
-`--max-turns` and `--max-budget-usd` are refused with `preset: codex` or custom command runners: `codex exec` has no such limit, so its only limit is `--timeout`. The `-c` of `mcph` goes before the command (`mcph -c other/mcph.yaml client-test ...`). The client runs in a process group, so that `mcph` can stop it with everything it started: this is made for macOS and Linux (and WSL), and has not been tried on Windows.
+`--max-turns` and `--max-budget-usd` are refused with `preset: codex` or custom command runners: `codex exec` has no such limit, so its only limit is `--timeout`. The `-c` of `mcph` can be passed anywhere (`mcph -c other/mcph.yaml agent test ...` or `mcph agent test -c other/mcph.yaml ...`). The client runs in a process group, so that `mcph` can stop it with everything it started: this is made for macOS and Linux (and WSL), and has not been tried on Windows.
 
 ### What `mcph` does for each run
 
 1. It checks what it can **before it starts anything**: the options, the target against the servers of `mcph.yaml`, that the client's program is on the `PATH`, and, for the gateway, that `mcph[gateway]` is installed. A mistake there ends the command with exit code `2` and nothing has run.
-2. It writes a client configuration with **one entry**, named after the target, that starts `mcph proxy --server orders` (see [Recording & Relays](../proxy/proxy.md)). The client starts the server itself, as any client does, and the proxy records the session.
+2. It writes a client configuration with **one entry**, named after the target, that starts `mcph proxy --target orders` (see [Recording & Relays](../proxy/proxy.md)). The client starts the server itself, as any client does, and the proxy records the session.
 3. It runs the client in an **empty temporary directory**, with the prompt on its standard input, in the sandbox. The directory is removed afterwards.
 4. It reads the recorded trace, holds it against the session checks, and prints the result.
 
@@ -100,7 +99,7 @@ The client was offered the three tools and made no call, and all checks pass.
 
 `--target` says what the client gets:
 
-- **A server of `mcph.yaml`:** `--target orders`. The client gets that server alone, started fresh for the run through `mcph proxy --server orders`, with its `env`, `env_file` and `auth` from `mcph.yaml` (a `stdio` server or an `http` one, with a bearer token or the login of `mcph server auth login`).
+- **A server of `mcph.yaml`:** `--target orders`. The client gets that server alone, started fresh for the run through `mcph proxy --target orders`, with its `env`, `env_file` and `auth` from `mcph.yaml` (a `stdio` server or an `http` one, with a bearer token or the login of `mcph server login`).
 - **The gateway:** `--target gateway`. The client gets **every server of `mcph.yaml` behind one endpoint** (see [The Gateway](../proxy/gateway.md); it needs `mcph[gateway]`), with the names of tools prefixed with the server. This is how to see what a client does when many tools of several servers are on offer at once: whether it picks the right one, and whether similar descriptions confuse it.
 - **Without `--target`:** the only server when `mcph.yaml` has one, and the gateway when it has several.
 
@@ -116,9 +115,9 @@ The client told the two `get_order` tools apart by their prefixes, and called bo
 
 ## The recorded session
 
-`mcph client-test` uses [`mcph proxy`](../proxy/proxy.md) inside. The client does not talk to your server directly: its configuration starts `mcph proxy --server orders` (or `--gateway`), and the proxy records what the two say. So the session in the result is **exactly the trace that the proxy writes** when you put it in front of a client yourself, and everything on [Inspecting Traces](../proxy/traces.md) holds for it: the format, the `passthrough` or `reserialized` recording, the redaction of secrets, and how to read the output of `mcph trace print`, which is the session part of the result above. A gateway run is a [gateway trace](../proxy/traces.md#a-gateways-trace), with its two conversations.
+`mcph agent test` uses [`mcph proxy`](../proxy/proxy.md) inside. The client does not talk to your server directly: its configuration starts `mcph proxy --target orders` (or `--target gateway`), and the proxy records what the two say. So the session in the result is **exactly the trace that the proxy writes** when you put it in front of a client yourself, and everything on [Inspecting Traces](../proxy/traces.md) holds for it: the format, the `passthrough` or `reserialized` recording, the redaction of secrets, and how to read the output of `mcph trace print`, which is the session part of the result above. A gateway run is a [gateway trace](../proxy/traces.md#a-gateways-trace), with its two conversations.
 
-The proxy writes it to `.mcph/traces/<run>-client-test-<client>_<target>-prompt.jsonl`, next to `mcph.yaml` (with the model between the client and the target when `--model` is given). The path is in the result. The directory is kept out of Git, and the file is readable by you alone: a trace holds the arguments of the calls and what the server returned.
+The proxy writes it to `.mcph/traces/<run>-agent-test-<client>_<target>-prompt.jsonl`, next to `mcph.yaml` (with the model between the client and the target when `--model` is given). The path is in the result. The directory is kept out of Git, and the file is readable by you alone: a trace holds the arguments of the calls and what the server returned.
 
 Because it is an ordinary trace, `mcph trace print FILE` prints the session again without running anything, and a suite can hold it against the expectations of a task, as below.
 
@@ -130,13 +129,13 @@ A prompt that taught you something is a task waiting to be written. Take the pro
 --8<-- "examples/client-test/suites/cancel.yaml"
 ```
 
-`mcph eval` holds a recorded trace against it, without running a client again (`--trace`; the trace is the one of the first run on this page, kept in the example as `traces/cancel-order.jsonl`):
+`mcph eval run` holds a recorded trace against it, without running a client again (`--trace`; the trace is the one of the first run on this page, kept in the example as `traces/cancel-order.jsonl`):
 
 ```console
 --8<-- "examples/client-test/outputs/6-eval-the-trace.txt"
 ```
 
-`answer` is skipped because a trace holds the traffic, not the client's final text. With the suite listed under `eval: suites:` in `mcph.yaml`, `mcph eval` ([Running Evals](../evals/running.md)) runs the task with an agent, as often as you say and with different clients and models side by side, and checks it every time.
+`answer` is skipped because a trace holds the traffic, not the client's final text. With the suite listed under `eval: suites:` in `mcph.yaml`, `mcph eval run` ([Running Evals](../evals/running.md)) runs the task with an agent, as often as you say and with different clients and models side by side, and checks it every time.
 
 ## Limits
 

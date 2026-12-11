@@ -1,4 +1,4 @@
-$ mcph eval orders-compare --task where-is-my-order
+$ mcph eval run orders-compare --task where-is-my-order
 mcph eval: 2 runs: orders-compare: 2 cells (haiku/orders, luna/orders) x 1 task; the runs of claude cost at most $1.00; then up to 2 judgments by haiku (at most $1.00)
 mcph eval: [1/2] haiku/orders orders-compare where-is-my-order: running claude
 mcph eval: [1/2] haiku/orders orders-compare where-is-my-order: done in 4.2 s
