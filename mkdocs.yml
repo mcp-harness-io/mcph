@@ -69,10 +69,10 @@ nav:
       - Configuration & Auth: getting-started/configuration.md
       - Environment & Secrets: getting-started/environment.md
       - CLI Reference: getting-started/cli.md
-  - Server Inspection:
+  - Inspector:
       - Inspector: inspect/inspector.md
       - Profiler: inspect/profiler.md
-  - Server Checks:
+  - Doctor:
       - Running Doctor: checks/doctor.md
       - Rules: checks/rules.md
       - Authentication & OAuth: checks/auth.md
