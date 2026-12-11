@@ -58,4 +58,4 @@ The rules are skipped when there is no connection, so a failing server never hid
 
 [Rules](rules.md): what a rule is, the rules of the core pack, and how to change how serious a rule is or turn it off.
 
-[Authentication & OAuth](auth.md): what `doctor` says when a server refuses `mcph`, the OAuth checks, and signing in with `mcph server auth login`.
+[Authentication & OAuth](auth.md): what `doctor` says when a server refuses `mcph`, the OAuth checks, and signing in with `mcph server login`.

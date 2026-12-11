@@ -250,7 +250,7 @@ async def read_stored_token(
         creds = get_client_credentials(server, base_dir)
     except EnvError as exc:
         raise ServerError(str(exc)) from exc
-    login = f"run `mcph server auth login {server.name}`"
+    login = f"run `mcph server login {server.name}`"
     try:
         stored: StoredToken | None = await store.load(server)
     except TokenStoreError as exc:
@@ -321,7 +321,7 @@ def _auth_message(server: HttpServerConfig, auth: AuthInfo) -> str:
             "(add `auth` to this server in mcph.yaml)"
         )
     if isinstance(server.auth, OAuthAuthConfig | ClientCredentialsAuthConfig):
-        again = f"run `mcph server auth login {server.name}` again"
+        again = f"run `mcph server login {server.name}` again"
         if auth.error == "insufficient_scope":
             return (
                 "the stored token lacks a scope the server requires "

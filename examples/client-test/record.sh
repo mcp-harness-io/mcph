@@ -22,20 +22,20 @@ record() {
     { echo "\$$shown"; "$@" 2>&1; } | sed "s|$(cd ../.. && pwd)|/path/to|g" | tee "outputs/$file"
 }
 
-record 1-cancel-order.txt mcph client-test --model haiku --prompt "Cancel order 1043 and tell me what happened."
+record 1-cancel-order.txt mcph agent test --model haiku --prompt "Cancel order 1043 and tell me what happened."
 # the trace of that run is kept, so that step 6 can be repeated without a client
 trace=$(sed -n 's/^Trace [^(]*(\(.*\))$/\1/p' outputs/1-cancel-order.txt | head -1)
 cp "$trace" traces/cancel-order.jsonl
 
-record 2-max-turns.txt mcph client-test --model haiku --max-turns 1 --prompt "Look up order 1042 and order 1044, then compare them."
-record 3-no-server-needed.txt mcph client-test --model haiku --prompt "What is the capital of France?"
-record 4-codex.txt mcph client-test --runner codex --prompt "Where is order 1042, and has it shipped?"
+record 2-max-turns.txt mcph agent test --model haiku --max-turns 1 --prompt "Look up order 1042 and order 1044, then compare them."
+record 3-no-server-needed.txt mcph agent test --model haiku --prompt "What is the capital of France?"
+record 4-codex.txt mcph agent test --agent codex --prompt "Where is order 1042, and has it shipped?"
 
 # the gateway needs billing, the http server of examples/gateway
 (cd ../gateway && exec python billing.py >/dev/null 2>&1) &
 billing=$!
 sleep 3
-record 5-gateway-codex.txt mcph -c ../gateway/mcph.yaml client-test --runner codex --prompt "Where is order 7, and what does its invoice say?"
+record 5-gateway-codex.txt mcph -c ../gateway/mcph.yaml agent test --agent codex --prompt "Where is order 7, and what does its invoice say?"
 kill "$billing"
 
-record 6-eval-the-trace.txt mcph eval suites/cancel.yaml --task cancel-order --trace traces/cancel-order.jsonl
+record 6-eval-the-trace.txt mcph eval run suites/cancel.yaml --task cancel-order --trace traces/cancel-order.jsonl

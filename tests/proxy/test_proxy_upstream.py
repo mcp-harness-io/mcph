@@ -22,7 +22,7 @@ from mcph.proxy.upstream import (
 from mcph.token_store import StoredToken, TokenStore
 
 URL = "http://x/mcp"
-LOGIN = "run `mcph server auth login docs`"
+LOGIN = "run `mcph server login docs`"
 
 
 def oauth_server() -> HttpServerConfig:
@@ -34,7 +34,7 @@ def server_with(auth) -> HttpServerConfig:
 
 
 async def store_token_now(store: TokenStore, **fields) -> None:
-    """Leave a login behind, as ``mcph server auth login`` does (for use while a loop is running)."""
+    """Leave a login behind, as ``mcph server login`` does (for use while a loop is running)."""
     server = oauth_server()
     adapter = TokenStorageAdapter(store.open(server), server.url)
     fields.setdefault("access_token", "stored")
@@ -523,7 +523,7 @@ def test_a_refusal_keeps_its_status_and_gets_the_explanation():
 
     def explain(response):
         seen.append(response.headers["www-authenticate"])
-        return "the server rejected the stored token (HTTP 401); run `mcph server auth login docs` again"
+        return "the server rejected the stored token (HTTP 401); run `mcph server login docs` again"
 
     logs: list[str] = []
     refusal = httpx2.Response(401, headers={"WWW-Authenticate": 'Bearer error="invalid_token"'}, json={"error": "x"})
@@ -531,7 +531,7 @@ def test_a_refusal_keeps_its_status_and_gets_the_explanation():
 
     response = asyncio.run(post(client))
 
-    message = "mcph proxy: the server rejected the stored token (HTTP 401); run `mcph server auth login docs` again"
+    message = "mcph proxy: the server rejected the stored token (HTTP 401); run `mcph server login docs` again"
     assert response.status_code == 401
     assert answer_of(response)["error"] == {"code": -32000, "message": message}
     assert seen == ['Bearer error="invalid_token"'] and logs == [message]
@@ -771,5 +771,5 @@ def test_a_token_the_server_refuses_for_no_reason_of_ours_says_to_log_in_again(t
     message = refused_message(oauth_server(), store, mock_transport)
 
     assert message == (
-        "mcph proxy: the server rejected the stored token (HTTP 401); run `mcph server auth login docs` again"
+        "mcph proxy: the server rejected the stored token (HTTP 401); run `mcph server login docs` again"
     )

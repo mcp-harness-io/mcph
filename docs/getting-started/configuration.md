@@ -105,7 +105,7 @@ The three templates:
         transport: http               # a server that is already running; mcph does not start it
         url: https://example.com/mcp
         auth:
-          type: oauth                 # sign in through the browser with: mcph server auth login docs
+          type: oauth                 # sign in through the browser with: mcph server login docs
           # scopes: [api.read]
           # ignore_issuer_trailing_slash: true   # only if login stops with an issuer mismatch
     ```
@@ -118,14 +118,14 @@ Every template starts with `extends: [builtin:core]`, and the file has comments 
 |---|---|---|
 | `version` | no | `"1"`, the only version. |
 | `servers` | **yes** | The list of servers, at least one. [Below](#servers). |
-| `agents` | no | Named agent configurations shared across eval runners, matrices, judges, and interactive `mcph client-test`. [Below](#agents). |
+| `agents` | no | Named agent configurations shared across eval runners, matrices, judges, and interactive `mcph agent test`. [Below](#agents). |
 | `extends` | no | The packs whose rules `doctor` uses, and whose rubrics a task of an eval suite may name: a directory, `builtin:<name>`, or a Git pack (`git+https://...@<ref>#path=<subpath>`). Without a pack there is no rule; `builtin:core` has the rules and the rubric that ship with `mcph`. |
 | `doctor` | no | Settings of `mcph doctor`. `rules` sets how serious each rule is: `error`, `warn` or `off`, as in the [quick start](../index.md#quick-start). |
 | `eval` | no | Settings of `mcph eval`: the `suites` to run, and the `judges` that score them. [Below](#eval). |
 
 ## Agents
 
-Named agents defined under `agents:` can be referenced in `mcph client-test --agent <name>`, as eval suite runners (`runner: <name>`), matrix axes (`matrix: runner: [...]`), and rubric judges (`judge: <name>`). See [Configuring Agents](../agents/configuring.md).
+Named agents defined under `agents:` can be referenced in `mcph agent test --agent <name>`, as eval suite runners (`runner: <name>`), matrix axes (`matrix: runner: [...]`), and rubric judges (`judge: <name>`). See [Configuring Agents](../agents/configuring.md).
 
 ```yaml
 agents:
@@ -143,7 +143,7 @@ agents:
 
 | Key | What it is |
 |---|---|
-| `name` | **Required.** Unique in the file. Starts with a letter or a digit and has only letters, digits, `_` and `-`. Other commands name the server by it: `mcph proxy --server orders`, `mcph server auth login docs`. |
+| `name` | **Required.** Unique in the file. Starts with a letter or a digit and has only letters, digits, `_` and `-`. Other commands name the server by it: `mcph proxy --target orders`, `mcph server login docs`. |
 | `transport` | **Required.** `stdio` or `http`. |
 | `primary` | Optional. `true` marks the server you are developing; at most one may. It is accepted and checked, but no command uses it yet. |
 | `env_file` | Optional. One dotenv file, or a list of them. See [Environment & Secrets](environment.md). |
@@ -267,7 +267,7 @@ auth:
   # token_endpoint: https://auth.corp/token  # optional override
 ```
 
-For browser-based OAuth (when `client_secret` is omitted), `mcph server auth login SERVER` opens your browser to sign in once. For headless CI and automated pipelines (or with `type: client_credentials`), `mcph` uses the client credentials to acquire and refresh access tokens automatically without opening a browser.
+For browser-based OAuth (when `client_secret` is omitted), `mcph server login SERVER` opens your browser to sign in once. For headless CI and automated pipelines (or with `type: client_credentials`), `mcph` uses the client credentials to acquire and refresh access tokens automatically without opening a browser.
 
 | Key | What it is |
 |---|---|
@@ -303,9 +303,9 @@ eval:
 
 | Where | What | When |
 |---|---|---|
-| `.mcph/traces/<session>.jsonl`, next to `mcph.yaml` | A trace: everything a client and a server said to each other. Only you can read it. | `mcph proxy`, `mcph client-test`, `mcph eval` (when it runs tasks) |
-| `.mcph/evals/<run>-<suites>.json` | The report of a run of tasks. | `mcph eval` |
-| `.mcph/judge/` | What a judge answered, so that the same run is not judged twice. | `mcph eval` with rubrics |
-| The state directory of `mcph` (set `MCPH_STATE_DIR` to put it elsewhere) | The tokens of the servers you signed in to, in files only you can read. | `mcph server auth login` |
+| `.mcph/traces/<session>.jsonl`, next to `mcph.yaml` | A trace: everything a client and a server said to each other. Only you can read it. | `mcph proxy`, `mcph agent test`, `mcph eval run` (when it runs tasks) |
+| `.mcph/evals/<run>-<suites>.json` | The report of a run of tasks. | `mcph eval run` |
+| `.mcph/judge/` | What a judge answered, so that the same run is not judged twice. | `mcph eval run` with rubrics |
+| The state directory of `mcph` (set `MCPH_STATE_DIR` to put it elsewhere) | The tokens of the servers you signed in to, in files only you can read. | `mcph server login` |
 
 When `mcph` creates a `.mcph` directory it puts a `.gitignore` in it that ignores everything, because a trace holds the arguments and results of tool calls.

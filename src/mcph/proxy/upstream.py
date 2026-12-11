@@ -126,7 +126,7 @@ class StoredTokenAuth(httpx2.Auth):
         except RefreshError as exc:
             self._fail(
                 f"the server rejected the stored token and refreshing it failed: {exc} "
-                f"(run `mcph server auth login {self._server.name}`)"
+                f"(run `mcph server login {self._server.name}`)"
             )
             return None
 

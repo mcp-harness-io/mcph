@@ -11,7 +11,7 @@ which ``packs`` finds for the tasks that name them. The judge is one of ``eval: 
 
 How the tasks are run is the entry of each suite in ``eval.suites`` of ``mcph.yaml``: ``config`` (the runners,
 the matrix, and the ``cell`` of it that each run is made in), ``runner`` (one way to run an agent).
-``live`` runs the tasks of the suites in every cell of theirs, or one prompt in one (``mcph client-test``) (``agent`` runs the command, ``claude`` is
+``live`` runs the tasks of the suites in every cell of theirs, or one prompt in one (``mcph agent test``) (``agent`` runs the command, ``claude`` is
 the sandboxed ``claude -p`` and ``codex`` the sandboxed ``codex exec``). ``json_report`` and ``junit`` write the results as files (``output``), the
 first so that it can be read back (the Run Report page of the documentation), which ``diff`` does for two of them: what passed
 in a cell before and does not now, and ``report_results`` turns one back into results, so that what ``mcph eval``

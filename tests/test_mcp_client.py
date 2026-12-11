@@ -243,7 +243,7 @@ def test_text_without_secrets_is_left_alone():
     assert _redact("Not Found", []) == "Not Found"
 
 
-# --- OAuth: the token that `mcph server auth login` stored ---------------------------------------
+# --- OAuth: the token that `mcph server login` stored ---------------------------------------
 
 
 def oauth_server() -> HttpServerConfig:
@@ -284,7 +284,7 @@ def test_without_a_login_the_message_says_which_command_to_run(tmp_path):
     with pytest.raises(ServerError) as excinfo:
         resolve(oauth_server(), TokenStore(tmp_path))
 
-    assert excinfo.value.message == "not logged in (run `mcph server auth login docs`)"
+    assert excinfo.value.message == "not logged in (run `mcph server login docs`)"
 
 
 def test_an_expired_token_says_how_long_ago_and_what_to_do(tmp_path):
@@ -297,7 +297,7 @@ def test_an_expired_token_says_how_long_ago_and_what_to_do(tmp_path):
 
     message = excinfo.value.message
     assert message.startswith("the stored token expired ")
-    assert message.endswith(" ago (run `mcph server auth login docs`)")
+    assert message.endswith(" ago (run `mcph server login docs`)")
     assert "stored-token" not in message
 
 
@@ -369,7 +369,7 @@ def test_an_expired_token_without_a_refresh_token_is_not_refreshed(tmp_path, ref
         resolve_with_timeout(store)
 
     assert excinfo.value.message.startswith("the stored token expired ")
-    assert excinfo.value.message.endswith(" ago (run `mcph server auth login docs`)")
+    assert excinfo.value.message.endswith(" ago (run `mcph server login docs`)")
     assert calls == []
 
 
@@ -386,7 +386,7 @@ def test_when_the_refresh_fails_an_expired_token_says_why_and_asks_for_a_login(t
     assert message.startswith("the stored token expired ")
     assert message.endswith(
         " ago and refreshing it failed: the authorization server rejected the refresh token "
-        "(invalid_grant) (run `mcph server auth login docs`)"
+        "(invalid_grant) (run `mcph server login docs`)"
     )
     assert "stored-token" not in message and "the-refresh-token" not in message
 
@@ -422,7 +422,7 @@ def test_an_unreadable_token_says_to_log_in_again(tmp_path):
     ]
     token_file.write_text("garbage")
 
-    with pytest.raises(ServerError, match=r"cannot read the stored token .*\(run `mcph server auth login docs`\)"):
+    with pytest.raises(ServerError, match=r"cannot read the stored token .*\(run `mcph server login docs`\)"):
         resolve(oauth_server(), store)
 
 
@@ -439,7 +439,7 @@ def test_a_rejected_stored_token_says_to_log_in_again():
 
     assert message == (
         "the server rejected the stored token (HTTP 401); "
-        "run `mcph server auth login docs` again"
+        "run `mcph server login docs` again"
     )
 
 
@@ -448,7 +448,7 @@ def test_a_stored_token_without_the_needed_scope_says_to_add_it():
 
     assert _auth_message(oauth_server(), auth) == (
         "the stored token lacks a scope the server requires "
-        "(add it to `scopes`, then run `mcph server auth login docs` again)"
+        "(add it to `scopes`, then run `mcph server login docs` again)"
     )
 
 
@@ -493,7 +493,7 @@ def test_without_a_login_the_server_is_asked_what_it_needs(tmp_path, monkeypatch
     with pytest.raises(ServerError) as excinfo:
         asyncio.run(snapshot_http_server(oauth_server(), timeout=7, store=TokenStore(tmp_path)))
 
-    assert excinfo.value.message == "not logged in (run `mcph server auth login docs`)"
+    assert excinfo.value.message == "not logged in (run `mcph server login docs`)"
     assert excinfo.value.auth is answer
     assert calls == [{"url": "http://x/mcp", "timeout": 7, "token": None}]  # no credentials
 

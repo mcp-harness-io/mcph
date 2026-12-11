@@ -168,7 +168,7 @@ def process_environment(
 
     That is the minimal environment the MCP SDK gives every server (``HOME``, ``PATH`` and
     a few more, from this process) with what :func:`server_environment` adds on top. It
-    is what ``mcph doctor run`` starts a server with, and what ``mcph proxy --server``
+    is what ``mcph doctor run`` starts a server with, and what ``mcph proxy --target``
     does too.
     """
     return {**get_default_environment(), **server_environment(server, base_dir, environ)}

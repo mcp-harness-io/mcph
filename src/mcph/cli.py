@@ -119,17 +119,29 @@ class AppState:
     config_path: Path | None = None
 
 
+def config_callback(ctx: typer.Context, value: Path | None) -> Path | None:
+    if value is not None:
+        ctx.ensure_object(AppState).config_path = value
+    return value
+
+
+ConfigOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--config",
+        "-c",
+        callback=config_callback,
+        is_eager=True,
+        help="Path to the mcph.yaml config file (default: ./mcph.yaml).",
+        show_default=False,
+    ),
+]
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
-    config: Annotated[
-        Path | None,
-        typer.Option(
-            "--config",
-            "-c",
-            help="Path to the mcph.yaml config file (default: ./mcph.yaml).",
-        ),
-    ] = None,
+    config: ConfigOption = None,
     version: Annotated[
         bool,
         typer.Option(
@@ -140,7 +152,7 @@ def main(
         ),
     ] = False,
 ) -> None:
-    ctx.obj = AppState(config_path=config)
+    ctx.ensure_object(AppState)
 
 
 @app.command()
@@ -172,6 +184,7 @@ def init(
     force: Annotated[
         bool, typer.Option("--force", help="Overwrite an existing mcph.yaml.")
     ] = False,
+    config: ConfigOption = None,
 ) -> None:
     """Write a starter mcph.yaml into DIRECTORY.
 
@@ -194,17 +207,23 @@ def init(
     typer.echo(f"{'Overwrote' if existed else 'Created'} {os.path.abspath(path)}")
     if template is Template.OAUTH:
         typer.echo(
-            "Edit the server entry, sign in with `mcph server auth login docs`, "
+            "Edit the server entry, sign in with `mcph server login docs`, "
             "then run `mcph doctor run`."
         )
     else:
         typer.echo("Edit the server entries, then run `mcph doctor run`.")
 
 
-# Not no_args_is_help: with click < 8.2 that exits with 0, and a CI job that still
-# calls a bare `mcph doctor` must fail instead of passing without checking anything.
-doctor_app = typer.Typer(help="Check the MCP servers in mcph.yaml.")
+doctor_app = typer.Typer(
+    help="Check the MCP servers in mcph.yaml.",
+    no_args_is_help=True,
+)
 app.add_typer(doctor_app, name="doctor")
+
+
+@doctor_app.callback()
+def doctor_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
 
 
 @doctor_app.command()
@@ -223,6 +242,7 @@ def run(
             "--strict", help="Also exit with 1 if there are warnings (for CI)."
         ),
     ] = False,
+    config: ConfigOption = None,
 ) -> None:
     """Check that the configured MCP servers respond.
 
@@ -232,52 +252,58 @@ def run(
     Exits with 1 if a server fails (or, with --strict, has warnings), and with 2
     if the config is invalid.
     """
-    config = _load_config_or_exit(ctx)
-    registry = _load_extensions_or_exit(config)
-    report = asyncio.run(run_doctor(config, rules=registry.rules, timeout=timeout))
-    typer.echo(format_report(report, config_path=config.path))
+    config_obj = _load_config_or_exit(ctx)
+    registry = _load_extensions_or_exit(config_obj)
+    report = asyncio.run(run_doctor(config_obj, rules=registry.rules, timeout=timeout))
+    typer.echo(format_report(report, config_path=config_obj.path))
     raise typer.Exit(0 if report.passed(strict=strict) else 1)
 
 
 @doctor_app.command()
-def rules(ctx: typer.Context) -> None:
+def rules(ctx: typer.Context, config: ConfigOption = None) -> None:
     """List the rules of the packs under `extends`, without starting any server.
 
     Shows every rule with its severity: the default, or what `doctor.rules` in
     mcph.yaml made of it (the default is shown next to a changed one). Without
     a mcph.yaml in the current directory no pack is loaded, so there is no rule.
     """
-    config = _load_config_if_present(ctx)
-    if config is None:
+    config_obj = _load_config_if_present(ctx)
+    if config_obj is None:
         typer.echo(format_rules([], {}, config_path=None))
         return
-    registry = _load_extensions_or_exit(config)
-    typer.echo(format_rules(registry.packs, config.doctor.rules, config_path=config.path))
+    registry = _load_extensions_or_exit(config_obj)
+    typer.echo(format_rules(registry.packs, config_obj.doctor.rules, config_path=config_obj.path))
 
 
 pack_app = typer.Typer(
-    help="Inspect and check the packs that add rules and rubrics.", no_args_is_help=True
+    help="Inspect and check the packs that add rules and rubrics.",
+    no_args_is_help=True,
 )
 app.add_typer(pack_app, name="pack")
 
 
+@pack_app.callback()
+def pack_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
+
+
 @pack_app.command("list")
-def list_packs(ctx: typer.Context) -> None:
+def list_packs(ctx: typer.Context, config: ConfigOption = None) -> None:
     """List the packs under `extends` with the rules and rubrics each one defines.
 
     Without a mcph.yaml in the current directory no pack is loaded.
     """
-    config = _load_config_if_present(ctx)
-    if config is None:
+    config_obj = _load_config_if_present(ctx)
+    if config_obj is None:
         typer.echo(format_packs([], config_path=None))
         return
     try:
-        registry = load_packs(config)
-        rubrics = load_pack_rubrics(config).rubrics
+        registry = load_packs(config_obj)
+        rubrics = load_pack_rubrics(config_obj).rubrics
     except ConfigError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
-    typer.echo(format_packs(registry.packs, config_path=config.path, rubrics=rubrics))
+    typer.echo(format_packs(registry.packs, config_path=config_obj.path, rubrics=rubrics))
 
 
 @pack_app.command()
@@ -290,6 +316,7 @@ def verify(
             help="The directory of the pack (the one with mcph-pack.yaml).",
         ),
     ] = Path("."),
+    config: ConfigOption = None,
 ) -> None:
     """Check a pack: its manifest, its rule files and the rules they define, its rubric files.
 
@@ -308,18 +335,18 @@ server_app = typer.Typer(
 )
 app.add_typer(server_app, name="server")
 
-auth_app = typer.Typer(
-    help="Sign in to HTTP servers that use OAuth (auth: {type: oauth}).",
-    no_args_is_help=True,
-)
-server_app.add_typer(auth_app, name="auth")
+
+@server_app.callback()
+def server_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
+
 
 ServerArgument = Annotated[
     str, typer.Argument(help="Name of the server in mcph.yaml.", show_default=False)
 ]
 
 
-@auth_app.command()
+@server_app.command()
 def login(
     ctx: typer.Context,
     server: ServerArgument,
@@ -329,6 +356,7 @@ def login(
             min=1.0, help="Seconds to wait for the sign-in in the browser to finish."
         ),
     ] = DEFAULT_LOGIN_TIMEOUT_SECONDS,
+    config: ConfigOption = None,
 ) -> None:
     """Sign in to an OAuth server and store its token.
 
@@ -337,12 +365,12 @@ def login(
     your browser. The token is kept in a file only you can read, and `mcph doctor run`
     uses it.
     """
-    config = _load_config_or_exit(ctx)
+    config_obj = _load_config_or_exit(ctx)
     target = _oauth_server_or_exit(ctx, server)
-    creds = get_client_credentials(target, base_dir=config.base_dir)
+    creds = get_client_credentials(target, base_dir=config_obj.base_dir)
 
     async def _do_login() -> None:
-        async with managed_server_process(target, base_dir=config.base_dir, timeout=timeout):
+        async with managed_server_process(target, base_dir=config_obj.base_dir, timeout=timeout):
             if creds is not None:
                 def announce_m2m(endpoint: str) -> None:
                     typer.echo(
@@ -386,20 +414,21 @@ def login(
         raise typer.Exit(1) from None
 
 
-@auth_app.command()
+@server_app.command()
 def status(
     ctx: typer.Context,
     server: Annotated[
         str | None,
-        typer.Argument(help="Only this server (default: all OAuth servers)."),
+        typer.Argument(help="Only this server (default: all OAuth servers).", show_default=False),
     ] = None,
+    config: ConfigOption = None,
 ) -> None:
     """Show which OAuth servers are logged in, when the token expires, and whether a refresh token is kept."""
-    config = _load_config_or_exit(ctx)
+    config_obj = _load_config_or_exit(ctx)
     if server is not None:
         servers = [_oauth_server_or_exit(ctx, server)]
     else:
-        servers = [s for s in config.servers if _uses_oauth(s)]
+        servers = [s for s in config_obj.servers if _uses_oauth(s)]
     if not servers:
         typer.echo("No server in the config uses `auth: {type: oauth}`.")
         return
@@ -407,7 +436,7 @@ def status(
     store = TokenStore()
     width = max(len(s.name) for s in servers)
     for target in servers:
-        creds = get_client_credentials(target, base_dir=config.base_dir)
+        creds = get_client_credentials(target, base_dir=config_obj.base_dir)
         try:
             token = asyncio.run(store.load(target))
         except TokenStoreError as exc:
@@ -421,8 +450,8 @@ def status(
         typer.echo(f"{target.name:<{width}}  {description}")
 
 
-@auth_app.command()
-def logout(ctx: typer.Context, server: ServerArgument) -> None:
+@server_app.command()
+def logout(ctx: typer.Context, server: ServerArgument, config: ConfigOption = None) -> None:
     """Delete the stored token of an OAuth server."""
     target = _oauth_server_or_exit(ctx, server)
     if TokenStore().delete(target):
@@ -484,7 +513,6 @@ def _oauth_server_or_exit(ctx: typer.Context, name: str) -> HttpServerConfig:
         )
         raise typer.Exit(2)
     return server
-    return server
 
 
 @app.command()
@@ -498,12 +526,21 @@ def proxy(
             show_default=False,
         ),
     ] = None,
+    target: Annotated[
+        str | None,
+        typer.Option(
+            "--target",
+            help="A server of mcph.yaml to proxy (or 'gateway' for all servers), instead of a command: a stdio server "
+            "runs with its environment, an http server is reached with its auth.",
+            show_default=False,
+        ),
+    ] = None,
     server: Annotated[
         str | None,
         typer.Option(
             "--server",
-            help="A server of mcph.yaml to proxy, instead of a command: a stdio server "
-            "runs with its environment, an http server is reached with its auth.",
+            help="Deprecated alias for --target.",
+            hidden=True,
             show_default=False,
         ),
     ] = None,
@@ -522,7 +559,7 @@ def proxy(
         bool | None,
         typer.Option(
             "--namespace-tools/--no-namespace-tools",
-            help="With --gateway: put the server's name in front of tools and prompts (the "
+            help="With --gateway or --target gateway: put the server's name in front of tools and prompts (the "
             "default), or leave the names as the servers have them, so that collisions can be "
             "tried: the first server of mcph.yaml wins.",
             show_default=False,
@@ -593,24 +630,25 @@ def proxy(
         bool,
         typer.Option("--no-redact", help="Do not hide secrets in the trace."),
     ] = False,
+    config: ConfigOption = None,
 ) -> None:
     """Record the traffic between an MCP client and a server.
 
     Give the server as a command after `--` (a stdio server, passed on byte
     for byte): mcph proxy -- uv run python src/server.py
 
-    Or name a server of mcph.yaml with --server. A stdio one runs with the
+    Or name a server of mcph.yaml with --target. A stdio one runs with the
     command, directory and environment of its entry; an http one is reached
     with its auth (an OAuth login is renewed as it expires). Put it in a
-    client's config: mcph -c /path/to/mcph.yaml proxy --server docs
+    client's config: mcph -c /path/to/mcph.yaml proxy --target docs
 
     A client that connects by URL needs --transport http, for a server of
-    mcph.yaml that is itself an http server: mcph proxy --server docs
+    mcph.yaml that is itself an http server: mcph proxy --target docs
     --transport http --port 8081 serves it at http://127.0.0.1:8081/mcp.
     The proxy runs until SIGINT or SIGTERM and records everything in one trace.
 
-    With --gateway the client sees every server of mcph.yaml at once, over
-    stdio or by URL: mcph -c mcph.yaml proxy --gateway. The names of tools
+    With --target gateway (or --gateway) the client sees every server of mcph.yaml at once, over
+    stdio or by URL: mcph -c mcph.yaml proxy --target gateway. The names of tools
     and prompts get their server's name in front. The trace holds what the
     client and the gateway say to each other, and the traffic between the
     gateway and each server. It needs the gateway extra of mcph; without it
@@ -621,23 +659,30 @@ def proxy(
     the proxy's stderr, signals are passed on to it, and the proxy exits with
     its exit code.
     """
-    if server is not None and command:
-        typer.echo("Error: give either --server NAME or a command after `--`, not both", err=True)
+    target_name = target or server
+    if target is not None and server is not None and target != server:
+        typer.echo("Error: --target and --server cannot specify different targets", err=True)
         raise typer.Exit(2)
-    if gateway and (server is not None or command):
+    if target_name == "gateway":
+        gateway = True
+        target_name = None
+    if target_name is not None and command:
+        typer.echo("Error: give either --target NAME or a command after `--`, not both", err=True)
+        raise typer.Exit(2)
+    if gateway and (target_name is not None or command):
         typer.echo(
-            "Error: --gateway serves every server of mcph.yaml: leave out --server and the command after `--`",
+            "Error: --gateway serves every server of mcph.yaml: leave out --target and the command after `--`",
             err=True,
         )
         raise typer.Exit(2)
     if namespace_tools is not None and not gateway:
         typer.echo("Error: --namespace-tools and --no-namespace-tools only with --gateway", err=True)
         raise typer.Exit(2)
-    if server is None and not command and not gateway:
+    if target_name is None and not command and not gateway:
         typer.echo(
             "Error: give the server command after `--`, for example: "
             "mcph proxy -- uv run python src/server.py, "
-            "or a server of mcph.yaml with --server NAME, or every server with --gateway",
+            "or a server of mcph.yaml with --target NAME, or every server with --target gateway (or --gateway)",
             err=True,
         )
         raise typer.Exit(2)
@@ -655,34 +700,34 @@ def proxy(
         if (problem := server_part_problem()) is not None:  # the extra is not installed: start nothing
             typer.echo(f"Error: {problem}", err=True)
             raise typer.Exit(2)
-        config = _load_config_or_exit(ctx)
+        config_obj = _load_config_or_exit(ctx)
         try:
             plan = plan_for_gateway(
-                config,
+                config_obj,
                 listen=listen,
                 namespace_tools=True if namespace_tools is None else namespace_tools,
             )
         except ProxyError as exc:
             typer.echo(f"Error: {exc}", err=True)
             raise typer.Exit(1) from None
-        base = config.base_dir
-    elif server is not None:
-        config = _load_config_or_exit(ctx)
-        target = _find_server_or_exit(config, server)
-        if listen is not None and not isinstance(target, HttpServerConfig):
+        base = config_obj.base_dir
+    elif target_name is not None:
+        config_obj = _load_config_or_exit(ctx)
+        target_server = _find_server_or_exit(config_obj, target_name)
+        if listen is not None and not isinstance(target_server, HttpServerConfig):
             typer.echo(
-                f"Error: --transport http serves a server with `transport: http`, and {server!r} "
+                f"Error: --transport http serves a server with `transport: http`, and {target_name!r} "
                 "is a stdio server (a stdio server behind a URL is not supported yet: leave out "
                 "--transport http to use it through the standard input and output)",
                 err=True,
             )
             raise typer.Exit(2)
         try:
-            plan = plan_for(target, config.base_dir, listen=listen)
+            plan = plan_for(target_server, config_obj.base_dir, listen=listen)
         except ProxyError as exc:
             typer.echo(f"Error: {exc}", err=True)
             raise typer.Exit(1) from None
-        base = config.base_dir
+        base = config_obj.base_dir
     else:
         assert command is not None
         plan = Plan(
@@ -712,8 +757,8 @@ def proxy(
     if gateway:
         kinds = ", ".join(f"{u.name} ({u.transport})" for u in plan.upstreams)
         typer.echo(f"mcph proxy: starting the gateway for {kinds}", err=True)
-    elif server is not None:
-        typer.echo(f"mcph proxy: proxying the server {server} ({target.transport})", err=True)
+    elif target_name is not None:
+        typer.echo(f"mcph proxy: proxying the server {target_name} ({target_server.transport})", err=True)
     raise typer.Exit(plan.start(trace))
 
 
@@ -743,7 +788,7 @@ def _listen_or_exit(
         return None
     if command:
         typer.echo(
-            "Error: --transport http serves a server of mcph.yaml: give --server NAME, "
+            "Error: --transport http serves a server of mcph.yaml: give --target NAME, "
             "not a command after `--`",
             err=True,
         )
@@ -758,9 +803,15 @@ def _listen_or_exit(
 
 
 trace_app = typer.Typer(
-    help="Look at the traces that `mcph proxy` records.", no_args_is_help=True
+    help="Look at the traces that `mcph proxy` records.",
+    no_args_is_help=True,
 )
 app.add_typer(trace_app, name="trace")
+
+
+@trace_app.callback()
+def trace_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
 
 
 @trace_app.command("print")
@@ -774,6 +825,7 @@ def print_trace(
             show_default=False,
         ),
     ],
+    config: ConfigOption = None,
 ) -> None:
     """Print what a trace says, in plain words.
 
@@ -800,8 +852,20 @@ def print_trace(
     typer.echo(format_analysis(analysis, path=str(file)))
 
 
-@app.command()
-def eval(
+eval_app = typer.Typer(
+    help="Run eval suites or check traces against suite expectations.",
+    no_args_is_help=True,
+)
+app.add_typer(eval_app, name="eval")
+
+
+@eval_app.callback()
+def eval_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
+
+
+@eval_app.command("run")
+def eval_run(
     ctx: typer.Context,
     suites: Annotated[
         list[str] | None,
@@ -830,12 +894,21 @@ def eval(
             show_default=False,
         ),
     ] = None,
+    agent: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--agent",
+            help="Run with these agents of mcph.yaml (or presets): a name, or a comma-separated list "
+            "(replaces the agents of the matrix).",
+            show_default=False,
+        ),
+    ] = None,
     runner: Annotated[
         list[str] | None,
         typer.Option(
             "--runner",
-            help="Run with these runners of the suites: a name, or a comma-separated list "
-            "(replaces the runners of the matrix).",
+            help="Deprecated alias for --agent.",
+            hidden=True,
             show_default=False,
         ),
     ] = None,
@@ -843,7 +916,7 @@ def eval(
         list[str] | None,
         typer.Option(
             "--model",
-            help="Run with these models, for the runners that take one: a name, or a comma-separated list "
+            help="Run with these models, for the agents that take one: a name, or a comma-separated list "
             "(replaces the models of the matrix).",
             show_default=False,
         ),
@@ -930,23 +1003,24 @@ def eval(
             show_default=False,
         ),
     ] = None,
+    config: ConfigOption = None,
 ) -> None:
     """Check recorded traces, or run the suites of mcph.yaml with an agent, and say what failed.
 
-    mcph eval --trace FILE holds a trace against the session checks, which
+    mcph eval run --trace FILE holds a trace against the session checks, which
     need no task: every call worked, the arguments fit the schema of the
     tool, no tool was called that the client was not offered, and so on.
     With a SUITE you set their limits and say what a task expects (tools
     that must, or must not, be called; at most so many calls).
 
-    mcph eval [SUITE...] without --trace runs the tasks of the suites
+    mcph eval run [SUITE...] without --trace runs the tasks of the suites
     that `eval.suites` of mcph.yaml names (all of them when none is named), one
     after the other, and checks each session. Each suite has its own
-    target, `runners` and `matrix` of runners, models and targets: every
+    target, `runners` and `matrix` of agents, models and targets: every
     task runs in each cell of it, `repeat` times when the task or its
     suite says so (--repeat chooses): a task passes in a cell when its
     pass rate, the share of its runs that passed, reaches its `pass_rate`
-    or that of its suite (by default every run). --runner, --model and
+    or that of its suite (by default every run). --agent, --model and
     --target choose what to run instead. The preset `claude` runs
     `claude -p` in a sandbox: with the server under test and nothing
     else, not your own MCP servers. The preset `codex` runs `codex exec`
@@ -977,13 +1051,14 @@ def eval(
     have what the check needs) or OFF (the suite switched it off). Exits
     with 0 when no check failed (when every task passed in every cell, if
     it was run), 1 when one did, and 2 when it could not run: a suite, a trace or mcph.yaml that cannot be read, an unknown
-    suite, task, runner, judge or target, a rubric with no judge, an agent
+    suite, task, agent, judge or target, a rubric with no judge, an agent
     or a judge that cannot be started, one that breaks the sandbox, or a
     file for --report or --junit that cannot be written (the results are
     printed first).
     """
     given = list(suites or [])
-    chosen = {"--runner": runner, "--model": model, "--target": target, "--repeat": repeat}
+    chosen_agents = agent or runner
+    chosen = {"--agent": chosen_agents, "--model": model, "--target": target, "--repeat": repeat}
 
     def say(message: str) -> None:
         typer.echo(f"mcph eval: {message}", err=True)
@@ -1023,11 +1098,11 @@ def eval(
             )
             submitted_batches = []
         else:
-            config = _load_config_or_exit(ctx)
+            config_obj = _load_config_or_exit(ctx)
             plan = plan_run(
-                config,
-                chosen_suites(config, given),
-                runners=_names(runner),
+                config_obj,
+                chosen_suites(config_obj, given),
+                runners=_names(chosen_agents),
                 models=_names(model),
                 targets=_names(target),
                 repeat=repeat,
@@ -1039,10 +1114,10 @@ def eval(
                 batch_submit=batch_submit,
             )
             say(plan.describe())
-            results = run_plan(config, plan, progress=say)
+            results = run_plan(config_obj, plan, progress=say)
             submitted_batches = getattr(plan, "submitted_batches", [])
             if report is None:
-                report = default_report_path(config.base_dir, plan.run_id, (run.suite.name for run in plan.runs))
+                report = default_report_path(config_obj.base_dir, plan.run_id, (run.suite.name for run in plan.runs))
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
@@ -1065,8 +1140,20 @@ def eval(
     raise typer.Exit(1 if run_failed(results) else 0)
 
 
-@app.command("client-test")
-def client_test(
+agent_app = typer.Typer(
+    help="Test and inspect AI agents against MCP servers.",
+    no_args_is_help=True,
+)
+app.add_typer(agent_app, name="agent")
+
+
+@agent_app.callback()
+def agent_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
+
+
+@agent_app.command("test")
+def agent_test(
     ctx: typer.Context,
     prompt: Annotated[
         str | None,
@@ -1079,7 +1166,7 @@ def client_test(
     ] = None,
     runner: Annotated[
         str | None,
-        typer.Option("--runner", help="The agent (alias for --agent): a name from `agents:`, or a preset (`claude` or `codex`).", show_default=False),
+        typer.Option("--runner", help="Deprecated alias for --agent.", hidden=True, show_default=False),
     ] = None,
     model: Annotated[
         str | None,
@@ -1106,10 +1193,11 @@ def client_test(
         float | None,
         typer.Option("--max-budget-usd", help="Only for `claude`: what the run may cost, in dollars (default: 1).", show_default=False),
     ] = None,
+    config: ConfigOption = None,
 ) -> None:
     """Run one prompt with an agent against a server of mcph.yaml, or the gateway.
 
-    It is `mcph eval` for one task that is no part of a suite: the agent
+    It is `mcph eval run` for one task that is no part of a suite: the agent
     (`claude` or `codex`, or an agent from `agents:` in mcph.yaml) runs in the same sandbox, in an empty directory
     with the server under test and nothing else, not your own MCP servers.
     It starts `mcph proxy` itself, so the session is recorded to
@@ -1120,7 +1208,7 @@ def client_test(
     The progress goes to the standard error, the result to the standard
     output. Exits with 0 when no check failed, 1 when one did, and 2 when
     it could not run: no --prompt, mcph.yaml that cannot be read, an unknown
-    runner or target, an agent that is not installed or cannot be started, one that
+    agent or target, an agent that is not installed or cannot be started, one that
     breaks the sandbox, or a limit that does not fit the agent.
     """
     if prompt is None:
@@ -1130,15 +1218,15 @@ def client_test(
         typer.echo("Error: --agent and --runner cannot specify different agents", err=True)
         raise typer.Exit(2)
     agent_name = agent or runner or "claude"
-    config = _load_config_or_exit(ctx)
+    config_obj = _load_config_or_exit(ctx)
     try:
         plan = plan_prompt(
-            config, prompt, runner=agent_name, model=model, target=target, timeout=timeout, max_turns=max_turns, max_budget_usd=max_budget_usd
+            config_obj, prompt, runner=agent_name, model=model, target=target, timeout=timeout, max_turns=max_turns, max_budget_usd=max_budget_usd
         )
         cell = plan.runs[0].cell
         agent_label = cell.runner + (f" ({cell.model})" if cell.model else "")
-        typer.echo(f"mcph client-test: running {agent_label} against {cell.target}: {_limits(cell.runner_settings)}", err=True)
-        (result,) = run_plan(config, plan)
+        typer.echo(f"mcph agent test: running {agent_label} against {cell.target}: {_limits(cell.runner_settings)}", err=True)
+        (result,) = run_plan(config_obj, plan)
     except EvalError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(2) from None
@@ -1163,9 +1251,15 @@ def _limits(runner: Runner) -> str:
 
 
 report_app = typer.Typer(
-    help="Work with the run reports that `mcph eval --report` writes.", no_args_is_help=True
+    help="Work with the run reports that `mcph eval` writes.",
+    no_args_is_help=True,
 )
 app.add_typer(report_app, name="report")
+
+
+@report_app.callback()
+def report_group(ctx: typer.Context, config: ConfigOption = None) -> None:
+    pass
 
 
 @report_app.command("print")
@@ -1175,17 +1269,18 @@ def report_print(
         typer.Argument(
             exists=True,
             dir_okay=False,
-            help="A run report: the file of `mcph eval --report`.",
+            help="A run report: the file of `mcph eval run --report`.",
             show_default=False,
         ),
     ],
+    config: ConfigOption = None,
 ) -> None:
-    """Print a run report as `mcph eval` printed it.
+    """Print a run report as `mcph eval run` printed it.
 
     The same text, made by the same code: a block for each run (how it
     went, what the agent answered, every check), the grid of how each
     task did in each cell, and the count of the traces that failed. The
-    progress that `mcph eval` writes to the standard error while it runs
+    progress that `mcph eval run` writes to the standard error while it runs
     is not in a report, and is not printed.
 
     Exits with 0 when the report could be read, whatever it says (it shows
@@ -1208,7 +1303,7 @@ def report_diff(
         typer.Argument(
             exists=True,
             dir_okay=False,
-            help="The run report to compare with: the file of `mcph eval --report`, from before the change.",
+            help="The run report to compare with: the file of `mcph eval run --report`, from before the change.",
             show_default=False,
         ),
     ],
@@ -1256,10 +1351,11 @@ def report_diff(
         bool,
         typer.Option("--markdown", help="Write GitHub-flavored Markdown, for a pull request comment or $GITHUB_STEP_SUMMARY."),
     ] = False,
+    config: ConfigOption = None,
 ) -> None:
     """Compare two run reports, and say which tasks stopped passing.
 
-    BASE and HEAD are the JSON reports of `mcph eval --report`. Their
+    BASE and HEAD are the JSON reports of `mcph eval run --report`. Their
     tasks in cells (a task is told by its suite, its id and its cell) are
     compared. A regression is a task that passed in a cell in BASE and
     does not pass in HEAD, a task passing when its pass rate reaches what
@@ -1312,7 +1408,7 @@ def report_judge(
         typer.Argument(
             exists=True,
             dir_okay=False,
-            help="A run report containing submitted batches (from `mcph eval --batch-submit`).",
+            help="A run report containing submitted batches (from `mcph eval run --batch-submit`).",
             show_default=False,
         ),
     ],
@@ -1323,6 +1419,7 @@ def report_judge(
             help="How long to wait (in seconds) for pending batches to finish.",
         ),
     ] = 3600.0,
+    config: ConfigOption = None,
 ) -> None:
     """Collect pending batch rubric judgments and finalize the report.
 
@@ -1383,7 +1480,6 @@ def _pack_eval_checks_to_hold(ctx: typer.Context, suite: Suite | None, task_id: 
     if task is None or not task.custom_checks:
         return {}
     return pack_eval_checks(_load_config_if_present(ctx), [task])
-
 
 
 def _judge_to_hold(

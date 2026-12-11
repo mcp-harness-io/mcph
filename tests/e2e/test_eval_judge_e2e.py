@@ -87,7 +87,7 @@ def test_the_rubrics_of_a_run_are_judged_by_claude_in_the_sandbox_and_the_result
 def test_claude_as_a_judge_is_given_the_sandbox_the_model_and_no_server_and_the_material_of_the_run_on_its_input(project, fake_claude, judge_log):
     suite = judged_suite(project)
 
-    project.mcph("eval", suite)
+    project.mcph("eval", "run", suite)
 
     (log,) = lines_of(judge_log)
     argv = log["argv"]
@@ -105,9 +105,9 @@ def test_claude_as_a_judge_is_given_the_sandbox_the_model_and_no_server_and_the_
 
 def test_the_same_run_is_not_judged_again_and_no_cache_asks_the_judge_once_more(project, fake_claude, judge_log):
     suite = judged_suite(project)
-    project.mcph("eval", suite)
+    project.mcph("eval", "run", suite)
 
-    again = project.mcph("eval", suite)
+    again = project.mcph("eval", "run", suite)
 
     assert len(lines_of(judge_log)) == 1  # the run was the same: what the judge answered was kept
     assert "mcph eval: judging with sonnet: 1 judgment in the cache, none to ask" in again.output
@@ -115,7 +115,7 @@ def test_the_same_run_is_not_judged_again_and_no_cache_asks_the_judge_once_more(
     assert len(list((project.root / ".mcph" / "judge").rglob("*.json"))) == 1
     assert (project.root / ".mcph" / ".gitignore").read_text() == "*\n"
 
-    forced = project.mcph("eval", suite, "--no-cache")
+    forced = project.mcph("eval", "run", suite, "--no-cache")
 
     assert len(lines_of(judge_log)) == 2
     assert forced.stdout.splitlines()[-1] == "Judge sonnet: 1 rubric judged, $0.0123, 40 tokens out."
@@ -123,10 +123,10 @@ def test_the_same_run_is_not_judged_again_and_no_cache_asks_the_judge_once_more(
 
 def test_a_run_that_differs_is_judged_again(project, fake_claude, judge_log):
     suite = judged_suite(project, runners={"agent": agent("--call", "get_order")})
-    project.mcph("eval", suite)
+    project.mcph("eval", "run", suite)
     judged_suite(project, runners={"agent": agent("--call", "get_order", "--call", "list_orders")})
 
-    project.mcph("eval", suite)
+    project.mcph("eval", "run", suite)
 
     assert len(lines_of(judge_log)) == 2
 
@@ -134,7 +134,7 @@ def test_a_run_that_differs_is_judged_again(project, fake_claude, judge_log):
 def test_runs_that_are_the_same_are_asked_once_and_the_others_are_said_to_come_from_the_cache(project, fake_claude, judge_log):
     suite = judged_suite(project, repeat=3)
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert len(lines_of(judge_log)) == 1
     assert "then up to 3 judgments by sonnet (at most $1.50)" in result.output  # at most; the same run is asked once
@@ -144,10 +144,10 @@ def test_runs_that_are_the_same_are_asked_once_and_the_others_are_said_to_come_f
 
 def test_a_trace_that_was_recorded_is_judged_with_the_prompt_of_its_task_and_without_the_criteria_that_need_its_answer(project, fake_claude, judge_log):
     suite = judged_suite(project)
-    project.mcph("eval", suite, "--no-judge")
+    project.mcph("eval", "run", suite, "--no-judge")
     (trace,) = traces(project)
 
-    result = project.mcph("eval", "--trace", str(trace), suite, "--task", "lookup")
+    result = project.mcph("eval", "run", "--trace", str(trace), suite, "--task", "lookup")
 
     assert result.exit_code == 0, result.output
     (log,) = lines_of(judge_log)
@@ -165,7 +165,7 @@ def test_a_criterion_that_is_not_met_fails_the_rubric_and_the_run(project, fake_
     monkeypatch.setenv("FAKE_CLAUDE_VERDICTS", "grounded=not_met")
     suite = judged_suite(project)
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 1
     assert "  FAIL   rubric.order-handling: score 0.33, at least 0.70 asked" in result.output  # 2 of the 6 that were weighed
@@ -176,7 +176,7 @@ def test_an_answer_that_is_not_valid_is_asked_for_again_once_with_what_was_wrong
     monkeypatch.setenv("FAKE_CLAUDE_JUDGE_MODE", "invalid-once")
     suite = judged_suite(project)
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0, result.output
     first, second = lines_of(judge_log)
@@ -208,7 +208,7 @@ def test_a_judge_that_crashes_leaves_the_rubric_skipped_with_what_it_wrote_to_it
     monkeypatch.setenv("FAKE_CLAUDE_JUDGE_MODE", "crash")
     suite = judged_suite(project)
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0, result.output
     assert "  SKIP   rubric.order-handling: the judge failed: the command exited with 1 (the end of its standard error: claude: not logged in)" in result.output
@@ -223,7 +223,7 @@ def test_a_judge_that_has_more_than_it_may_stops_the_whole_eval_before_it_acts(p
     suite = judged_suite(project)
 
     started = time.monotonic()
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 2
     assert "Error: claude, as a judge, has MCP servers jira (user) and 2 tools (Bash, mcp__jira__createIssue)" in result.output
@@ -235,7 +235,7 @@ def test_a_judge_that_has_more_than_it_may_stops_the_whole_eval_before_it_acts(p
 def test_no_judge_leaves_the_rubrics_off_and_asks_no_judge(project, fake_claude, judge_log):
     suite = judged_suite(project)
 
-    result = project.mcph("eval", suite, "--no-judge")
+    result = project.mcph("eval", "run", suite, "--no-judge")
 
     assert result.exit_code == 0, result.output
     assert "  OFF    rubric.order-handling" in result.output.splitlines()
@@ -245,7 +245,7 @@ def test_no_judge_leaves_the_rubrics_off_and_asks_no_judge(project, fake_claude,
 def test_a_judge_that_is_not_installed_stops_the_eval_before_anything_is_run(project, judge_log):
     suite = judged_suite(project, judges={"mine": {"command": ["no-such-judge-anywhere"]}}, judge="mine")
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 2
     assert result.output.strip() == "Error: the command 'no-such-judge-anywhere' of the judge 'mine' was not found: is it installed, and on the PATH?"
@@ -255,7 +255,7 @@ def test_a_judge_that_is_not_installed_stops_the_eval_before_anything_is_run(pro
 def test_the_judge_of_the_command_line_replaces_the_default(project, fake_claude, fake_codex, judge_log):
     suite = judged_suite(project, judges={"sonnet": SONNET, "gpt": GPT})
 
-    result = project.mcph("eval", suite, "--judge", "gpt")
+    result = project.mcph("eval", "run", suite, "--judge", "gpt")
 
     assert result.exit_code == 0, result.output
     assert "judging with gpt:" in result.output and result.stdout.splitlines()[-1] == "Judge gpt: 1 rubric judged, 60 tokens out."
@@ -271,7 +271,7 @@ def test_a_suite_may_name_its_own_judge(project, fake_claude, fake_codex, judge_
     )
     suite = write_suite(project, rubrics={"order-handling": HANDLING}, tasks=[task(rubrics=["order-handling"])])
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0, result.output
     assert "judging with gpt:" in result.output
@@ -280,7 +280,7 @@ def test_a_suite_may_name_its_own_judge(project, fake_claude, fake_codex, judge_
 def test_a_judge_that_does_not_exist_is_an_error_that_lists_the_ones_that_do(project, fake_claude, judge_log):
     suite = judged_suite(project)
 
-    result = project.mcph("eval", suite, "--judge", "gemini")
+    result = project.mcph("eval", "run", suite, "--judge", "gemini")
 
     assert result.exit_code == 2 and result.output.strip() == "Error: no judge named 'gemini' (known: sonnet)"
     assert traces(project) == []
@@ -291,7 +291,7 @@ def test_the_agent_and_the_judge_may_both_be_claude_each_in_its_own_sandbox(proj
     monkeypatch.setenv("FAKE_CLAUDE_ANSWER", "Order 1042 is in transit.")
     suite = judged_suite(project, runners={"claude": {"preset": "claude", "model": "haiku", "max_budget_usd": 0.25}})
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0, result.output
     assert "the runs of claude cost at most $0.25; then up to 1 judgment by sonnet (at most $0.50)" in result.output
@@ -447,10 +447,10 @@ def test_the_rubric_of_the_core_pack_is_judged_like_any_other_and_the_report_say
 
 def test_a_trace_that_was_recorded_is_judged_by_the_rubric_of_the_core_pack_on_what_needs_no_answer(project, fake_claude, judge_log):
     suite = core_suite(project)
-    project.mcph("eval", suite, "--no-judge")
+    project.mcph("eval", "run", suite, "--no-judge")
     (trace,) = traces(project)
 
-    result = project.mcph("eval", "--trace", str(trace), suite, "--task", "lookup")
+    result = project.mcph("eval", "run", "--trace", str(trace), suite, "--task", "lookup")
 
     assert result.exit_code == 0, result.output
     (log,) = lines_of(judge_log)
@@ -488,7 +488,7 @@ def test_a_codex_judge_that_runs_a_shell_command_stops_the_whole_eval_before_it_
     suite = judged_suite(project, judges={"gpt": GPT}, judge="gpt")
 
     started = time.monotonic()
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 2
     assert "Error: codex, as a judge, ran a shell command" in result.output
@@ -499,7 +499,7 @@ def test_a_codex_turn_that_fails_leaves_the_rubric_skipped_with_what_codex_said(
     monkeypatch.setenv("FAKE_CODEX_JUDGE_MODE", "fail")
     suite = judged_suite(project, judges={"gpt": GPT}, judge="gpt")
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0, result.output
     assert (
@@ -512,7 +512,7 @@ def test_a_codex_answer_that_is_not_valid_twice_is_a_judge_that_failed(project, 
     monkeypatch.setenv("FAKE_CODEX_JUDGE_MODE", "invalid")
     suite = judged_suite(project, judges={"gpt": GPT}, judge="gpt")
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0 and len(lines_of(judge_log)) == 2
     assert result.stdout.splitlines()[-1] == "Judge gpt: 1 rubric judged (1 failed), 120 tokens out."
@@ -537,7 +537,7 @@ def test_a_command_is_given_the_prompt_and_the_model_and_its_last_json_object_is
     judges = {"mine": {"command": [sys.executable, str(script), str(judge_log), "--model", "{model}"], "model": "small"}}
     suite = judged_suite(project, judges=judges, judge="mine")
 
-    result = project.mcph("eval", suite)
+    result = project.mcph("eval", "run", suite)
 
     assert result.exit_code == 0, result.output
     (log,) = lines_of(judge_log)
@@ -554,6 +554,6 @@ def test_a_command_that_runs_claude_without_strict_mcp_config_is_refused_in_mcph
     )
     write_suite(project, rubrics={"r": RUBRIC}, tasks=[task(rubrics=["r"])])
 
-    result = project.mcph("eval", "order-tracking")
+    result = project.mcph("eval", "run", "order-tracking")
 
     assert result.exit_code == 2 and "runs `claude` without --strict-mcp-config" in result.output

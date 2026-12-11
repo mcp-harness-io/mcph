@@ -11,12 +11,12 @@
 |---|---|---|
 | Find out whether a server starts, answers and follows the rules | [`mcph doctor run`](checks/doctor.md) | Starts a `stdio` server, or connects to an `http` one, completes the handshake, lists its tools and checks them against rules. |
 | See which rules `doctor` applies, and how serious each one is | [`mcph doctor rules`](checks/rules.md#choosing-the-rules) | Lists the rules of the packs you use with the severity each has now. It starts no server. |
-| Sign in to a server that uses OAuth | [`mcph server auth login`](checks/auth.md#signing-in) | Signs in through the browser and keeps the token, so that the other commands can use it. |
+| Sign in to a server that uses OAuth | [`mcph server login`](checks/auth.md#signing-in) | Signs in through the browser and keeps the token, so that the other commands can use it. |
 | See what a client and a server say to each other | [`mcph proxy`](proxy/proxy.md) | Sits between the two and records every message to a trace. |
-| Give a client one endpoint for all your servers | [`mcph proxy --gateway`](proxy/gateway.md) | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
+| Give a client one endpoint for all your servers | [`mcph proxy --target gateway`](proxy/gateway.md) | Serves every server of `mcph.yaml` behind one endpoint, with the server's name in front of each tool. |
 | Read a recording | [`mcph trace print`](proxy/traces.md#reading-a-trace) | Prints a trace in plain words: the tools offered, every call, what went wrong. |
-| See what an agent makes of a server | [`mcph client-test`](agents/client-test.md) | Runs one prompt with an agent (`claude`, `codex`, or from `agents:`) against your server and shows the answer and the calls. |
-| Know whether an agent still does the job after a change | [`mcph eval`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
+| See what an agent makes of a server | [`mcph agent test`](agents/client-test.md) | Runs one prompt with an agent (`claude`, `codex`, or from `agents:`) against your server and shows the answer and the calls. |
+| Know whether an agent still does the job after a change | [`mcph eval run`](evals/running.md) | Runs tasks with an agent, as often as you say, checks each session and, if you ask for it, has a judge score it. |
 | Compare two runs | [`mcph report diff`](evals/report-diff.md) | Says which tasks stopped passing, and which scores fell. |
 | Add your own checks | [`mcph pack`](extending/packs.md) | Packs hold rules for `doctor` and rubrics for `eval`. |
 

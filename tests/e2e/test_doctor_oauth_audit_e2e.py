@@ -50,7 +50,7 @@ def test_a_server_that_already_accepts_the_difference_is_told_so(project, fake_o
 
     result = check(project, url, oauth={"ignore_issuer_trailing_slash": True})
 
-    assert "not logged in (run `mcph server auth login docs`)" in result.output
+    assert "not logged in (run `mcph server login docs`)" in result.output
     assert "`ignore_issuer_trailing_slash` makes mcph accept" in result.output
 
 
@@ -103,7 +103,7 @@ def test_the_setup_is_checked_before_anyone_has_logged_in(project, fake_oauth_se
 
     result = check(project, url, oauth=True)  # an OAuth server, but never logged in
 
-    assert "ERROR  not logged in (run `mcph server auth login docs`)" in result.output
+    assert "ERROR  not logged in (run `mcph server login docs`)" in result.output
     assert findings(result.output) == ["oauth.issuer"]
 
 
@@ -112,7 +112,7 @@ def test_a_real_oauth_server_has_no_findings(project, start_http_server):
 
     result = check(project, url, oauth=True)
 
-    assert "not logged in (run `mcph server auth login docs`)" in result.output
+    assert "not logged in (run `mcph server login docs`)" in result.output
     assert findings(result.output) == []
 
 

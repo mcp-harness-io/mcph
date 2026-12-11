@@ -1,4 +1,4 @@
-"""The relay behind ``mcph proxy --server NAME`` for an ``http`` server.
+"""The relay behind ``mcph proxy --target NAME`` for an ``http`` server.
 
 It passes the messages between a client that talks stdio and the Streamable HTTP endpoint
 of a server, and writes them to a trace. Towards the server it runs on the SDK's own HTTP

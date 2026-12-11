@@ -8,7 +8,8 @@ from mcph.cli import app
 
 runner = CliRunner()
 
-COMMANDS = ["init", "doctor", "proxy", "eval"]
+COMMANDS = ["init", "doctor", "proxy", "agent", "eval", "server", "trace", "report", "pack"]
+GROUPS = ["doctor", "agent", "eval", "server", "trace", "report", "pack"]
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -86,11 +87,12 @@ def test_doctor_is_a_group_and_its_run_command_has_the_options():
     assert "--strict" in plain(run.output)
 
 
-def test_a_bare_doctor_fails_so_that_an_old_script_does_not_pass_without_checking():
-    result = runner.invoke(app, ["doctor"])
+@pytest.mark.parametrize("group", GROUPS)
+def test_bare_command_group_exits_with_2_and_shows_help(group):
+    result = runner.invoke(app, [group])
 
     assert result.exit_code == 2
-    assert "Missing command" in plain(result.output)
+    assert f"Usage: mcph {group}" in plain(result.output)
 
 
 @pytest.mark.parametrize("option", [["--strict"], ["--timeout", "5"]])
@@ -99,6 +101,20 @@ def test_the_doctor_options_moved_to_run(option):
 
     assert result.exit_code == 2
     assert "No such option" in plain(result.output)
+
+
+def test_config_option_can_be_passed_at_root_group_or_command(tmp_path):
+    config = tmp_path / "custom.yaml"
+    config.write_text("servers:\n  - {name: orders, transport: stdio, command: uv}\n")
+
+    res_root = runner.invoke(app, ["-c", str(config), "doctor", "rules"])
+    res_group = runner.invoke(app, ["doctor", "-c", str(config), "rules"])
+    res_cmd = runner.invoke(app, ["doctor", "rules", "-c", str(config)])
+
+    assert res_root.exit_code == 0
+    assert res_group.exit_code == 0
+    assert res_cmd.exit_code == 0
+    assert res_root.output == res_group.output == res_cmd.output
 
 
 def test_python_dash_m_mcph_runs_the_command_line(monkeypatch, capsys):

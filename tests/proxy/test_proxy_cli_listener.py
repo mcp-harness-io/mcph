@@ -112,7 +112,7 @@ def test_a_command_cannot_be_served_on_a_url(tmp_path):
     result = invoke(config, "--transport", "http", "--", sys.executable, "server.py")
 
     assert result.exit_code == 2
-    assert "--transport http serves a server of mcph.yaml: give --server NAME, not a command after `--`" in plain(
+    assert "--transport http serves a server of mcph.yaml: give --target NAME, not a command after `--`" in plain(
         result.output
     )
     assert not (tmp_path / ".mcph").exists()

@@ -50,12 +50,12 @@ from mcph.trace.text import plural
 TRACE_PATIENCE = 10.0
 """Seconds that the proxy has, once the agent is gone, to end its trace."""
 
-PROMPT_SUITE = "client-test"
-"""What the results call the suite of a prompt that is run with ``mcph client-test``: it has no suite file."""
+PROMPT_SUITE = "agent-test"
+"""What the results call the suite of a prompt that is run with ``mcph agent test``: it has no suite file."""
 PROMPT_TASK = "prompt"
 """And the id of its one task."""
 PRESETS = ("claude", "codex")
-"""The agents that ``mcph client-test`` can run: the presets, which run in a sandbox."""
+"""The agents that ``mcph agent test`` can run: the presets, which run in a sandbox."""
 
 PRESET_PLACEHOLDERS = ("mcp_command", "mcp_args")
 """What only the command of a preset has: the server under test as the values of ``-c`` options (``codex``)."""
@@ -86,7 +86,7 @@ def target_of(name: str, config: Config) -> Target:
         upstreams = tuple(Upstream(transport=server.transport, name=server.name) for server in config.servers)
         return Target(GATEWAY, ("proxy", "--gateway"), upstreams, gateway=True)
     server = next(server for server in config.servers if server.name == name)
-    return Target(name, ("proxy", "--server", name), (Upstream(transport=server.transport, name=name),), gateway=False)
+    return Target(name, ("proxy", "--target", name), (Upstream(transport=server.transport, name=name),), gateway=False)
 
 
 def fill(argument: str, values: Mapping[str, str]) -> str:
@@ -363,7 +363,7 @@ def plan_prompt(
         if config.agents:
             known = ", ".join(config.agents) + f", and presets {', '.join(PRESETS)}"
             raise EvalError(f"{agent_name!r} is not an agent of mcph.yaml (known: {known})")
-        raise EvalError(f"{agent_name!r} is not a runner of mcph client-test (it runs {' or '.join(PRESETS)})")
+        raise EvalError(f"{agent_name!r} is not an agent of mcph agent test (it runs {' or '.join(PRESETS)})")
 
     entry = SuiteConfig(name=PROMPT_SUITE, path="-", runners={agent_name: settings}, runner=agent_name)
     servers = [server.name for server in config.servers]

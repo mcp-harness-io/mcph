@@ -1,6 +1,6 @@
 # The Sandbox & Presets
 
-A **runner preset** (`claude` or `codex`) is how `mcph` starts a supported AI agent client to talk to your server: the program, how it is started, and how `mcph` audits and isolates its execution. `mcph client-test` and `mcph eval` use the same presets.
+A **runner preset** (`claude` or `codex`) is how `mcph` starts a supported AI agent client to talk to your server: the program, how it is started, and how `mcph` audits and isolates its execution. `mcph agent test` and `mcph eval run` use the same presets.
 
 | | `claude` | `codex` |
 |---|---|---|
@@ -17,12 +17,12 @@ Each needs its program on the `PATH`, signed in as you use it every day. `mcph` 
 ## Choosing one
 
 ```console
-$ mcph client-test --prompt "..."                              # claude, the default
-$ mcph client-test --runner codex --prompt "..."
-$ mcph client-test --runner claude --model haiku --prompt "..."
+$ mcph agent test --prompt "..."                              # claude, the default
+$ mcph agent test --agent codex --prompt "..."
+$ mcph agent test --agent claude --model haiku --prompt "..."
 ```
 
-`--max-turns` and `--max-budget-usd` are refused with `--runner codex`: `codex exec` has no such limit, so its only limit is `--timeout`. A model is whatever the client calls it. Without `--model` the client chooses its own.
+`--max-turns` and `--max-budget-usd` are refused with `--agent codex`: `codex exec` has no such limit, so its only limit is `--timeout`. A model is whatever the client calls it. Without `--model` the client chooses its own.
 
 The two do not behave the same with a server, which is the reason to try both. This is `codex` on the server of the previous page, asked where an order is:
 
@@ -36,7 +36,7 @@ The two do not behave the same with a server, which is the reason to try both. T
 
 A client such as Claude Code or Codex has far more attached than the server you want to test. A plain `claude` or `codex` loads **the MCP servers that are configured for you** (a company's Jira server, say, with tools that create, edit and delete issues), its own tools (a shell, file tools, web access), plugins, hooks and your settings.
 
-A test of your server has to run with **that server and nothing else**. Otherwise the client may answer from a tool you did not mean to test, and a client that can act would act on your files, your shell and your other servers, with your credentials, because a prompt told it to. So `mcph client-test` runs each client in a **sandbox**, and so does `mcph eval`, which uses the same two presets.
+A test of your server has to run with **that server and nothing else**. Otherwise the client may answer from a tool you did not mean to test, and a client that can act would act on your files, your shell and your other servers, with your credentials, because a prompt told it to. So `mcph agent test` runs each client in a **sandbox**, and so does `mcph eval run`, which uses the same two presets.
 
 What the two presets keep out, and what they do not:
 

@@ -169,7 +169,7 @@ def test_a_server_and_a_command_exclude_each_other(project):
     result = run(project, "--server", "demo", "--", sys.executable, "server.py")
 
     assert result.returncode == 2
-    assert b"either --server NAME or a command after `--`, not both" in result.stderr
+    assert b"either --target NAME or a command after `--`, not both" in result.stderr
 
 
 # --- an http server without auth ------------------------------------------------------------------
@@ -460,7 +460,7 @@ def oauth_entry(project, start_http_server):
 
 
 def log_in(project) -> None:
-    result = project.mcph("server", "auth", "login", "docs")
+    result = project.mcph("server", "login", "docs")
     assert result.exit_code == 0, result.output
 
 
@@ -548,8 +548,8 @@ def test_without_a_login_the_client_is_told_to_log_in_and_a_login_then_works(
 
     refused = client.request(1, "initialize", init)
 
-    assert refused["error"]["message"].startswith("mcph proxy: not logged in (run `mcph server auth login docs`)")
-    assert "not logged in (run `mcph server auth login docs`)" in client.stderr
+    assert refused["error"]["message"].startswith("mcph proxy: not logged in (run `mcph server login docs`)")
+    assert "not logged in (run `mcph server login docs`)" in client.stderr
 
     log_in(project)  # the user does what the message said, while the proxy runs
 
@@ -574,7 +574,7 @@ def test_a_refresh_token_that_is_refused_is_explained_to_the_client(
     assert re.search(
         r"mcph proxy: the stored token expired \d+ (?:s|min) ago and refreshing it failed: "
         r"the authorization server rejected the refresh token \(invalid_grant: [^)]*\) "
-        r"\(run `mcph server auth login docs`\)",
+        r"\(run `mcph server login docs`\)",
         message,
     )
     assert "revoked-refresh-token" not in message

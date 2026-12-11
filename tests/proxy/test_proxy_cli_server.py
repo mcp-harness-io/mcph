@@ -58,30 +58,30 @@ def test_without_a_server_or_a_command_it_says_what_to_give(tmp_path):
     assert result.exit_code == 2
     text = plain(result.output)
     assert "give the server command after `--`" in text
-    assert "or a server of mcph.yaml with --server NAME" in text
+    assert "or a server of mcph.yaml with --target NAME" in text
 
 
 def test_a_server_and_a_command_exclude_each_other(tmp_path):
     config = write_config(tmp_path, http_entry())
 
-    result = invoke(config, "--server", "docs", "--", sys.executable, "x.py")
+    result = invoke(config, "--target", "docs", "--", sys.executable, "x.py")
 
     assert result.exit_code == 2
-    assert "either --server NAME or a command after `--`, not both" in plain(result.output)
+    assert "either --target NAME or a command after `--`, not both" in plain(result.output)
     assert not (tmp_path / ".mcph").exists()
 
 
 def test_an_unknown_server_is_reported_with_the_known_ones(tmp_path):
     config = write_config(tmp_path, http_entry(), stdio_entry(["uv"]))
 
-    result = invoke(config, "--server", "nope")
+    result = invoke(config, "--target", "nope")
 
     assert result.exit_code == 2
     assert "no server named 'nope'" in plain(result.output) and "(known: docs, local)" in plain(result.output)
 
 
 def test_a_missing_config_is_reported(tmp_path):
-    result = runner.invoke(app, ["-c", str(tmp_path / "none.yaml"), "proxy", "--server", "docs"])
+    result = runner.invoke(app, ["-c", str(tmp_path / "none.yaml"), "proxy", "--target", "docs"])
 
     assert result.exit_code == 2
     assert "Config file not found" in plain(result.output)

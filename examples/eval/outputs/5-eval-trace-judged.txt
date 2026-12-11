@@ -1,4 +1,4 @@
-$ mcph eval suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl
+$ mcph eval run suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl
 mcph eval: judging with haiku: 1 judgment in the cache, none to ask
 Checks of traces/cancel-an-order.jsonl (task cancel-an-order)
   OK     expect_tools

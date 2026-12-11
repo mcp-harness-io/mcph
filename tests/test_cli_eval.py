@@ -29,7 +29,7 @@ def suite_file(tmp_path, text: str) -> str:
 
 
 def eval_(*args: str, config: str | None = None):
-    return runner.invoke(app, [*(["-c", config] if config else []), "eval", *args])
+    return runner.invoke(app, [*(["-c", config] if config else []), "eval", "run", *args])
 
 
 def config_file(tmp_path, text: str = "") -> str:
@@ -161,10 +161,10 @@ def test_a_suite_without_a_runner_cannot_run_anything_and_says_how_to_add_one(tm
 
 
 def test_the_choice_of_runners_models_targets_and_repeats_is_only_for_running_tasks():
-    result = eval_("--trace", GATEWAY, "--runner", "a", "--model", "m", "--target", "orders", "--repeat", "3")
+    result = eval_("--trace", GATEWAY, "--agent", "a", "--model", "m", "--target", "orders", "--repeat", "3")
 
     assert result.exit_code == 2
-    assert result.output == "Error: --runner, --model, --target, --repeat: only for running the tasks, not for checking a trace\n"
+    assert result.output == "Error: --agent, --model, --target, --repeat: only for running the tasks, not for checking a trace\n"
 
 
 @pytest.mark.parametrize("given", ["0", "-2", "many"])
@@ -470,7 +470,7 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
     monkeypatch.setattr(cli, "plan_run", plan_run)
     monkeypatch.setattr(cli, "run_plan", lambda config, plan, progress: [])
 
-    result = eval_("order-tracking", "--runner", "a,b", "--runner", "c", "--model", "m", "--target", "orders", "--repeat", "4", "--task", "t", config=config)
+    result = eval_("order-tracking", "--agent", "a,b", "--agent", "c", "--model", "m", "--target", "orders", "--repeat", "4", "--task", "t", config=config)
 
     assert result.exit_code == 0
     assert planned == {
@@ -486,6 +486,12 @@ def test_the_suites_that_are_named_and_what_the_flags_say_are_what_is_planned(tm
         "batch": False,
         "batch_submit": False,
     }
+
+    # Deprecated --runner flag works identically
+    planned.clear()
+    res_runner = eval_("order-tracking", "--runner", "x,y", config=config)
+    assert res_runner.exit_code == 0
+    assert planned["runners"] == ["x", "y"]
 
 
 def results_of(passes: list[bool], required: float):

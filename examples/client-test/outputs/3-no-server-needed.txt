@@ -1,5 +1,5 @@
-$ mcph client-test --model haiku --prompt "What is the capital of France?"
-mcph client-test: running claude (haiku) against orders: at most 120 s, 10 turns, $1
+$ mcph agent test --model haiku --prompt "What is the capital of France?"
+mcph agent test: running claude (haiku) against orders: at most 120 s, 10 turns, $1
 Ran claude in 3.0 s, exit code 0, 1 turn, $0.0064
 
 Answer:

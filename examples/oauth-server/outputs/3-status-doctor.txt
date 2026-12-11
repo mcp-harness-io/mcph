@@ -1,4 +1,4 @@
-$ mcph server auth status
+$ mcph server status
 docs  logged in; the token expires in 60 min; refresh token stored
 $ mcph doctor run
 Checking 1 server from /path/to/examples/oauth-server/mcph.yaml

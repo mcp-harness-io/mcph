@@ -1,4 +1,4 @@
-"""The proxy behind ``mcph proxy --server NAME --transport http``: a reverse proxy at the HTTP level.
+"""The proxy behind ``mcph proxy --target NAME --transport http``: a reverse proxy at the HTTP level.
 
 It speaks Streamable HTTP, the current transport of MCP over HTTP, and nothing else: one
 endpoint (one path) that takes ``POST``, ``GET`` and ``DELETE``. The older HTTP+SSE

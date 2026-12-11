@@ -1,4 +1,4 @@
-"""``mcph client-test``: one prompt, run with an agent against a server of mcph.yaml or the gateway."""
+"""``mcph agent test``: one prompt, run with an agent against a server of mcph.yaml or the gateway."""
 
 import re
 from pathlib import Path
@@ -17,8 +17,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 BASIC = str(Path(__file__).parent / "trace" / "golden" / "session_basic.jsonl")
 
 
-def client_test(*args: str, config: str | None = None):
-    return runner.invoke(app, [*(["-c", config] if config else []), "client-test", *args])
+def agent_test(*args: str, config: str | None = None):
+    return runner.invoke(app, [*(["-c", config] if config else []), "agent", "test", *args])
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def agents_on_path(monkeypatch):
 def ran(*checks, **run_fields):
     """What a run of the agent came to: a result whose trace is a real file."""
     run = record(command=("claude", "-p"), **run_fields)
-    return result(*checks, path=BASIC, task="prompt", suite="client-test", cell=cell("claude"), run=run)
+    return result(*checks, path=BASIC, task="prompt", suite="agent-test", cell=cell("claude"), run=run)
 
 
 def returns(monkeypatch, *results):
@@ -50,23 +50,23 @@ def returns(monkeypatch, *results):
 
 
 def test_the_help_has_the_prompt_and_the_options_that_choose_the_agent_the_server_and_the_limits():
-    result = client_test("--help")
+    result = agent_test("--help")
 
     text = ANSI.sub("", result.output)
     assert result.exit_code == 0
-    for option in ("--prompt", "--runner", "--model", "--target", "--timeout", "--max-turns", "--max-budget-usd"):
+    for option in ("--prompt", "--agent", "--model", "--target", "--timeout", "--max-turns", "--max-budget-usd"):
         assert option in text
     assert "claude" in text and "codex" in text
 
 
 def test_the_command_is_in_the_list_of_commands():
-    assert "client-test" in ANSI.sub("", runner.invoke(app, ["--help"]).output)
+    assert "agent" in ANSI.sub("", runner.invoke(app, ["--help"]).output)
 
 
 def test_without_a_prompt_there_is_nothing_to_run_and_it_is_an_error_before_anything_else_is_looked_at(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # there is no mcph.yaml either: the prompt is what is missed first
 
-    result = client_test()
+    result = agent_test()
 
     assert result.exit_code == 2
     assert "Error: --prompt is required: what to ask the agent" in result.output
@@ -76,7 +76,7 @@ def test_without_a_prompt_there_is_nothing_to_run_and_it_is_an_error_before_anyt
 def test_it_needs_mcph_yaml_to_know_the_servers(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    result = client_test("--prompt", "hi")
+    result = agent_test("--prompt", "hi")
 
     assert result.exit_code == 2
     assert "Config file not found" in result.output
@@ -91,8 +91,8 @@ def test_the_flags_are_what_is_planned(config, monkeypatch):
 
     monkeypatch.setattr(cli, "plan_prompt", plan_prompt)
 
-    client_test(
-        "--prompt", "Where is order 1042?", "--runner", "codex", "--model", "m", "--target", "gateway",
+    agent_test(
+        "--prompt", "Where is order 1042?", "--agent", "codex", "--model", "m", "--target", "gateway",
         "--timeout", "30.5", "--max-turns", "4", "--max-budget-usd", "0.25", config=config,
     )  # fmt: skip
 
@@ -107,6 +107,20 @@ def test_the_flags_are_what_is_planned(config, monkeypatch):
     }
 
 
+def test_deprecated_runner_flag_is_accepted_as_alias(config, monkeypatch):
+    planned = {}
+
+    def plan_prompt(config, prompt, **options):
+        planned.update(prompt=prompt, **options)
+        raise EvalError("stop here")
+
+    monkeypatch.setattr(cli, "plan_prompt", plan_prompt)
+
+    agent_test("--prompt", "hi", "--runner", "codex", config=config)
+
+    assert planned["runner"] == "codex"
+
+
 def test_without_flags_the_agent_is_claude_and_the_rest_is_up_to_the_preset(config, monkeypatch):
     planned = {}
 
@@ -116,7 +130,7 @@ def test_without_flags_the_agent_is_claude_and_the_rest_is_up_to_the_preset(conf
 
     monkeypatch.setattr(cli, "plan_prompt", plan_prompt)
 
-    client_test("--prompt", "hi", config=config)
+    agent_test("--prompt", "hi", config=config)
 
     assert planned == {"runner": "claude", "model": None, "target": None, "timeout": None, "max_turns": None, "max_budget_usd": None}
 
@@ -129,11 +143,11 @@ def test_the_announcement_goes_to_the_standard_error_and_the_result_to_the_stand
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    result = client_test("--prompt", "hi", "--model", "haiku", config=config)
+    result = agent_test("--prompt", "hi", "--model", "haiku", config=config)
 
     assert result.exit_code == 0
     (said,) = [message for message, err in echoed if err]
-    assert said == "mcph client-test: running claude (haiku) against orders: at most 120 s, 10 turns, $1"
+    assert said == "mcph agent test: running claude (haiku) against orders: at most 120 s, 10 turns, $1"
     (shown,) = [message for message, err in echoed if not err]
     assert shown.startswith("Ran claude in 1.5 s, exit code 0\n\nAnswer:\n  It is in transit.\n\nTrace ")
     assert shown.endswith("1 check passed.")
@@ -144,19 +158,19 @@ def test_the_announcement_says_the_limits_that_apply_to_the_agent(config, monkey
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append(str(message)) if err else None)
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    client_test("--prompt", "hi", "--max-turns", "1", "--max-budget-usd", "0.5", "--timeout", "9", config=config)
-    client_test("--prompt", "hi", "--runner", "codex", "--timeout", "9", config=config)
+    agent_test("--prompt", "hi", "--max-turns", "1", "--max-budget-usd", "0.5", "--timeout", "9", config=config)
+    agent_test("--prompt", "hi", "--agent", "codex", "--timeout", "9", config=config)
 
     assert echoed == [
-        "mcph client-test: running claude against orders: at most 9 s, 1 turn, $0.5",
-        "mcph client-test: running codex against orders: at most 9 s",  # codex has no turns or cost to limit
+        "mcph agent test: running claude against orders: at most 9 s, 1 turn, $0.5",
+        "mcph agent test: running codex against orders: at most 9 s",  # codex has no turns or cost to limit
     ]
 
 
 def test_the_session_of_the_run_is_shown_as_mcph_trace_print_shows_it(config, monkeypatch):
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    output = client_test("--prompt", "hi", config=config).output
+    output = agent_test("--prompt", "hi", config=config).output
 
     assert f"Trace 20261130T101503Z-3f9a1c ({BASIC})" in output
     assert "Tools offered to the client (1): get_order" in output
@@ -169,13 +183,13 @@ def test_the_session_of_the_run_is_shown_as_mcph_trace_print_shows_it(config, mo
 def test_the_exit_code_is_0_when_no_check_failed(config, monkeypatch):
     returns(monkeypatch, ran(passed("agent_finished"), passed("no_tool_errors")))
 
-    assert client_test("--prompt", "hi", config=config).exit_code == 0
+    assert agent_test("--prompt", "hi", config=config).exit_code == 0
 
 
 def test_the_exit_code_is_1_when_a_check_failed_and_the_result_says_which(config, monkeypatch):
     returns(monkeypatch, ran(passed("no_tool_errors"), failed("agent_finished", "the command exited with 3"), exit_code=3))
 
-    result = client_test("--prompt", "hi", config=config)
+    result = agent_test("--prompt", "hi", config=config)
 
     assert result.exit_code == 1
     assert "  FAIL   agent_finished: the command exited with 3" in result.output
@@ -185,9 +199,9 @@ def test_the_exit_code_is_1_when_a_check_failed_and_the_result_says_which(config
 @pytest.mark.parametrize(
     ("arguments", "said"),
     [
-        (["--runner", "gemini"], "Error: 'gemini' is not a runner of mcph client-test (it runs claude or codex)"),
+        (["--agent", "gemini"], "Error: 'gemini' is not an agent of mcph agent test (it runs claude or codex)"),
         (["--target", "nope"], "Error: the target 'nope' is not a server of mcph.yaml (known: orders, and gateway for all of them)"),
-        (["--runner", "codex", "--max-turns", "3"], "Error: --max-turns: only for the runner claude"),
+        (["--agent", "codex", "--max-turns", "3"], "Error: --max-turns: only for the runner claude"),
         (["--timeout", "0"], "Error: --timeout must be above 0"),
     ],
 )
@@ -197,7 +211,7 @@ def test_what_cannot_be_planned_is_an_error_with_exit_code_2_and_nothing_is_run(
 
     monkeypatch.setattr(cli, "run_plan", never)
 
-    result = client_test("--prompt", "hi", *arguments, config=config)
+    result = agent_test("--prompt", "hi", *arguments, config=config)
 
     assert result.exit_code == 2
     assert said in result.output
@@ -207,7 +221,7 @@ def test_what_cannot_be_planned_is_an_error_with_exit_code_2_and_nothing_is_run(
 def test_an_agent_that_is_not_installed_is_an_error_with_exit_code_2(config, monkeypatch):
     monkeypatch.setattr(live.shutil, "which", lambda name: None)
 
-    result = client_test("--prompt", "hi", config=config)
+    result = agent_test("--prompt", "hi", config=config)
 
     assert result.exit_code == 2
     assert "Error: the command 'claude' of the runner 'claude' was not found" in result.output
@@ -219,14 +233,14 @@ def test_a_run_that_breaks_the_sandbox_is_an_error_with_exit_code_2_and_shows_no
 
     monkeypatch.setattr(cli, "run_plan", run_plan)
 
-    result = client_test("--prompt", "hi", config=config)
+    result = agent_test("--prompt", "hi", config=config)
 
     assert result.exit_code == 2
     assert "Error: claude has MCP servers jira (user)" in result.output
     assert "Answer:" not in result.output
 
 
-def test_client_test_resolves_agent_from_agents_section(tmp_path, monkeypatch):
+def test_agent_test_resolves_agent_from_agents_section(tmp_path, monkeypatch):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -239,13 +253,13 @@ def test_client_test_resolves_agent_from_agents_section(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    result = client_test("--prompt", "hi", "--agent", "haiku", config=str(config_file))
+    result = agent_test("--prompt", "hi", "--agent", "haiku", config=str(config_file))
     assert result.exit_code == 0
     (said,) = [message for message, err in echoed if err]
-    assert "mcph client-test: running haiku (haiku) against orders: at most 60 s, 10 turns, $0.5" in said
+    assert "mcph agent test: running haiku (haiku) against orders: at most 60 s, 10 turns, $0.5" in said
 
 
-def test_client_test_agent_with_model_override(tmp_path, monkeypatch):
+def test_agent_test_agent_with_model_override(tmp_path, monkeypatch):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -257,19 +271,19 @@ def test_client_test_agent_with_model_override(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    result = client_test("--prompt", "hi", "--agent", "haiku", "--model", "sonnet", config=str(config_file))
+    result = agent_test("--prompt", "hi", "--agent", "haiku", "--model", "sonnet", config=str(config_file))
     assert result.exit_code == 0
     (said,) = [message for message, err in echoed if err]
-    assert "mcph client-test: running haiku (sonnet) against orders:" in said
+    assert "mcph agent test: running haiku (sonnet) against orders:" in said
 
 
-def test_client_test_agent_and_runner_conflict(config):
-    result = client_test("--prompt", "hi", "--agent", "haiku", "--runner", "luna", config=config)
+def test_agent_test_agent_and_runner_conflict(config):
+    result = agent_test("--prompt", "hi", "--agent", "haiku", "--runner", "luna", config=config)
     assert result.exit_code == 2
     assert "Error: --agent and --runner cannot specify different agents" in result.output
 
 
-def test_client_test_unknown_agent_lists_known_agents(tmp_path):
+def test_agent_test_unknown_agent_lists_known_agents(tmp_path):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -277,12 +291,12 @@ def test_client_test_unknown_agent_lists_known_agents(tmp_path):
         "agents:\n"
         "  haiku: {preset: claude, model: haiku}\n"
     )
-    result = client_test("--prompt", "hi", "--agent", "unknown", config=str(config_file))
+    result = agent_test("--prompt", "hi", "--agent", "unknown", config=str(config_file))
     assert result.exit_code == 2
     assert "Error: 'unknown' is not an agent of mcph.yaml (known: haiku, and presets claude, codex)" in result.output
 
 
-def test_client_test_with_custom_command_agent(tmp_path, monkeypatch):
+def test_agent_test_with_custom_command_agent(tmp_path, monkeypatch):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -294,13 +308,13 @@ def test_client_test_with_custom_command_agent(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    result = client_test("--prompt", "hi", "--agent", "custom", config=str(config_file))
+    result = agent_test("--prompt", "hi", "--agent", "custom", config=str(config_file))
     assert result.exit_code == 0
     (said,) = [message for message, err in echoed if err]
-    assert "mcph client-test: running custom against orders: at most 45 s" in said
+    assert "mcph agent test: running custom against orders: at most 45 s" in said
 
 
-def test_client_test_with_judge_only_agent_fails(tmp_path):
+def test_agent_test_with_judge_only_agent_fails(tmp_path):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -308,12 +322,12 @@ def test_client_test_with_judge_only_agent_fails(tmp_path):
         "agents:\n"
         "  judge_only: {command: [judge, --model, '{model}']}\n"
     )
-    result = client_test("--prompt", "hi", "--agent", "judge_only", config=str(config_file))
+    result = agent_test("--prompt", "hi", "--agent", "judge_only", config=str(config_file))
     assert result.exit_code == 2
     assert "Error: agent 'judge_only' cannot be used as a runner: the `command` never uses {mcp_config}" in result.output
 
 
-def test_client_test_limits_on_non_claude_agent(tmp_path):
+def test_agent_test_limits_on_non_claude_agent(tmp_path):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -323,27 +337,27 @@ def test_client_test_limits_on_non_claude_agent(tmp_path):
         "  custom: {command: [agent, '{mcp_config}', '{prompt}']}\n"
     )
     # codex agent with max_turns
-    res = client_test("--prompt", "hi", "--agent", "luna", "--max-turns", "5", config=str(config_file))
+    res = agent_test("--prompt", "hi", "--agent", "luna", "--max-turns", "5", config=str(config_file))
     assert res.exit_code == 2
     assert "Error: --max-turns: only for the runner claude" in res.output
 
     # codex agent with max_budget_usd
-    res = client_test("--prompt", "hi", "--agent", "luna", "--max-budget-usd", "0.5", config=str(config_file))
+    res = agent_test("--prompt", "hi", "--agent", "luna", "--max-budget-usd", "0.5", config=str(config_file))
     assert res.exit_code == 2
     assert "Error: --max-budget-usd: only for the runner claude" in res.output
 
     # command agent with max_turns
-    res = client_test("--prompt", "hi", "--agent", "custom", "--max-turns", "5", config=str(config_file))
+    res = agent_test("--prompt", "hi", "--agent", "custom", "--max-turns", "5", config=str(config_file))
     assert res.exit_code == 2
     assert "Error: --max-turns: only for the runner claude" in res.output
 
     # command agent with max_budget_usd
-    res = client_test("--prompt", "hi", "--agent", "custom", "--max-budget-usd", "0.5", config=str(config_file))
+    res = agent_test("--prompt", "hi", "--agent", "custom", "--max-budget-usd", "0.5", config=str(config_file))
     assert res.exit_code == 2
     assert "Error: --max-budget-usd: only for the runner claude" in res.output
 
 
-def test_client_test_timeout_override_on_defined_agent(tmp_path, monkeypatch):
+def test_agent_test_timeout_override_on_defined_agent(tmp_path, monkeypatch):
     config_file = tmp_path / "mcph.yaml"
     config_file.write_text(
         "servers:\n"
@@ -355,9 +369,7 @@ def test_client_test_timeout_override_on_defined_agent(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.typer, "echo", lambda message="", err=False, **options: echoed.append((str(message), err)))
     returns(monkeypatch, ran(passed("agent_finished")))
 
-    result = client_test("--prompt", "hi", "--agent", "haiku", "--timeout", "50", "--max-turns", "5", "--max-budget-usd", "0.25", config=str(config_file))
+    result = agent_test("--prompt", "hi", "--agent", "haiku", "--timeout", "50", "--max-turns", "5", "--max-budget-usd", "0.25", config=str(config_file))
     assert result.exit_code == 0
     (said,) = [message for message, err in echoed if err]
-    assert "mcph client-test: running haiku (haiku) against orders: at most 50 s, 5 turns, $0.25" in said
-
-
+    assert "mcph agent test: running haiku (haiku) against orders: at most 50 s, 5 turns, $0.25" in said

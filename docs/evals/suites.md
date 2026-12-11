@@ -70,7 +70,7 @@ Behind the gateway the agent sees prefixed names (`orders_get_order`), but a sui
 
 ## Recorded traces
 
-`mcph eval --trace FILE` holds a recorded session against the checks and **runs nothing**. The trace can be one of a real session from any client, one that [`mcph proxy`](../proxy/proxy.md) recorded, or one of `mcph client-test`. Name the suite whose limits and task it is held against, a name of `eval: suites:` or a suite file, and the task with `--task ID` (it may be left out when the suite has only one). Without a suite only the session checks run. Several `--trace FILE` are checked against the same checks.
+`mcph eval run --trace FILE` holds a recorded session against the checks and **runs nothing**. The trace can be one of a real session from any client, one that [`mcph proxy`](../proxy/proxy.md) recorded, or one of `mcph agent test`. Name the suite whose limits and task it is held against, a name of `eval: suites:` or a suite file, and the task with `--task ID` (it may be left out when the suite has only one). Without a suite only the session checks run. Several `--trace FILE` are checked against the same checks.
 
 This is the trace of one run of `cancel-an-order` (kept in the example as `traces/cancel-an-order.jsonl`), held against the suite file:
 
@@ -78,6 +78,6 @@ This is the trace of one run of `cancel-an-order` (kept in the example as `trace
 --8<-- "examples/eval/outputs/4-eval-trace-no-judge.txt"
 ```
 
-What a recording does not have is skipped, not passed: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed at all. The rubric is `OFF` because the command said `--no-judge`: without that, a judge would answer it ([Rubrics](rubrics.md#recorded-traces)). `--runner`, `--model` and `--target` are not allowed with `--trace`; and no report is written unless `--report FILE` is given.
+What a recording does not have is skipped, not passed: `answer` (the final text of the agent is not part of the traffic), and `agent_finished` is not listed at all. The rubric is `OFF` because the command said `--no-judge`: without that, a judge would answer it ([Rubrics](rubrics.md#recorded-traces)). `--agent`, `--model` and `--target` are not allowed with `--trace`; and no report is written unless `--report FILE` is given.
 
 That makes a recorded trace a test case: record the session that went wrong, write down what should have happened, and check it again after every change, with no agent and no cost.

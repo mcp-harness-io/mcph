@@ -27,13 +27,13 @@ The names are yours. `haiku` and `luna` are two runners, and two runners of the 
 | `timeout` | Seconds that a task may take, from the start of the agent to its end (default `120`). The agent and everything it started are stopped when the time is up. |
 | `max_turns`, `max_budget_usd` | Only for `preset: claude`: the turns the agent may take (default `10`) and what one run may cost in dollars (default `1`). `codex exec` has neither, so they are refused for `preset: codex`: its only limit is the `timeout`. |
 
-Exactly one of `preset` and `command` is given. The agent has to be installed and signed in on the machine that runs the eval, as for `client-test`.
+Exactly one of `preset` and `command` is given. The agent has to be installed and signed in on the machine that runs the eval, as for `agent test`.
 
 Use small models while you write a suite. The model of `claude` is a name such as `haiku`, `sonnet` or `opus`, and a model of `codex` is a slug from `codex debug models` (the example uses `gpt-6-luna`, a fast and cheap one). They are what `--model` means in [The Sandbox & Presets](../agents/sandbox.md#choosing-one), and the cell shows them: `luna/orders` is the runner `luna` against the server `orders`.
 
 ## A command of your own
 
-A runner that is a `command` can be any agent that can be started from a program and told where its server is. It is the one thing a suite can do that `client-test` cannot:
+A runner that is a `command` can be any agent that can be started from a program and told where its server is. It is the one thing a suite can do that `agent test` cannot:
 
 ```yaml
 eval:

@@ -474,5 +474,5 @@ def test_a_file_that_is_not_there_or_is_a_directory_is_refused_before_it_is_read
 def test_the_help_of_print_says_what_it_prints_and_when_it_fails():
     command = " ".join(ANSI.sub("", printed("--help").output).replace("│", " ").split())
 
-    assert "Print a run report as `mcph eval` printed it" in command
+    assert "Print a run report as `mcph eval run` printed it" in command
     assert "Exits with 0 when the report could be read, whatever it says" in command

@@ -25,21 +25,21 @@ record() {
 }
 
 # 1. the suite `orders`, in the cell haiku/orders: 2 tasks x 2 repeats; the report is the BASE of the diff
-record 1-eval-orders.txt mcph eval orders --report reports/base.json
+record 1-eval-orders.txt mcph eval run orders --report reports/base.json
 # the trace of one run is kept, so that the next steps can be repeated without an agent
 trace=$(sed -n 's/^Checks of \(.*cancel-an-order-r1\.jsonl\) .*/\1/p' outputs/1-eval-orders.txt | head -1)
 cp "$trace" traces/cancel-an-order.jsonl
 chmod 644 traces/cancel-an-order.jsonl
 
 # 2. the same task by two agents, a matrix of claude and codex
-record 2-eval-compare.txt mcph eval orders-compare --task where-is-my-order
+record 2-eval-compare.txt mcph eval run orders-compare --task where-is-my-order
 
 # 3. the same suite after a "change": the server of broken-server.py cannot look an order up; the HEAD of the diff
-record 3-eval-broken-server.txt mcph -c broken.yaml eval orders --report reports/head.json
+record 3-eval-broken-server.txt mcph -c broken.yaml eval run orders --report reports/head.json
 
 # 4. and 5. a recorded trace against the suite, with no judge and with the judge
-record 4-eval-trace-no-judge.txt mcph eval suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl --no-judge
-record 5-eval-trace-judged.txt mcph eval suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl
+record 4-eval-trace-no-judge.txt mcph eval run suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl --no-judge
+record 5-eval-trace-judged.txt mcph eval run suites/orders.yaml --task cancel-an-order --trace traces/cancel-an-order.jsonl
 
 # 6. the report as a file
 record 6-report-print.txt mcph report print reports/base.json

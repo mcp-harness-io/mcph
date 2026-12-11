@@ -9,7 +9,7 @@ A server that uses OAuth wants a token from every client, and a client has to kn
 ```
 
 - **Between the client and the proxy there is no authentication.** The client sends no token and needs no support for OAuth.
-- **Between the proxy and the server the proxy signs in**, with the token that `mcph server auth login` stored, and **renews it by itself** when it expires.
+- **Between the proxy and the server the proxy signs in**, with the token that `mcph server login` stored, and **renews it by itself** when it expires.
 
 So a tool that knows nothing about OAuth, such as the [MCP Inspector](https://github.com/modelcontextprotocol/inspector), a script, or a client that only has a URL field, can use a server that is behind a login. The proxy replaces any `Authorization` header the client sends with its own, and the token never reaches the client.
 
@@ -31,7 +31,7 @@ servers:
       type: oauth
 ```
 
-`mcph server auth login docs` gets the tokens. This is what happens, in the standard OAuth authorization code flow with PKCE:
+`mcph server login docs` gets the tokens. This is what happens, in the standard OAuth authorization code flow with PKCE:
 
 1. `mcph` finds the authorization server that the MCP server announces, and registers itself there as a client if it has not (dynamic client registration, so there is nothing to configure).
 2. It opens your browser on the sign-in page of the authorization server, and starts a small web server on your machine to receive the answer.
@@ -67,7 +67,7 @@ The demo client ([`examples/client`](https://github.com/mcp-harness-io/mcph/tree
 
 The first call is to the server (port 8080), the second to the proxy (port 9000). The proxy listens on your own machine only, and refuses requests from web pages, so that this login is not open to anyone else: see [Only you can reach it](proxy.md#only-you-can-reach-it).
 
-The same works over stdio: a client that starts `mcph proxy --server docs` needs no token in its configuration, as in [Over stdio](proxy.md#over-stdio).
+The same works over stdio: a client that starts `mcph proxy --target docs` needs no token in its configuration, as in [Over stdio](proxy.md#over-stdio).
 
 ## Renewal
 
@@ -83,7 +83,7 @@ To see it without waiting an hour, `tamper.py` of the example changes the expiry
 --8<-- "examples/oauth-server/outputs/12-proxy-renewal.txt"
 ```
 
-The call worked, and the stored token is a new one. The proxy reads the store for every request, so **a login or a renewal made elsewhere is used at once**: `mcph doctor run` in another terminal, a second proxy, or a new `mcph server auth login`. You never restart the proxy for a token.
+The call worked, and the stored token is a new one. The proxy reads the store for every request, so **a login or a renewal made elsewhere is used at once**: `mcph doctor run` in another terminal, a second proxy, or a new `mcph server login`. You never restart the proxy for a token.
 
 ## When it cannot renew
 
@@ -97,7 +97,7 @@ A token cannot be renewed when the server issued no refresh token, or the author
 --8<-- "examples/oauth-server/outputs/14-proxy-no-refresh-log.txt"
 ```
 
-A refresh that the authorization server refuses says why: ``the server rejected the stored token and refreshing it failed: ... (run `mcph server auth login docs`)``. Sign in again, in another terminal, and leave the proxy running:
+A refresh that the authorization server refuses says why: ``the server rejected the stored token and refreshing it failed: ... (run `mcph server login docs`)``. Sign in again, in another terminal, and leave the proxy running:
 
 ```console
 --8<-- "examples/oauth-server/outputs/15-proxy-login-again.txt"
@@ -114,14 +114,14 @@ A client that starts `mcph` as a process gives it a minimal environment, as on [
   "mcpServers": {
     "docs": {
       "command": "uvx",
-      "args": ["mcph", "-c", "/path/to/mcph.yaml", "proxy", "--server", "docs"],
+      "args": ["mcph", "-c", "/path/to/mcph.yaml", "proxy", "--target", "docs"],
       "env": { "MCPH_STATE_DIR": "/path/to/state" }
     }
   }
 }
 ```
 
-Without it the proxy looks in the default place, finds no login, and says `not logged in`, although `mcph server auth status` in your shell says otherwise.
+Without it the proxy looks in the default place, finds no login, and says `not logged in`, although `mcph server status` in your shell says otherwise.
 
 ## Bearer tokens
 

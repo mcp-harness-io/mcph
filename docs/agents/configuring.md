@@ -4,9 +4,9 @@ Define reusable, named agents under the top-level `agents:` section in `mcph.yam
 
 Named agents provide a single, unified agent definition shared across:
 
-- **Interactive testing:** `mcph client-test --agent <name>`
+- **Interactive testing:** `mcph agent test --agent <name>`
 - **Eval suite runners:** `eval.suites[].runner` and test matrices `matrix.runner: [...]`
-- **Rubric judges:** `eval.judge`, suite-level `judge:`, and `mcph eval --judge <name>`
+- **Rubric judges:** `eval.judge`, suite-level `judge:`, and `mcph eval run --judge <name>`
 
 ```yaml title="mcph.yaml"
 agents:
@@ -97,19 +97,19 @@ agents:
     timeout: 180
 ```
 
-When used as an eval runner or with `mcph client-test`, a custom `command` must contain `{mcp_config}` so the agent knows how to connect to the MCP server.
+When used as an eval runner or with `mcph agent test`, a custom `command` must contain `{mcp_config}` so the agent knows how to connect to the MCP server.
 
 ---
 
 ## Using Agents Across mcph
 
-### 1. Interactive Testing (`mcph client-test`)
+### 1. Interactive Testing (`mcph agent test`)
 
 Run single-prompt checks with any defined agent by name:
 
 ```console
-$ mcph client-test --agent haiku --prompt "Cancel order 1042"
-$ mcph client-test --agent luna --prompt "Where is order 1042?"
+$ mcph agent test --agent haiku --prompt "Cancel order 1042"
+$ mcph agent test --agent luna --prompt "Where is order 1042?"
 ```
 
 See [Interactive Testing](client-test.md) for full options.

@@ -1,4 +1,4 @@
-$ mcph eval orders --report reports/base.json
+$ mcph eval run orders --report reports/base.json
 mcph eval: 4 runs: orders: 1 cell (haiku/orders) x 2 tasks x 2 repeats; the runs of claude cost at most $4.00; then up to 4 judgments by haiku (at most $2.00)
 mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): running claude
 mcph eval: [1/4] haiku/orders orders where-is-my-order (1 of 2): done in 4.5 s

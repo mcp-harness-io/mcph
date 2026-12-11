@@ -1,4 +1,4 @@
-$ mcph -c broken.yaml eval orders --report reports/head.json
+$ mcph -c broken.yaml eval run orders --report reports/head.json
 Results of each task of orders in each cell:
                      haiku/orders
   where-is-my-order  0/2 FAIL

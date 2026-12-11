@@ -372,13 +372,13 @@ def test_a_column_is_as_wide_as_the_longest_of_its_marks():
     assert grid[1].strip() == "a/b/orders"
 
 
-# --- one prompt, run by `mcph client-test` --------------------------------------------------------------------------------
+# --- one prompt, run by `mcph agent test` --------------------------------------------------------------------------------
 
 
 def prompt_result(*checks, **run_fields):
     """The result of a prompt that mcph ran, and the analysis of the trace it left (the golden session)."""
     run = record(command=("/usr/bin/claude", "-p"), **run_fields)
-    shown = result(*checks, path=str(BASIC), task="prompt", suite="client-test", cell=cell("claude"), run=run)
+    shown = result(*checks, path=str(BASIC), task="prompt", suite="agent-test", cell=cell("claude"), run=run)
     return shown, analyze(read_trace(BASIC))
 
 

@@ -17,15 +17,14 @@ $ mcph --help
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────────────────────╮
 │ init         Write a starter mcph.yaml into DIRECTORY.                                       │
-│ proxy        Record the traffic between an MCP client and a server.                          │
-│ eval         Check recorded traces, or run the suites of mcph.yaml with an agent, and say    │
-│              what failed.                                                                    │
-│ client-test  Run one prompt with an agent against a server of mcph.yaml, or the gateway.     │
 │ doctor       Check the MCP servers in mcph.yaml.                                             │
 │ pack         Inspect and check the packs that add rules and rubrics.                         │
 │ server       Work with the servers of mcph.yaml.                                             │
+│ proxy        Record the traffic between an MCP client and a server.                          │
 │ trace        Look at the traces that `mcph proxy` records.                                   │
-│ report       Work with the run reports that `mcph eval --report` writes.                     │
+│ eval         Run eval suites or check traces against suite expectations.                     │
+│ agent        Test and inspect AI agents against MCP servers.                                 │
+│ report       Work with the run reports that `mcph eval` writes.                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -36,15 +35,15 @@ $ mcph --help
 | [`mcph init`](#mcph-init) | Writes a starter `mcph.yaml`. |
 | [`mcph doctor run`](#mcph-doctor-run) | Checks the servers of `mcph.yaml` against the rules. |
 | [`mcph doctor rules`](#mcph-doctor-rules) | Lists the rules and their severity. |
-| [`mcph server auth login`](#mcph-server-auth-login) | Signs in to an OAuth server through the browser. |
-| [`mcph server auth status`](#mcph-server-auth-status) | Shows who is signed in. |
-| [`mcph server auth logout`](#mcph-server-auth-logout) | Deletes the stored token of a server. |
 | [`mcph pack list`](#mcph-pack-list) | Lists the packs and what they define. |
 | [`mcph pack verify`](#mcph-pack-verify) | Checks a pack directory. |
+| [`mcph server login`](#mcph-server-login) | Signs in to an OAuth server through the browser. |
+| [`mcph server status`](#mcph-server-status) | Shows who is signed in. |
+| [`mcph server logout`](#mcph-server-logout) | Deletes the stored token of a server. |
 | [`mcph proxy`](#mcph-proxy) | Records the traffic between a client and a server, or serves every server behind one endpoint. |
 | [`mcph trace print`](#mcph-trace-print) | Prints a recorded trace in plain words. |
-| [`mcph client-test`](#mcph-client-test) | Runs one prompt with an agent against a server. |
-| [`mcph eval`](#mcph-eval) | Runs tasks with an agent and checks the sessions, or checks recorded traces. |
+| [`mcph eval run`](#mcph-eval-run) | Runs tasks with an agent and checks the sessions, or checks recorded traces. |
+| [`mcph agent test`](#mcph-agent-test) | Runs one prompt with an agent against a server. |
 | [`mcph report print`](#mcph-report-print) | Prints a run report. |
 | [`mcph report diff`](#mcph-report-diff) | Compares two run reports. |
 | [`mcph report judge`](#mcph-report-judge) | Collects pending batch judgments and finalizes a report. |
@@ -53,13 +52,13 @@ $ mcph --help
 
 | Option | What it does |
 |---|---|
-| `-c`, `--config PATH` | The config file (default: `./mcph.yaml`). It goes **before** the command: `mcph -c other.yaml doctor run`. `mcph init` writes `DIRECTORY/mcph.yaml` and ignores it. |
+| `-c`, `--config PATH` | The config file (default: `./mcph.yaml`). It can be passed anywhere on the command line: `mcph -c other.yaml eval run` or `mcph eval run -c other.yaml`. `mcph init` writes `DIRECTORY/mcph.yaml` and ignores it. |
 | `--version` | Shows the version and exits. |
 | `--install-completion` | Installs completion for the current shell. |
 | `--show-completion` | Shows the completion script, to copy it or customize the installation. |
 | `-h`, `--help` | Shows the help of the command and exits. |
 
-`doctor`, `pack`, `server`, `trace` and `report` are groups of commands. On their own they are an error, with exit code `2`, so a script that calls one by mistake fails instead of passing without checking anything.
+`doctor`, `pack`, `server`, `trace`, `eval`, `agent` and `report` are groups of commands. On their own they are an error, with exit code `2`, so a script that calls one by mistake fails instead of passing without checking anything.
 
 ## Exit codes
 
@@ -115,10 +114,10 @@ Lists the rules of the packs under `extends` with their severity: the default, o
 --8<-- "examples/orders-server/outputs/6-doctor-rules.txt"
 ```
 
-### `mcph server auth login`
+### `mcph server login`
 
 ```
-mcph server auth login [OPTIONS] SERVER
+mcph server login [OPTIONS] SERVER
 ```
 
 Signs in to an OAuth server (`auth: {type: oauth}`) through the browser and stores its token in a file that only you can read. `mcph doctor run` uses it. If the server issues a refresh token, `mcph` keeps it too and renews the token with it when it expires; otherwise run this again then.
@@ -130,18 +129,18 @@ Signs in to an OAuth server (`auth: {type: oauth}`) through the browser and stor
 
 Exits with `1` if the sign-in fails, and with `2` for a server that is unknown or does not use OAuth.
 
-### `mcph server auth status`
+### `mcph server status`
 
 ```
-mcph server auth status [SERVER]
+mcph server status [SERVER]
 ```
 
 Shows which OAuth servers are signed in, when each token expires and whether a refresh token is kept. `SERVER` limits it to one (default: every OAuth server). Without an OAuth server it says so and exits with `0`; an unknown name exits with `2`.
 
-### `mcph server auth logout`
+### `mcph server logout`
 
 ```
-mcph server auth logout SERVER
+mcph server logout SERVER
 ```
 
 Deletes the stored token of an OAuth server. `SERVER` is required.
@@ -172,21 +171,21 @@ Checks a pack: its manifest, its rule files and the rules they define, and its r
 mcph proxy [OPTIONS] [-- COMMAND...]
 ```
 
-Records the traffic between an MCP client and a server into one trace, and runs until `SIGINT` or `SIGTERM`. Give the server as a command after `--` (a `stdio` server, passed on byte for byte), or name a server of `mcph.yaml` with `--server`, or serve every server at once with `--gateway`.
+Records the traffic between an MCP client and a server into one trace, and runs until `SIGINT` or `SIGTERM`. Give the server as a command after `--` (a `stdio` server, passed on byte for byte), or name a server of `mcph.yaml` with `--target`, or serve every server at once with `--target gateway` (or `--gateway`).
 
 ```console
 $ mcph proxy -- uv run python src/server.py
-$ mcph -c /path/to/mcph.yaml proxy --server docs
-$ mcph proxy --server docs --transport http --port 8081
-$ mcph -c mcph.yaml proxy --gateway
+$ mcph -c /path/to/mcph.yaml proxy --target docs
+$ mcph proxy --target docs --transport http --port 8081
+$ mcph -c mcph.yaml proxy --target gateway
 ```
 
 | Option | What it does |
 |---|---|
 | `-- COMMAND...` | The command that starts the `stdio` server. |
-| `--server NAME` | A server of `mcph.yaml` to proxy, instead of a command: a `stdio` server runs with its environment, an `http` server is reached with its `auth`. |
-| `--gateway` | Serves every server of `mcph.yaml` behind one endpoint. The names of tools and prompts get the name of their server in front (`orders_get_order`). Needs the `gateway` extra: `pip install 'mcph[gateway]'`. |
-| `--namespace-tools` / `--no-namespace-tools` | With `--gateway`: put the server's name in front of tools and prompts (the default), or leave the names as the servers have them, so that collisions can be tried: the first server of `mcph.yaml` wins. |
+| `--target NAME` | A server of `mcph.yaml` to proxy, or `gateway` for all of them, instead of a command: a `stdio` server runs with its environment, an `http` server is reached with its `auth`. |
+| `--gateway` | Serves every server of `mcph.yaml` behind one endpoint (alias for `--target gateway`). The names of tools and prompts get the name of their server in front (`orders_get_order`). Needs the `gateway` extra: `pip install 'mcph[gateway]'`. |
+| `--namespace-tools` / `--no-namespace-tools` | With `--gateway` or `--target gateway`: put the server's name in front of tools and prompts (the default), or leave the names as the servers have them, so that collisions can be tried: the first server of `mcph.yaml` wins. |
 | `--transport stdio\|http` | How the client reaches the proxy: on the standard input and output (`stdio`, the default), or by URL over Streamable HTTP (`http`, for a server of `mcph.yaml` with `transport: http`, or for the gateway). |
 | `--host HOST` | With `--transport http`: the address to listen on (default: `127.0.0.1`). Only a loopback address, unless `--allow-remote` is given. |
 | `--port N` | With `--transport http`: the port (default: `8080`). `0` picks a free one; the URL is printed, and written to `--ready-file`. |
@@ -208,19 +207,18 @@ Prints what a trace says, in plain words: the session (how it ended, the servers
 
 Exits with `0` when the trace could be read (the problems it lists do not change that), and with `1` when it could not. A file that does not exist exits with `2`.
 
-### `mcph client-test`
+### `mcph agent test`
 
 ```
-mcph client-test --prompt TEXT [OPTIONS]
+mcph agent test --prompt TEXT [OPTIONS]
 ```
 
-Runs one prompt with an agent against a server of `mcph.yaml`, or the gateway. It is `mcph eval` for one task that is part of no suite: the agent runs in a sandbox, in an empty directory, with the server under test and nothing else, not your own MCP servers. It starts `mcph proxy` itself, so the session is recorded to `.mcph/traces/`, and shows the answer in full, the tools it was offered and the calls it made, and the session checks that failed. The progress goes to the standard error, the result to the standard output.
+Runs one prompt with an agent against a server of `mcph.yaml`, or the gateway. It is `mcph eval run` for one task that is part of no suite: the agent runs in a sandbox, in an empty directory, with the server under test and nothing else, not your own MCP servers. It starts `mcph proxy` itself, so the session is recorded to `.mcph/traces/`, and shows the answer in full, the tools it was offered and the calls it made, and the session checks that failed. The progress goes to the standard error, the result to the standard output.
 
 | Option | What it does |
 |---|---|
 | `--prompt TEXT` | What to ask the agent. **Required.** |
 | `--agent NAME` | The agent: a named agent from `agents:` in `mcph.yaml`, or a preset (`claude` or `codex`, default: `claude`). |
-| `--runner NAME` | The agent (alias for `--agent`). |
 | `--model NAME` | The model, as the agent names it (default: the agent's own choice). |
 | `--target NAME` | The server of `mcph.yaml` to give the agent, or `gateway` for all of them (default: the only server, or the gateway when there are several). |
 | `--timeout SECONDS` | How long the agent may take (default: `120`). |
@@ -231,23 +229,23 @@ Runs one prompt with an agent against a server of `mcph.yaml`, or the gateway. I
 |---|---|
 | `0` | No check failed. |
 | `1` | A check failed. |
-| `2` | It could not run: no `--prompt`, a `mcph.yaml` that cannot be read, an unknown runner or target, an agent that is not installed or cannot be started, one that breaks the sandbox, or a limit that does not fit the agent. |
+| `2` | It could not run: no `--prompt`, a `mcph.yaml` that cannot be read, an unknown agent or target, an agent that is not installed or cannot be started, one that breaks the sandbox, or a limit that does not fit the agent. |
 
-### `mcph eval`
+### `mcph eval run`
 
 ```
-mcph eval [OPTIONS] [SUITE...]
+mcph eval run [OPTIONS] [SUITE...]
 ```
 
-Runs the tasks of the suites that `eval.suites` of `mcph.yaml` names (all of them when none is named) with an agent, one after the other, in every cell of the matrix of runners, models and targets that each suite defines, as many times as the suite or the task says, and checks each session. With `--trace` it checks recorded traces instead of running anything. A task may name rubrics, which a judge answers and `mcph` scores. Says what failed. See [Running Evals](../evals/running.md).
+Runs the tasks of the suites that `eval.suites` of `mcph.yaml` names (all of them when none is named) with an agent, one after the other, in every cell of the matrix of agents, models and targets that each suite defines, as many times as the suite or the task says, and checks each session. With `--trace` it checks recorded traces instead of running anything. A task may name rubrics, which a judge answers and `mcph` scores. Says what failed. See [Running Evals](../evals/running.md).
 
 | Option | What it does |
 |---|---|
 | `SUITE...` | The suites to run: their names in `eval.suites` (default: all). With `--trace`, the suite whose checks the trace is held against: a name, or a suite file. |
 | `--trace FILE` | A recorded trace to check, instead of running the tasks. Repeat it for several. |
 | `--task ID` | The task to run, or whose expectations a trace is held against (a trace needs it when the suite has several). |
-| `--runner NAMES` | Run with these runners of the suites: a name, or a comma-separated list. Replaces the runners of the matrix. |
-| `--model NAMES` | Run with these models, for the runners that take one. Replaces the models of the matrix. |
+| `--agent NAMES` | Run with these agents of the suites: a name, or a comma-separated list. Replaces the agents of the matrix. |
+| `--model NAMES` | Run with these models, for the agents that take one. Replaces the models of the matrix. |
 | `--target NAMES` | Run against these servers of `mcph.yaml`, or `gateway` for all of them. Replaces the targets of the matrix. |
 | `--repeat N` | Run every task this many times in each cell, whatever `repeat` the tasks and the suites have. |
 | `--judge NAME` | Judge the rubrics with this judge of `eval: judges:`, instead of the one the suite names or the default `eval: judge:`. |
@@ -265,7 +263,7 @@ A check says `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have 
 |---|---|
 | `0` | No check failed (every task passed in every cell, if it was run). |
 | `1` | A check failed. |
-| `2` | It could not run: a suite, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, runner, judge or target, a rubric with no judge, an agent or a judge that cannot be started, one that breaks the sandbox, or a file for `--report` or `--junit` that cannot be written (the results are printed first). |
+| `2` | It could not run: a suite, a trace or `mcph.yaml` that cannot be read, an unknown suite, task, agent, judge or target, a rubric with no judge, an agent or a judge that cannot be started, one that breaks the sandbox, or a file for `--report` or `--junit` that cannot be written (the results are printed first). |
 
 ### `mcph report print`
 
@@ -273,7 +271,7 @@ A check says `OK`, `FAIL` (with every problem), `SKIP` (the trace does not have 
 mcph report print FILE
 ```
 
-Prints a run report (the file of `mcph eval --report`) as `mcph eval` printed it: a block for each run, the grid of how each task did in each cell, and the count of the traces that failed. The same text, made by the same code. The progress that `mcph eval` writes to the standard error while it runs is not in a report, and is not printed. See [Printing Reports](../evals/report-print.md).
+Prints a run report (the file of `mcph eval run --report`) as `mcph eval run` printed it: a block for each run, the grid of how each task did in each cell, and the count of the traces that failed. The same text, made by the same code. The progress that `mcph eval run` writes to the standard error while it runs is not in a report, and is not printed. See [Printing Reports](../evals/report-print.md).
 
 Exits with `0` when the report could be read, whatever it says (it shows the results, it does not judge them), and with `2` when it could not: a file that is not a run report, or is of a version this `mcph` does not read.
 
@@ -307,7 +305,7 @@ Compares two run reports and says which tasks stopped passing. A **regression** 
 mcph report judge [OPTIONS] FILE
 ```
 
-Collects pending batch rubric judgments and finalizes the report. Polls provider Batch APIs for batches recorded in the report (submitted via `mcph eval --batch-submit`), downloads completed verdicts, populates the judge cache, scores the rubrics, and updates the report file.
+Collects pending batch rubric judgments and finalizes the report. Polls provider Batch APIs for batches recorded in the report (submitted via `mcph eval run --batch-submit`), downloads completed verdicts, populates the judge cache, scores the rubrics, and updates the report file.
 
 | Option | What it does |
 |---|---|
@@ -317,6 +315,3 @@ Collects pending batch rubric judgments and finalizes the report. Polls provider
 |---|---|
 | `0` | Batch results were collected and all checks passed. |
 | `1` | A check failed after scoring rubrics. |
-| `2` | The report could not be read, has no pending batches, or a batch failed / timed out. |
-
-See [Comparing Reports](../evals/report-diff.md).

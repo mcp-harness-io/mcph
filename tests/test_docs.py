@@ -43,7 +43,7 @@ SITE_PAGES = sorted(
 )
 
 # Options that every command has, or that only the program as a whole has.
-GENERIC_OPTIONS = {"--help", "--install-completion", "--show-completion"}
+GENERIC_OPTIONS = {"--help", "--install-completion", "--show-completion", "--config"}
 
 
 def leaf_commands(group: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], Any]]:
@@ -80,7 +80,7 @@ def test_the_cli_page_documents_every_option_of_every_command(path: tuple[str, .
 
     text = section(page, f"### `{name}`")
     for param in command.params:
-        if param.param_type_name != "option":
+        if param.param_type_name != "option" or getattr(param, "hidden", False):
             continue
         for flag in (*param.opts, *param.secondary_opts):
             if flag.startswith("--") and flag not in GENERIC_OPTIONS:
@@ -276,7 +276,7 @@ def test_the_recorded_trace_of_the_client_test_example_gives_the_recorded_checks
     monkeypatch.chdir(folder)
 
     result = CliRunner().invoke(
-        app, ["eval", "suites/cancel.yaml", "--task", "cancel-order", "--trace", "traces/cancel-order.jsonl"]
+        app, ["eval", "run", "suites/cancel.yaml", "--task", "cancel-order", "--trace", "traces/cancel-order.jsonl"]
     )
 
     recorded = (folder / "outputs" / "6-eval-the-trace.txt").read_text(encoding="utf-8")
