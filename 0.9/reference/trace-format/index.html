@@ -1,0 +1,2569 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Check MCP servers, watch a real client use them, and measure whether an agent succeeds">
+      
+      
+      
+        <link rel="canonical" href="https://mcp-harness-io.github.io/mcph/0.9/reference/trace-format/">
+      
+      
+        <link rel="prev" href="../../extending/checks/">
+      
+      
+        <link rel="next" href="../run-report/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Trace Format - mcph</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#trace-format" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="mcph" class="md-header__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            mcph
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Trace Format
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../.." class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../inspect/inspector/" class="md-tabs__link">
+          
+  
+  
+  Inspector
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../checks/doctor/" class="md-tabs__link">
+          
+  
+  
+  Doctor
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../proxy/proxy/" class="md-tabs__link">
+          
+  
+  
+  Proxy & Gateway
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../agents/configuring/" class="md-tabs__link">
+          
+  
+  
+  Agents
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../evals/running/" class="md-tabs__link">
+          
+  
+  
+  Evals
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../extending/packs/" class="md-tabs__link">
+          
+  
+  
+  Extending
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="mcph" class="md-nav__button md-logo" aria-label="mcph" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    mcph
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mcp-harness-io/mcph" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mcp-harness-io/mcph
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environment & Secrets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inspector
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Inspector
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../inspect/inspector/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inspector
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../inspect/profiler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Profiler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Doctor
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/doctor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Doctor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/profile/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Profile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../checks/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication & OAuth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Proxy & Gateway
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Proxy & Gateway
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/proxy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recording & Relays
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication Through the Proxy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../proxy/traces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inspecting Traces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/configuring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuring Agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/client-test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interactive Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agents/sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Sandbox & Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Evals
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Evals
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/running/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Evals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/suites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Suite Files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/repeats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repeats & Matrix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/runners/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Eval Runners
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/rubrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rubrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/judges/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Judges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/report-print/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Printing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../evals/report-diff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparing Reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Extending
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/packs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/authoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authoring Packs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pack Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/rubrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pack Rubrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extending/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pack Eval Checks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace Format
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fields-of-every-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields of every event
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session_start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        session_start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session_end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        session_end
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#redaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redaction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-not-recorded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is not recorded
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-a-trace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a trace
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reading a trace">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-server-and-tool-a-call-was-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which server and tool a call was for
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#versioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Versioning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../run-report/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/mcp-harness-io/mcph/releases" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Events
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fields-of-every-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields of every event
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session_start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        session_start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session_end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        session_end
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#redaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redaction
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-not-recorded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is not recorded
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reading-a-trace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a trace
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reading a trace">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-server-and-tool-a-call-was-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which server and tool a call was for
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#versioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Versioning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="trace-format">Trace format<a class="headerlink" href="#trace-format" title="Permanent link">&para;</a></h1>
+<p>A <strong>trace</strong> is a recording of the MCP traffic that a proxy saw during one session: every JSON-RPC frame between a client and a server, in order, with timing. <code>mcph proxy</code> writes traces, and everything that analyses recorded traffic reads them, so the format is written down here and versioned.</p>
+<p>The machine-readable form of this document is <a href="https://mcp-harness-io.github.io/mcph/latest/schemas/trace-event.schema.json">trace-event.schema.json</a>, the JSON Schema of one event. It is generated from the models in <code>mcph.trace.schema</code> (<code>python -m mcph.schema</code>, written to <code>schemas/trace-event.schema.json</code> of the repository), and a test fails if the file and the models disagree.</p>
+<h2 id="file">File<a class="headerlink" href="#file" title="Permanent link">&para;</a></h2>
+<ul>
+<li>One file per session, by default <code>.mcph/traces/&lt;session_id&gt;.jsonl</code> (the session id is <code>YYYYMMDDTHHMMSSZ-xxxxxx</code>, for example <code>20261130T101503Z-3f9a1c</code>: sortable, and unique because of the random suffix). A proxy that serves clients by URL (<code>--transport http</code>) has one session for its whole run, whichever clients come and go.</li>
+<li><a href="https://jsonlines.org/">JSON Lines</a>: UTF-8, one JSON object (an <em>event</em>) per line, lines separated by <code>\n</code>. Non-ASCII characters are written as <code>\uXXXX</code> escapes, so a line contains nothing but ASCII and a reader may split on <code>\n</code> alone.</li>
+<li>Every event is flushed as it is written. A session that was cut short (a crash, a kill) leaves a valid trace that has no <code>session_end</code>.</li>
+<li>The file is created readable only by its owner and is never overwritten. When it lives under a <code>.mcph</code> directory, that directory gets a <code>.gitignore</code> containing <code>*</code>: a trace holds tool arguments and results, which can be sensitive, and should not be committed by accident.</li>
+</ul>
+<h2 id="events">Events<a class="headerlink" href="#events" title="Permanent link">&para;</a></h2>
+<p>A session is one <code>session_start</code>, any number of <code>message</code> events, and (if it ended properly) one <code>session_end</code>. Fields whose value is null are left out of the line; a reader treats a missing field as null.</p>
+<h3 id="fields-of-every-event">Fields of every event<a class="headerlink" href="#fields-of-every-event" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td><code>session_start</code>, <code>message</code> or <code>session_end</code></td>
+<td>What the event is.</td>
+</tr>
+<tr>
+<td><code>schema_version</code></td>
+<td>integer</td>
+<td>The version of this format, currently <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>session_id</code></td>
+<td>string</td>
+<td>The session the event belongs to.</td>
+</tr>
+<tr>
+<td><code>seq</code></td>
+<td>integer</td>
+<td>0 for <code>session_start</code>, then 1, 2, ... in the order the events were written.</td>
+</tr>
+<tr>
+<td><code>ts</code></td>
+<td>string</td>
+<td>When it happened: UTC, <code>YYYY-MM-DDTHH:MM:SS.mmmZ</code>.</td>
+</tr>
+<tr>
+<td><code>elapsed_ms</code></td>
+<td>number</td>
+<td>Milliseconds since the session started, from a clock that never goes back. Use it, not <code>ts</code>, for ordering and durations.</td>
+</tr>
+<tr>
+<td><code>proxy_mode</code></td>
+<td><code>passthrough</code> or <code>reserialized</code></td>
+<td>How faithful the recording is. <code>passthrough</code>: the recorder forwarded the bytes untouched (for a <code>stdio</code> server the whole stream, for a proxy that serves a URL the body of every request and answer and the data of every event), so the trace is what client and server really exchanged. <code>reserialized</code>: the proxy parsed each message and wrote it again, so the bytes, the key order and the transport details are its own (towards an <code>http</code> server it speaks HTTP, whatever the client speaks), and a proxy that does more than relay, such as merging servers, shows the client its own version of them. Do not compare the sizes or the text of a frame with what a client logged.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="session_start"><code>session_start</code><a class="headerlink" href="#session_start" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mcph_version</code></td>
+<td>string</td>
+<td>The version of mcph that wrote the trace.</td>
+</tr>
+<tr>
+<td><code>upstream</code></td>
+<td>object</td>
+<td>The server that is recorded: <code>transport</code> (<code>stdio</code> or <code>http</code>), and as they apply <code>name</code> (its name in <code>mcph.yaml</code>), <code>command</code> (the command line of a <code>stdio</code> server) and <code>url</code>. Missing for a proxy of several servers, which has <code>upstreams</code>.</td>
+</tr>
+<tr>
+<td><code>upstreams</code></td>
+<td>list of objects</td>
+<td>For a proxy of several servers (<code>mcph proxy --gateway</code>): one object like <code>upstream</code> for each server, in the order of <code>mcph.yaml</code>. A trace has <code>upstream</code> or <code>upstreams</code>.</td>
+</tr>
+<tr>
+<td><code>namespace_tools</code></td>
+<td>boolean</td>
+<td>For a gateway: whether the names of tools and prompts were prefixed with the name of the server (<code>orders_get_order</code>), so that a reader can tell which server a name the client used belongs to.</td>
+</tr>
+<tr>
+<td><code>redaction</code></td>
+<td>boolean</td>
+<td>Whether secrets were hidden in this trace (see below).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="message"><code>message</code><a class="headerlink" href="#message" title="Permanent link">&para;</a></h3>
+<p>One JSON-RPC frame, as the proxy saw it.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>direction</code></td>
+<td><code>client_to_server</code> or <code>server_to_client</code></td>
+<td>Which way the frame went. MCP has requests in both directions (sampling, roots, elicitation), so this is not the same as request versus response.</td>
+</tr>
+<tr>
+<td><code>server</code></td>
+<td>string</td>
+<td>Which upstream server the frame is to or from, when a proxy has several. In the trace of a gateway the frames between the gateway and a server have it, and the frames between the client and the gateway do not (see below). Missing when there is only one and it has no name.</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>see below</td>
+<td>What the frame is.</td>
+</tr>
+<tr>
+<td><code>method</code></td>
+<td>string</td>
+<td>The method of a <code>request</code> or a <code>notification</code>.</td>
+</tr>
+<tr>
+<td><code>request_id</code></td>
+<td>integer or string</td>
+<td>The JSON-RPC id of a <code>request</code>, <code>response</code> or <code>error</code>. Missing for notifications; an <code>error</code> may have no id (a parse error).</td>
+</tr>
+<tr>
+<td><code>payload</code></td>
+<td>any</td>
+<td>The frame, parsed. For an <code>invalid</code> frame that is not JSON, the text of the line.</td>
+</tr>
+<tr>
+<td><code>size_bytes</code></td>
+<td>integer</td>
+<td>The size of the frame as it was sent, without its newline, before redaction.</td>
+</tr>
+<tr>
+<td><code>latency_ms</code></td>
+<td>number</td>
+<td>For a <code>response</code> or <code>error</code>: milliseconds since the request it answers (same server, opposite direction, same id). Missing if that request was not seen.</td>
+</tr>
+<tr>
+<td><code>redacted</code></td>
+<td>integer</td>
+<td>How many values were hidden in <code>payload</code>. 0 when nothing was.</td>
+</tr>
+</tbody>
+</table>
+<p>Kinds:</p>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>The frame is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>request</code></td>
+<td>an object with a <code>method</code> and an <code>id</code></td>
+</tr>
+<tr>
+<td><code>notification</code></td>
+<td>an object with a <code>method</code> and no <code>id</code></td>
+</tr>
+<tr>
+<td><code>response</code></td>
+<td>an object with a <code>result</code> and an <code>id</code></td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>an object with an <code>error</code> and an <code>id</code> (which may be null)</td>
+</tr>
+<tr>
+<td><code>batch</code></td>
+<td>a JSON array (batching was dropped from the MCP specification, but older peers may still send it)</td>
+</tr>
+<tr>
+<td><code>invalid</code></td>
+<td>anything else: text that is not JSON, JSON that is not a JSON-RPC message, an <code>id</code> that is neither a string nor an integer</td>
+</tr>
+</tbody>
+</table>
+<p>A frame that is <code>invalid</code> is recorded as it is. A proxy that passes bytes on (<code>passthrough</code>) passes it on too, and never drops or alters traffic to keep a trace tidy. A proxy that parses messages (<code>reserialized</code>) cannot send it on: it answers the client with a JSON-RPC parse error, which is recorded as well.</p>
+<p>A frame that the proxy makes itself, an error that says that the server cannot be reached or that the proxy is shutting down, is recorded like any other. Its text starts with <code>mcph proxy:</code>.</p>
+<p>A proxy that serves several clients at once (<code>--transport http</code>) records all of them in the one trace, in the order it saw the frames. The format does not say which client a frame is from, and <code>latency_ms</code> pairs a response with a request by id, so two clients that use the same id at the same moment can be given each other's latency.</p>
+<p>A gateway (<code>mcph proxy --gateway</code>) has two kinds of conversation in its one trace. The frames <strong>without</strong> a <code>server</code> are the conversation between the client and the gateway, which is a server of its own as far as the client can tell: the client's <code>initialize</code>, the merged list of tools with their prefixed names, its calls and the gateway's answers, recorded the way a proxy of one server records its client. The frames <strong>with</strong> a <code>server</code> are the conversation between the gateway and that server, which the gateway has as a client of its own, under the names that server knows. <code>direction</code> is seen from the client of each conversation: without a <code>server</code>, <code>client_to_server</code> is what the client says to the gateway; with one, it is what the gateway says to that server. Each conversation has its own session and its own request ids, so a response is paired with the request of the same conversation (the same <code>server</code>, or the client's side), which is what <code>latency_ms</code> is measured from. The two are interleaved in the order the gateway saw the frames: a call of the client comes before the calls that the gateway makes to the servers because of it, those before their answers, and the answers before the answer to the client. A reader that reads a proxy trace reads the client's side of a gateway trace the same way, by leaving out the frames that have a <code>server</code>.</p>
+<p>Frames are recorded in the order the proxy read them, so a request comes before its response. A frame that could not be delivered because the other side had already gone is recorded all the same: it was sent.</p>
+<h3 id="session_end"><code>session_end</code><a class="headerlink" href="#session_end" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exit_code</code></td>
+<td>integer</td>
+<td>The exit code of the recorded server, if it is a process of the proxy and it exited (there is none for an <code>http</code> server). A server that a signal <code>N</code> ended is recorded as <code>128 + N</code>, as a shell shows it (<code>137</code> for SIGKILL, <code>143</code> for SIGTERM). A server that could not be started is <code>127</code> (the command was not found) or <code>126</code> (it cannot be run).</td>
+</tr>
+<tr>
+<td><code>messages</code></td>
+<td>integer</td>
+<td>How many <code>message</code> events the trace has.</td>
+</tr>
+<tr>
+<td><code>duration_ms</code></td>
+<td>number</td>
+<td>How long the session lasted.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="redaction">Redaction<a class="headerlink" href="#redaction" title="Permanent link">&para;</a></h2>
+<p>On by default (<code>--no-redact</code> turns it off, and <code>session_start.redaction</code> then says <code>false</code>). A hidden value is replaced by the string <code>"***"</code>, and <code>redacted</code> on the message says how many were replaced. These are hidden:</p>
+<ul>
+<li>the value of any object key named <code>authorization</code>, <code>proxy-authorization</code>, <code>access_token</code>, <code>refresh_token</code>, <code>id_token</code>, <code>client_secret</code>, <code>password</code>, <code>passwd</code>, <code>secret</code>, <code>api_key</code>, <code>token</code>, <code>cookie</code> or <code>set-cookie</code>, whatever the case, <code>-</code> or <code>_</code> (<code>Access-Token</code>, <code>accessToken</code> and <code>access_token</code> are the same key). The names must match in full: <code>maxTokens</code> and MCP's <code>progressToken</code> are not secrets. The whole value is replaced, even an object;</li>
+<li>a bearer token (<code>Bearer &lt;token&gt;</code>, in any case) and a JSON Web Token (<code>eyJ...</code> in three parts) wherever they appear in a string. To leave ordinary prose alone ("Use Bearer authentication"), a word after <code>Bearer</code> counts as a token only if it is at least 6 characters long and has a digit or one of <code>._~+/=-</code>, or if it is at least 20 characters long;</li>
+<li>any secret value that mcph itself knows, such as the token it sends to a server, wherever it appears in a string. A "secret" shorter than 6 characters is ignored, because replacing it would mangle ordinary text.</li>
+</ul>
+<p>Redaction also covers the text of an <code>invalid</code> frame and the <code>upstream</code> of <code>session_start</code>. It cannot find a secret that does not look like one of the above, for example a password typed into a tool argument called <code>value</code>: treat a trace as sensitive.</p>
+<h2 id="what-is-not-recorded">What is not recorded<a class="headerlink" href="#what-is-not-recorded" title="Permanent link">&para;</a></h2>
+<p>Only JSON-RPC frames are. The server's stderr, HTTP headers and anything outside the protocol are not part of a trace. Frames are never truncated in this version; <code>size_bytes</code> is there so that a limit can be added later.</p>
+<h2 id="reading-a-trace">Reading a trace<a class="headerlink" href="#reading-a-trace" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Split the file on <code>\n</code>; skip empty lines.</li>
+<li>Ignore fields you do not know.</li>
+<li>Refuse a <code>schema_version</code> you do not know.</li>
+<li>A trace should start with <code>session_start</code>, have consecutive <code>seq</code> numbers and one <code>session_id</code>, and <code>elapsed_ms</code> should not decrease. A trace without <code>session_end</code> is incomplete but valid.</li>
+<li>To read what a client did, read the client's side: the frames without a <code>server</code>. Pair a request with its answer by the id, in the same conversation (same <code>server</code>, opposite <code>direction</code>).</li>
+<li>Who the client and the server are depends on the revision of the protocol. Until 2025-11-25 the client says it in <code>initialize</code> (<code>params.clientInfo</code>, and <code>protocolVersion</code>), and the server in the answer (<code>result.serverInfo</code>). The newer revision has no <code>initialize</code> (a client starts with <code>server/discover</code>, or with any request): the client puts <code>io.modelcontextprotocol/clientInfo</code> and <code>io.modelcontextprotocol/protocolVersion</code> in the <code>_meta</code> of its requests, and the server puts <code>io.modelcontextprotocol/serverInfo</code> in the <code>_meta</code> of its answers. A reader that wants to tell clients apart or to know which server it is reading should look in both places.</li>
+</ul>
+<p><code>mcph.trace</code> has a reader (<code>read_trace</code>) that reports the file and line of a bad event, and <code>check_trace</code> for the structure rules above.</p>
+<h3 id="which-server-and-tool-a-call-was-for">Which server and tool a call was for<a class="headerlink" href="#which-server-and-tool-a-call-was-for" title="Permanent link">&para;</a></h3>
+<p>A tool is written <code>server.tool</code>: the name of the server (as in <code>mcph.yaml</code>, letters, digits, <code>_</code> and <code>-</code>, so the first dot separates the two) and the tool's own name at that server. A reader finds it like this:</p>
+<ul>
+<li>In the trace of <strong>one server</strong> a call is for that server: <code>upstream.name</code>, if the trace has one (<code>mcph proxy --target NAME</code> records it, <code>mcph proxy -- COMMAND</code> does not), and the tool is the name the client used.</li>
+<li>In the trace of a <strong>gateway</strong> the client uses the names that the gateway gives. The tools that each server has are in its own conversation, in the answers to <code>tools/list</code> of the frames with that <code>server</code>. With <code>namespace_tools: true</code> the name is <code>&lt;server&gt;_&lt;tool&gt;</code>, so a reader makes the prefixed name of every tool of every server and looks the client's name up. A name that no server announced (a call to a tool that is not there) is traced by its prefix, taking the longest server name that fits. A name that two servers could own belongs to none of them: <code>a</code> with the tool <code>b_x</code> and <code>a_b</code> with the tool <code>x</code> are both <code>a_b_x</code>.</li>
+<li>With <code>namespace_tools: false</code> the names are the servers' own, and when two servers have the same tool the first server of <code>upstreams</code> is the one the gateway uses.</li>
+</ul>
+<p><code>mcph.trace.analyze</code> does all of this for a whole trace: the tools the client was offered, every tool call with its server, tool, arguments, answer and timing, how it ended (ok, a tool error with <code>isError</code>, a JSON-RPC error, or no answer), and the error answers and the requests without an answer that are not tool calls. <code>mcph trace print FILE</code> prints it.</p>
+<h2 id="versioning">Versioning<a class="headerlink" href="#versioning" title="Permanent link">&para;</a></h2>
+<p><code>schema_version</code> is an integer, <code>1</code> to start. Adding an optional field, or a value to a list of kinds that readers are told to expect, does not change it, which is why readers ignore what they do not know. Removing or renaming a field, or changing its meaning, increases it, and a reader must refuse a version it does not know rather than guess.</p>
+<h2 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h2>
+<div class="highlight"><span class="filename">a trace of four events, one JSON object per line</span><pre><span></span><code>{"type":"session_start","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":0,"ts":"2026-11-30T10:15:03.412Z","elapsed_ms":0.0,"proxy_mode":"passthrough","mcph_version":"0.3.0","upstream":{"transport":"stdio","command":["uv","run","python","src/server.py"]},"redaction":true}
+{"type":"message","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":1,"ts":"2026-11-30T10:15:03.640Z","elapsed_ms":228.1,"proxy_mode":"passthrough","direction":"client_to_server","kind":"request","method":"tools/list","request_id":2,"payload":{"jsonrpc":"2.0","id":2,"method":"tools/list"},"size_bytes":46,"redacted":0}
+{"type":"message","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":2,"ts":"2026-11-30T10:15:03.652Z","elapsed_ms":240.4,"proxy_mode":"passthrough","direction":"server_to_client","kind":"response","request_id":2,"payload":{"jsonrpc":"2.0","id":2,"result":{"tools":[]}},"size_bytes":46,"latency_ms":12.3,"redacted":0}
+{"type":"session_end","schema_version":1,"session_id":"20261130T101503Z-3f9a1c","seq":3,"ts":"2026-11-30T10:15:09.001Z","elapsed_ms":5589.2,"proxy_mode":"passthrough","exit_code":0,"messages":2,"duration_ms":5589.2}
+</code></pre></div>
+<p>The golden files in <code>tests/trace/golden/</code> are complete sessions in this format that the tests write and read back byte for byte.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.top", "content.code.copy", "content.tabs.link", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
