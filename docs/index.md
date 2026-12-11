@@ -1,11 +1,15 @@
 # mcph
 
-**MCP Harness** (`mcph`) is a **language-agnostic** command-line toolkit for developers who build MCP servers (in Python, TypeScript / Node.js, Go, Rust, Java, C#, or standalone binaries).
+**MCP Harness** (`mcph`) is a language-agnostic CLI toolkit for developing, testing, and auditing MCP servers—whether run locally (Python, TypeScript/Node.js, Go, Rust, Java, C#, or standalone binaries) or accessed via external HTTP endpoints.
 
-`mcph server inspect` inspects tools and analyzes token consumption footprints, `mcph doctor` finds what is wrong with a server, `mcph proxy` records the real conversation with a client, and `mcph eval` runs an agent on tasks you write and scores the result. Each step works on its own. Packs carry the rules and rubrics of your organization, so that every team's servers are held to the same quality bar regardless of implementation language.
+Each stage works independently or together as a pipeline:
 
-!!! warning "Early development"
-    The commands and `mcph.yaml` may still change between 0.x releases.
+- **Inspect** (`mcph server inspect`) — explore tool schemas and measure token consumption.
+- **Check** (`mcph doctor`) — validate handshakes, tool definitions, and organizational rules in CI.
+- **Proxy** (`mcph proxy`) — record live client-server traffic or unify multiple servers behind one gateway.
+- **Eval** (`mcph eval`) — run real agents against task suites and score regressions.
+
+Shareable **packs** bundle `doctor` rules and `eval` rubrics so every team's servers meet the same quality bar, regardless of implementation language.
 
 ## What it does
 

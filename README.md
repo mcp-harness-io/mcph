@@ -7,14 +7,16 @@
 
 Inspect tool schemas and token footprints, run pre-flight diagnostics, watch a real client, and measure whether an agent succeeds.
 
-**MCP Harness** (`mcph`) is a **language-agnostic** command-line toolkit for developers who build MCP servers (in Python, TypeScript / Node.js, Go, Rust, Java, C#, or standalone binaries).
+**MCP Harness** (`mcph`) is a language-agnostic CLI toolkit for developing, testing, and auditing MCP servers—whether run locally (Python, TypeScript/Node.js, Go, Rust, Java, C#, or standalone binaries) or accessed via external HTTP endpoints.
 
-- **Inspect & Profile (`mcph server inspect`):** Interactively inspect exposed tools, parameter schemas, docstrings, and analyze token consumption footprints before connecting agents.
-- **Diagnose & Lint (`mcph doctor`):** Verify startup, MCP protocol negotiation, tool schema validity, and OAuth 2.1 metadata against lint rules.
-- **Record & Gateway (`mcph proxy`):** Capture raw client-server traffic into `.jsonl` traces or serve multiple servers behind a single unified gateway.
-- **Test & Evaluate (`mcph agent test` & `mcph eval`):** Test single prompts in a secure sandbox or run multi-turn scored eval matrices across LLMs with automated LLM-as-a-judge scoring.
+Each stage works independently or together as a pipeline:
 
-Packs carry the diagnostic rules and evaluation rubrics of your organization, ensuring all servers meet the same quality bar regardless of implementation language.
+- **Inspect** (`mcph server inspect`) — explore tool schemas and measure token consumption.
+- **Check** (`mcph doctor`) — validate handshakes, tool definitions, and organizational rules in CI.
+- **Proxy** (`mcph proxy`) — record live client-server traffic or unify multiple servers behind one gateway.
+- **Eval** (`mcph eval`) — run real agents against task suites and score regressions.
+
+Shareable **packs** bundle `doctor` rules and `eval` rubrics so every team's servers meet the same quality bar, regardless of implementation language.
 
 > **Early development:** Commands and `mcph.yaml` may still change between 0.x releases.
 
